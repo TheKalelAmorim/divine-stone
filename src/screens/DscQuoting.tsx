@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Job } from '../types';
 import { dscDocument, DscSave } from '../dsc/bridge';
 
@@ -10,6 +10,19 @@ export function DscQuoting({ job, onSave }: { job: Job; onSave: (d: DscSave) => 
   // Built once per job: rebuilding would reload the tool and drop undo history.
   const doc = useMemo(() => dscDocument(job.id, job.dsc?.state ?? null), [job.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Fill exactly the screen space below the app's header, so the tool's own
+  // scrolling is the only scrolling needed (a finger on the tool can't scroll the page).
+  const [height, setHeight] = useState(600);
+  useLayoutEffect(() => {
+    const fit = () => {
+      const el = frame.current; if (!el) return;
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      setHeight(Math.max(340, window.innerHeight - top - 10));
+    };
+    fit(); window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, []);
+
   useEffect(() => {
     const onMsg = (e: MessageEvent) => {
       if (e.source !== frame.current?.contentWindow) return;
@@ -20,7 +33,7 @@ export function DscQuoting({ job, onSave }: { job: Job; onSave: (d: DscSave) => 
   }, [job.id]);
 
   return (
-    <iframe ref={frame} title="DSC Quoting" srcDoc={doc}
-      className="block h-[calc(100dvh-210px)] min-h-[560px] w-full rounded-2xl border border-line bg-white" />
+    <iframe ref={frame} title="DSC Quoting" srcDoc={doc} style={{ height }}
+      className="block w-full rounded-2xl border border-line bg-white" />
   );
 }

@@ -20,8 +20,15 @@ export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) 
   const save = (patch: Partial<Job>) => saveJob({ ...job, ...patch });
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="space-y-3 sm:space-y-4">
+      {tab === 'layout' && (
+        <div className="flex items-center gap-3 sm:hidden">
+          <button onClick={back} className="text-sm font-medium text-mint-700">←</button>
+          <h1 className="min-w-0 flex-1 truncate font-display text-lg font-semibold">{job.title}</h1>
+          <span className="font-display font-semibold tabular-nums">{money(q.totalPrice)}</span>
+        </div>
+      )}
+      <div className={`flex-wrap items-start justify-between gap-3 ${tab === 'layout' ? 'hidden sm:flex' : 'flex'}`}>
         <div className="min-w-0">
           <button onClick={back} className="mb-1 text-sm font-medium text-mint-700">← Jobs</button>
           <h1 className="font-display text-2xl font-semibold text-balance">{job.title}</h1>
@@ -36,7 +43,7 @@ export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) 
         </div>
       </div>
       <div className="sticky top-[env(safe-area-inset-top,0px)] z-10 -mx-1 bg-canvas/95 px-1 py-1 backdrop-blur">
-        <Segmented value={tab} onChange={setTab} options={[{ v: 'layout', label: 'Layout & quote' }, { v: 'pricing', label: 'Vendor cost & margin' }, { v: 'details', label: 'Details' }]} />
+        <Segmented value={tab} onChange={setTab} options={[{ v: 'layout', label: 'Layout' }, { v: 'pricing', label: 'Cost & margin' }, { v: 'details', label: 'Details' }]} />
       </div>
 
       {tab === 'layout' && <DscQuoting job={job} onSave={dsc => save({ dsc })} />}

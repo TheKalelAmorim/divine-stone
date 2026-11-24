@@ -66,9 +66,27 @@ window.DSC_BRIDGE = function(data){
 
 const safeJson = (v: unknown) => JSON.stringify(v ?? null).replace(/</g, '\\u003c');
 
+// The tool is built to fill a whole screen with scrolling turned off. Embedded on a
+// phone or small tablet its stacked toolbars + canvas + sidebar don't fit, so there
+// it becomes a normal scrolling page: fixed-height canvas, full sidebar below.
+// Scroll by touching the toolbars or sidebar (the canvas keeps touches for drawing).
+const MOBILE_CSS = `<style>
+@media (max-width:820px){
+  html,body{height:auto!important;overflow:auto!important}
+  body{display:block!important;-webkit-overflow-scrolling:touch}
+  main{display:block!important}
+  #canvasRow{display:block!important}
+  #canvasRow.hide{display:none!important}
+  #stage{height:58vh;min-height:220px;flex:none!important}
+  aside{max-height:none!important;border-top:1px solid var(--line)}
+  #asideContent{overflow:visible!important}
+  #layoutModal.on{display:flex!important;min-height:70vh}
+}
+</style>`;
+
 /** The full document for one job's iframe. */
 export function dscDocument(jobId: string, state: unknown): string {
-  const boot = `<script>window.DSC_JOB=${safeJson(jobId)};window.DSC_INIT=${safeJson(state)};${BRIDGE}</script>`;
+  const boot = `${MOBILE_CSS}<script>window.DSC_JOB=${safeJson(jobId)};window.DSC_INIT=${safeJson(state)};${BRIDGE}</script>`;
   const at = patched.indexOf('<script>');
   return patched.slice(0, at) + boot + patched.slice(at);
 }

@@ -18,17 +18,17 @@ function Mark() {
 
 function Shell() {
   const [view, setView] = useState<View>({ name: 'jobs' });
-  const nav = [{ k: 'jobs', label: 'Jobs' }, { k: 'settings', label: 'Pricing setup' }] as const;
+  const nav = [{ k: 'jobs', label: 'Jobs' }, { k: 'settings', label: 'Rates' }] as const;
   const current = view.name === 'job' ? 'jobs' : view.name;
   return (
     <div className="min-h-full bg-canvas text-ink">
       <header className="border-b border-line bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 py-3 gutter">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 py-2 gutter sm:py-3">
           <button className="flex items-center gap-2.5" onClick={() => setView({ name: 'jobs' })}>
             <Mark />
             <span className="text-left leading-tight">
-              <span className="block font-display text-[15px] font-semibold tracking-tight">Divine Stone Concepts</span>
-              <span className="block text-[11px] uppercase tracking-[.14em] text-slate-500">Operations</span>
+              <span className="block whitespace-nowrap font-display text-[15px] font-semibold tracking-tight">Divine Stone Concepts</span>
+              <span className="hidden text-[11px] uppercase tracking-[.14em] text-slate-500 sm:block">Operations</span>
             </span>
           </button>
           <nav className="flex gap-1">
@@ -39,7 +39,7 @@ function Shell() {
           </nav>
         </div>
       </header>
-      <main className="mx-auto max-w-7xl py-5 gutter">
+      <main className="mx-auto max-w-7xl py-3 gutter sm:py-5">
         {view.name === 'jobs' && <JobsList open={id => setView({ name: 'job', id })} />}
         {view.name === 'job' && <JobScreen jobId={view.id} back={() => setView({ name: 'jobs' })} />}
         {view.name === 'settings' && <SettingsScreen />}
