@@ -12,3 +12,16 @@ body { background: #F8FAFC; color: #0F172A; font-family: Inter, system-ui, sans-
 .gutter { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #059669; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* Edge-to-edge: cancel main's side padding (see .gutter). */
+.bleed { width: calc(100% + max(16px, env(safe-area-inset-left, 0px)) + max(16px, env(safe-area-inset-right, 0px))); margin-left: calc(-1 * max(16px, env(safe-area-inset-left, 0px))); margin-right: calc(-1 * max(16px, env(safe-area-inset-right, 0px))); }
+
+/* Full-screen drawing on iPhone: the app header steps aside while on Draw. */
+/* "Compact" = iPhone in either orientation (narrow, or short in landscape). */
+.compact-only { display: none !important; }
+@media (max-width: 639px), (max-height: 500px) {
+  body[data-immersive] .app-header { display: none; }
+  body[data-immersive] .app-main { padding-top: 0; padding-bottom: 0; }
+  .compact-only { display: flex !important; }
+  .wide-only { display: none !important; }
+}

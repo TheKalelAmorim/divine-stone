@@ -4,6 +4,7 @@ import { quoteFor } from '../lib/pricingEngine';
 import { uid, newPricing } from '../seed';
 import { Job } from '../types';
 import { Card, Btn, StatusPill, money } from '../ui';
+import { LayoutThumb } from './LayoutThumb';
 
 const PHASE_LABEL: Record<string, string> = { estimate: 'Estimate', waiting: 'Waiting', templating: 'Templating', fabrication: 'Fabrication', installation: 'Install' };
 
@@ -33,7 +34,7 @@ export function JobsList({ open }: { open: (id: string) => void }) {
           <h1 className="font-display text-2xl font-semibold">Jobs</h1>
           <p className="text-sm text-slate-500">{jobs.length} jobs · tap one to open its layout and pricing</p>
         </div>
-        <Btn kind="primary" onClick={() => setAdding(a => !a)}>+ New quote</Btn>
+        <Btn kind="primary" className="whitespace-nowrap" onClick={() => setAdding(a => !a)}>+ New quote</Btn>
       </div>
 
       {adding && (
@@ -57,20 +58,21 @@ export function JobsList({ open }: { open: (id: string) => void }) {
           const phase = [...j.phases].reverse().find(p => p.start <= today) ?? j.phases[0];
           return (
             <button key={j.id} onClick={() => open(j.id)} className="rounded-2xl border border-line bg-white p-4 text-left transition hover:border-mint-500 active:scale-[.99]">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
+              <div className="flex items-start gap-3">
+                <LayoutThumb state={j.dsc?.state} className="h-16 w-24 shrink-0" />
+                <div className="min-w-0 flex-1">
                   <div className="truncate font-semibold">{j.title}</div>
                   <div className="truncate text-sm text-slate-500">{c?.name}</div>
+                  <div className="mt-1"><StatusPill s={j.status} /></div>
                 </div>
-                <StatusPill s={j.status} />
               </div>
               <div className="mt-4 flex items-end justify-between">
                 <div>
                   <div className="font-display text-xl font-semibold tabular-nums">{money(q.totalPrice)}</div>
-                  <div className="text-xs text-slate-500 tabular-nums">{q.takeoff.totalSqFt.toFixed(1)} sq ft · Vendor {j.pricing.vendor}{j.pricing.fabOnly ? ' + installer' : ''}</div>
+                  <div className="text-xs text-slate-500 tabular-nums">{q.takeoff.totalSqFt.toFixed(1)} sq ft · {j.pricing.vendor === 'A' ? settings.vendorA.name : settings.vendorB.name}{q.fabOnly ? ' + installer' : ''}</div>
                 </div>
                 <div className="text-right text-xs">
-                  <div className="font-semibold text-mint-700 tabular-nums">{q.marginPct.toFixed(0)}% margin</div>
+                  <div className="whitespace-nowrap font-semibold text-mint-700 tabular-nums">{q.marginPct.toFixed(0)}% margin</div>
                   {phase && <div className="text-slate-500">{PHASE_LABEL[phase.key]}</div>}
                 </div>
               </div>

@@ -22,7 +22,7 @@ function Shell() {
   const current = view.name === 'job' ? 'jobs' : view.name;
   return (
     <div className="min-h-full bg-canvas text-ink">
-      <header className="border-b border-line bg-white">
+      <header className="app-header border-b border-line bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 py-2 gutter sm:py-3">
           <button className="flex items-center gap-2.5" onClick={() => setView({ name: 'jobs' })}>
             <Mark />
@@ -39,7 +39,7 @@ function Shell() {
           </nav>
         </div>
       </header>
-      <main className="mx-auto max-w-7xl py-3 gutter sm:py-5">
+      <main className="app-main mx-auto max-w-7xl py-3 gutter sm:py-5">
         {view.name === 'jobs' && <JobsList open={id => setView({ name: 'job', id })} />}
         {view.name === 'job' && <JobScreen jobId={view.id} back={() => setView({ name: 'jobs' })} />}
         {view.name === 'settings' && <SettingsScreen />}

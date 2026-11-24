@@ -1,39 +1,47 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { MutableRefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Job } from '../types';
 import { dscDocument, DscSave } from '../dsc/bridge';
 
-/** Your DSC Quoting tool, running as this job's layout + client quote. */
-export function DscQuoting({ job, onSave }: { job: Job; onSave: (d: DscSave) => void }) {
+export interface DscUi { canUndo: boolean; canRedo: boolean }
+export type DscCmd = 'undo' | 'redo';
+
+/** Your DSC Quoting tool, running edge to edge as this job's drawing surface. */
+export function DscQuoting({ job, onSave, onUi, cmdRef }: {
+  job: Job; onSave: (d: DscSave) => void; onUi: (ui: DscUi) => void; cmdRef: MutableRefObject<(cmd: DscCmd) => void>;
+}) {
   const frame = useRef<HTMLIFrameElement>(null);
-  const save = useRef(onSave);
-  save.current = onSave;
+  const cb = useRef({ onSave, onUi });
+  cb.current = { onSave, onUi };
   // Built once per job: rebuilding would reload the tool and drop undo history.
   const doc = useMemo(() => dscDocument(job.id, job.dsc?.state ?? null), [job.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Fill exactly the screen space below the app's header, so the tool's own
-  // scrolling is the only scrolling needed (a finger on the tool can't scroll the page).
-  const [height, setHeight] = useState(600);
+  // Fill the screen from the top of the frame down to the price bar, so nothing scrolls
+  // but the tool itself (a finger on the drawing can't scroll the page).
+  const [height, setHeight] = useState(500);
   useLayoutEffect(() => {
     const fit = () => {
       const el = frame.current; if (!el) return;
-      const top = el.getBoundingClientRect().top + window.scrollY;
-      setHeight(Math.max(340, window.innerHeight - top - 72)); // leaves room for the price bar
+      const bar = document.getElementById('price-bar');
+      const bottom = bar ? bar.getBoundingClientRect().top : window.innerHeight;
+      const h = Math.max(200, Math.round(bottom - el.getBoundingClientRect().top));
+      setHeight(prev => (prev === h ? prev : h));
     };
-    fit(); window.addEventListener('resize', fit);
-    return () => window.removeEventListener('resize', fit);
+    fit();
+    window.addEventListener('resize', fit);
+    const ro = new ResizeObserver(fit); ro.observe(document.body);
+    return () => { window.removeEventListener('resize', fit); ro.disconnect(); };
   }, []);
 
   useEffect(() => {
+    cmdRef.current = cmd => frame.current?.contentWindow?.postMessage({ type: 'dsc-cmd', cmd }, '*');
     const onMsg = (e: MessageEvent) => {
-      if (e.source !== frame.current?.contentWindow) return;
-      if (e.data?.type === 'dsc-save' && e.data.jobId === job.id) save.current(e.data.payload as DscSave);
+      if (e.source !== frame.current?.contentWindow || e.data?.jobId !== job.id) return;
+      if (e.data.type === 'dsc-save') cb.current.onSave(e.data.payload as DscSave);
+      if (e.data.type === 'dsc-ui') cb.current.onUi({ canUndo: !!e.data.canUndo, canRedo: !!e.data.canRedo });
     };
     window.addEventListener('message', onMsg);
     return () => window.removeEventListener('message', onMsg);
-  }, [job.id]);
+  }, [job.id, cmdRef]);
 
-  return (
-    <iframe ref={frame} title="DSC Quoting" srcDoc={doc} style={{ height }}
-      className="block w-full rounded-2xl border border-line bg-white" />
-  );
+  return <iframe ref={frame} title="Countertop drawing" srcDoc={doc} style={{ height }} className="bleed block border-y border-line bg-canvas" />;
 }

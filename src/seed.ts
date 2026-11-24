@@ -86,7 +86,7 @@ export function seedData(s: Settings): { clients: Client[]; jobs: Job[] } {
     job('j1', 'Hernandez kitchen', 'c1', 'Approved', toDsc([k1, k2, k3], 0), newPricing(s), [
       { key: 'estimate', start: day(-14), end: day(-10) }, { key: 'waiting', start: day(-10), end: day(-1) },
       { key: 'templating', start: day(0), end: day(0) }, { key: 'fabrication', start: day(3), end: day(8) }, { key: 'installation', start: day(10), end: day(10) }]),
-    job('j2', 'Okafor primary bath', 'c2', 'Draft', toDsc([v1], 0, { bsLf: '6', bsH: '4' }), { ...newPricing(s), vendor: 'B', materialId: 'm5' },
+    job('j2', 'Okafor primary bath', 'c2', 'Draft', toDsc([v1], 0, { bsLf: '6', bsH: '4' }), { ...newPricing(s), vendor: 'B', fabOnly: false, materialId: 'm5' },
       [{ key: 'estimate', start: day(-2), end: day(3) }]),
     job('j3', 'Bennett kitchen remodel', 'c3', 'Deposit Paid', toDsc([b1, b2], 4, { remSf: '48' }),
       { ...newPricing(s), vendor: 'B', fabOnly: true, materialId: 'm2', includeTearOut: true, tearOutSqFt: 48,
