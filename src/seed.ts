@@ -4,17 +4,22 @@ import { takeoff } from './geometry';
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
 export const defaultSettings = (): Settings => ({
-  vendorA: { name: 'Slab Cutters', perSlab: { 'Level 1': 650, 'Level 2': 750, 'Level 3': 875, Premium: 1050 }, fabOnlyDiscountPerSlab: 200,
-    edgeLF: { flat_polish: 8, bevel: 14, bullnose: 22, ogee: 35, mitered: 45 }, sinkCutout: 150, cooktopCutout: 100, outletHole: 25, faucetHole: 15 },
+  // From Slab Cutters' posted price sheet. Bevel/bullnose/ogee and faucet rates aren't known yet (0).
+  vendorA: { name: 'Slab Cutters',
+    perSlab: { Dolomite: 300, Granite: 300, Limestone: 300, Marble: 300, Quartz: 300, Travertine: 300,
+      Caesarstone: 350, Neolith: 350, Porcelain: 350, Dekton: 400, Onyx: 400, Quartzite: 400 },
+    edgeLF: { flat_polish: 10, bevel: 0, bullnose: 0, ogee: 0, mitered: 15 },
+    sinkCutout: 65, integratedSink: 275, cooktopCutout: 65, outletHole: 25, faucetHole: 0,
+    templateTransfer: 50, veinMatchPerSlab: 50, renderingPerSlab: 50 },
   vendorB: { name: 'Granite & Marble Pro (GMP)', sqftFabInstall: 45, sqftFabOnly: 32,
     edgeLF: { flat_polish: 0, bevel: 12, bullnose: 18, ogee: 30, mitered: 40 }, sinkCutout: 175 },
   installer: { name: 'Independent installer', installRate: 8, tearOutRate: 12 },
   materials: [
-    { id: 'm1', name: 'Calacatta Laza (Quartz)', type: 'Quartz', tier: 'Level 2', slabCost: 1150, slabW: 126, slabH: 63 },
-    { id: 'm2', name: 'Alaska White (Granite)', type: 'Granite', tier: 'Level 1', slabCost: 750, slabW: 120, slabH: 70 },
-    { id: 'm3', name: 'Taj Mahal (Quartzite)', type: 'Quartzite', tier: 'Premium', slabCost: 2400, slabW: 126, slabH: 75 },
-    { id: 'm4', name: 'Carrara (Marble)', type: 'Marble', tier: 'Level 2', slabCost: 1300, slabW: 120, slabH: 65 },
-    { id: 'm5', name: 'Pure White (Quartz)', type: 'Quartz', tier: 'Level 1', slabCost: 850, slabW: 120, slabH: 56 },
+    { id: 'm1', name: 'Calacatta Laza (Quartz)', type: 'Quartz', slabCost: 1150, slabW: 126, slabH: 63 },
+    { id: 'm2', name: 'Alaska White (Granite)', type: 'Granite', slabCost: 750, slabW: 120, slabH: 70 },
+    { id: 'm3', name: 'Taj Mahal (Quartzite)', type: 'Quartzite', slabCost: 2400, slabW: 126, slabH: 75 },
+    { id: 'm4', name: 'Carrara (Marble)', type: 'Marble', slabCost: 1300, slabW: 120, slabH: 65 },
+    { id: 'm5', name: 'Pure White (Quartz)', type: 'Quartz', slabCost: 850, slabW: 120, slabH: 56 },
   ],
   wasteFactor: 0.2, defaultMarkupPct: 25,
 });
@@ -26,14 +31,14 @@ export const piece = (name: string, x: number, y: number, w: number, d: number,
 });
 
 export const newPricing = (s: Settings): Pricing => ({
-  vendor: 'A', fabOnly: false, materialId: s.materials[0].id, slabOverride: null, includeTearOut: false, tearOutSqFt: null,
+  vendor: 'A', fabOnly: true, materialId: s.materials[0].id, slabOverride: null, includeTearOut: false, tearOutSqFt: null,
   markups: { material: { mode: 'pct', value: 20 }, fabrication: { mode: 'pct', value: s.defaultMarkupPct }, installer: { mode: 'pct', value: s.defaultMarkupPct } },
-  ancillary: [],
+  ancillary: [], addOns: { templateTransfer: false, veinMatch: false, rendering: false },
 });
 
 // The DSC Quoting tool's edge profile list, in its order (EDGES in dsc-quoting.html).
 const DSC_EDGES = ['Eased / Flat', 'Bullnose', 'Half Bullnose', 'Ogee', 'Bevel', 'Mitered 2"', 'Custom'];
-const DSC_CUTOUT: Record<CutoutType, string | null> = { undermount: 'coUnder', topmount: 'coDrop', farmhouse: 'coFarm', cooktop: 'coCook', faucet: 'coFauc', outlet: 'coOutlet' };
+const DSC_CUTOUT: Record<CutoutType, string | null> = { undermount: 'coUnder', topmount: 'coDrop', farmhouse: 'coFarm', integrated: 'coInteg', cooktop: 'coCook', faucet: 'coFauc', outlet: 'coOutlet' };
 
 /** Turn simple rectangles into a saved DSC Quoting drawing (polygon pieces with typed edges). */
 export function toDsc(pieces: Piece[], edgeIdx: number, fields: Record<string, string> = {}): DscData {

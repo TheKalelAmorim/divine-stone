@@ -6,13 +6,13 @@ export const EDGE_LABELS: Record<EdgeProfile, string> = {
 };
 export const FINISHED_EDGES: Exclude<EdgeProfile, 'none'>[] = ['flat_polish', 'bevel', 'bullnose', 'ogee', 'mitered'];
 
-export type CutoutType = 'undermount' | 'topmount' | 'farmhouse' | 'cooktop' | 'faucet' | 'outlet';
+export type CutoutType = 'undermount' | 'topmount' | 'farmhouse' | 'integrated' | 'cooktop' | 'faucet' | 'outlet';
 export const CUTOUT_LABELS: Record<CutoutType, string> = {
-  undermount: 'Undermount sink', topmount: 'Top-mount sink', farmhouse: 'Farmhouse sink',
+  undermount: 'Undermount sink', topmount: 'Top-mount sink', farmhouse: 'Farmhouse sink', integrated: 'Integrated sink',
   cooktop: 'Cooktop', faucet: 'Faucet hole', outlet: 'Outlet',
 };
 export const CUTOUT_SIZE: Record<CutoutType, [number, number]> = {
-  undermount: [30, 18], topmount: [33, 22], farmhouse: [33, 20], cooktop: [30, 20], faucet: [1.5, 1.5], outlet: [3, 4.5],
+  undermount: [30, 18], topmount: [33, 22], farmhouse: [33, 20], integrated: [30, 18], cooktop: [30, 20], faucet: [1.5, 1.5], outlet: [3, 4.5],
 };
 export const isSink = (t: CutoutType) => t === 'undermount' || t === 'topmount' || t === 'farmhouse';
 
@@ -25,14 +25,25 @@ export interface Piece {
   cutouts: Cutout[];
 }
 
-export type MaterialTier = 'Level 1' | 'Level 2' | 'Level 3' | 'Premium';
+// Stone types, in the groups Slab Cutters prices them by (per slab, blade only).
+export const STONE_GROUPS: StoneType[][] = [
+  ['Dolomite', 'Granite', 'Limestone', 'Marble', 'Quartz', 'Travertine'],
+  ['Caesarstone', 'Neolith', 'Porcelain'],
+  ['Dekton', 'Onyx', 'Quartzite'],
+];
+export type StoneType = 'Dolomite' | 'Granite' | 'Limestone' | 'Marble' | 'Quartz' | 'Travertine'
+  | 'Caesarstone' | 'Neolith' | 'Porcelain' | 'Dekton' | 'Onyx' | 'Quartzite';
+export const STONE_TYPES: StoneType[] = STONE_GROUPS.flat();
 export interface Material {
-  id: string; name: string; type: 'Quartz' | 'Granite' | 'Marble' | 'Quartzite' | 'Porcelain';
-  tier: MaterialTier; slabCost: number; slabW: number; slabH: number; // slab cost to you
+  id: string; name: string; type: StoneType;
+  slabCost: number; slabW: number; slabH: number; // slab cost to you
 }
 
-export interface VendorA { name: string; perSlab: Record<MaterialTier, number>; fabOnlyDiscountPerSlab: number;
-  edgeLF: Record<Exclude<EdgeProfile, 'none'>, number>; sinkCutout: number; cooktopCutout: number; outletHole: number; faucetHole: number }
+/** Vendor A: cuts and fabricates only (never installs). */
+export interface VendorA { name: string; perSlab: Record<StoneType, number>;
+  edgeLF: Record<Exclude<EdgeProfile, 'none'>, number>; // 0 = rate not known yet
+  sinkCutout: number; integratedSink: number; cooktopCutout: number; outletHole: number; faucetHole: number;
+  templateTransfer: number; veinMatchPerSlab: number; renderingPerSlab: number }
 export interface VendorB { name: string; sqftFabInstall: number; sqftFabOnly: number;
   edgeLF: Record<Exclude<EdgeProfile, 'none'>, number>; sinkCutout: number } // flat_polish = 0 (included)
 export interface Installer { name: string; installRate: number; tearOutRate: number }
@@ -50,6 +61,8 @@ export interface Pricing {
   tearOutSqFt: number | null; // null -> same as new sq ft
   markups: { material: Markup; fabrication: Markup; installer: Markup };
   ancillary: AncillaryLine[];
+  /** Slab Cutters add-ons (per job). */
+  addOns?: { templateTransfer: boolean; veinMatch: boolean; rendering: boolean };
 }
 
 export type JobStatus = 'Draft' | 'Sent' | 'Approved' | 'Deposit Paid' | 'Paid in Full' | 'Overdue';

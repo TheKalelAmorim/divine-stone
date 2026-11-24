@@ -19,10 +19,10 @@ export function PricingPanel({ job, settings, onChange }: { job: Job; settings: 
   const [editMaterial, setEditMaterial] = useState(false);
   const [addingExtra, setAddingExtra] = useState(false);
   const [showBreakdown, setShowBreakdown] = useState(false);
+  const addOns = pr.addOns ?? { templateTransfer: false, veinMatch: false, rendering: false };
 
   const options: { vendor: Pricing['vendor']; fabOnly: boolean; title: string; sub: string }[] = [
-    { vendor: 'A', fabOnly: false, title: settings.vendorA.name, sub: 'They fabricate + install' },
-    { vendor: 'A', fabOnly: true, title: settings.vendorA.name, sub: `Fab only · ${settings.installer.name} installs` },
+    { vendor: 'A', fabOnly: true, title: settings.vendorA.name, sub: `Cut + fab only · ${settings.installer.name} installs` },
     { vendor: 'B', fabOnly: false, title: settings.vendorB.name, sub: 'They fabricate + install' },
     { vendor: 'B', fabOnly: true, title: settings.vendorB.name, sub: `Fab only · ${settings.installer.name} installs` },
   ];
@@ -38,7 +38,7 @@ export function PricingPanel({ job, settings, onChange }: { job: Job; settings: 
       <Card className="space-y-2">
         <Label>Who's building it</Label>
         {priced.map(o => {
-          const on = o.vendor === pr.vendor && o.fabOnly === pr.fabOnly;
+          const on = o.vendor === pr.vendor && o.fabOnly === q.fabOnly;
           return (
             <button key={o.vendor + String(o.fabOnly)} onClick={() => set({ vendor: o.vendor, fabOnly: o.fabOnly })}
               className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition ${on ? 'border-mint-500 bg-mint-50 ring-1 ring-mint-500' : 'border-line bg-white'}`}>
@@ -57,7 +57,23 @@ export function PricingPanel({ job, settings, onChange }: { job: Job; settings: 
           );
         })}
         <p className="text-xs text-slate-500">Right column is your profit at the current markup.</p>
-        {pr.fabOnly && (
+        {pr.vendor === 'A' && (
+          <div className="space-y-1 rounded-xl bg-slate-50 p-3">
+            <div className="text-xs font-semibold text-slate-500">{settings.vendorA.name} add-ons</div>
+            <Toggle on={!!addOns.templateTransfer} onChange={templateTransfer => set({ addOns: { ...addOns, templateTransfer } })} label="Template transfer"
+              hint={`${money(settings.vendorA.templateTransfer)} per job`} />
+            <Toggle on={!!addOns.veinMatch} onChange={veinMatch => set({ addOns: { ...addOns, veinMatch } })} label="Slab design / vein matching"
+              hint={`${money(settings.vendorA.veinMatchPerSlab)} per slab × ${q.slabs}`} />
+            <Toggle on={!!addOns.rendering} onChange={rendering => set({ addOns: { ...addOns, rendering } })} label="3D rendering of design"
+              hint={`${money(settings.vendorA.renderingPerSlab)} per slab × ${q.slabs}`} />
+          </div>
+        )}
+        {q.missingRates.length > 0 && (
+          <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+            No {pr.vendor === 'A' ? settings.vendorA.name : settings.vendorB.name} rate yet for: <b>{q.missingRates.join(', ')}</b>. Priced at $0. Add it under Rates.
+          </div>
+        )}
+        {q.fabOnly && (
           <div className="space-y-2 rounded-xl bg-slate-50 p-3">
             <Toggle on={pr.includeTearOut} onChange={includeTearOut => set({ includeTearOut })} label="Include tear-out"
               hint={`${money(settings.installer.tearOutRate)}/sq ft of existing top removed`} />
@@ -78,7 +94,7 @@ export function PricingPanel({ job, settings, onChange }: { job: Job; settings: 
           }}>{customMarkup ? 'Use one markup' : 'Customize per category'}</button>
         </div>
         {customMarkup ? (
-          markupRows.filter(([k]) => k !== 'installer' || pr.fabOnly).map(([k, l]) => (
+          markupRows.filter(([k]) => k !== 'installer' || q.fabOnly).map(([k, l]) => (
             <div key={k}>
               <div className="mb-1 text-sm font-medium">{l}</div>
               <MarkupInput m={pr.markups[k]} onChange={m => set({ markups: { ...pr.markups, [k]: m } })} />
@@ -102,7 +118,7 @@ export function PricingPanel({ job, settings, onChange }: { job: Job; settings: 
           <div className="space-y-2">
             <select id="material" value={pr.materialId} onChange={e => set({ materialId: e.target.value, slabOverride: null })}
               className="w-full rounded-xl border border-line bg-white px-3 py-2.5">
-              {settings.materials.map(m => <option key={m.id} value={m.id}>{m.name} · {m.tier} · {money(m.slabCost)}/slab</option>)}
+              {settings.materials.map(m => <option key={m.id} value={m.id}>{m.name} · {m.type} · {money(m.slabCost)}/slab</option>)}
             </select>
             <div className="flex items-end gap-2">
               <NumInput id="slabs" className="flex-1" value={q.slabs} suffix="slabs" onChange={n => set({ slabOverride: Math.round(n) })} />
@@ -159,7 +175,7 @@ export function PricingPanel({ job, settings, onChange }: { job: Job; settings: 
                   <span className="min-w-0">{l.label}</span>
                   <span className="shrink-0 tabular-nums"><span className="text-slate-400">{money(l.cost)}</span> → <b>{money(l.price)}</b></span>
                 </div>
-                {l.detail.length > 0 && <ul className="mt-1 space-y-0.5 pl-2 text-xs capitalize text-slate-500">{l.detail.map((d, i) => <li key={i}>{d}</li>)}</ul>}
+                {l.detail.length > 0 && <ul className="mt-1 space-y-0.5 pl-2 text-xs text-slate-500">{l.detail.map((d, i) => <li key={i}>{d}</li>)}</ul>}
               </div>
             ))}
           </div>

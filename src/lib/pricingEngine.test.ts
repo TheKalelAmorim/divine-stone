@@ -32,15 +32,30 @@ describe('pricing', () => {
     expect(applyMarkup(100, { mode: 'flat', value: 40 })).toBe(140);
   });
   it('slab count with waste', () => { expect(slabsNeeded(24, 126, 63, 0.2)).toBe(1); expect(slabsNeeded(60, 126, 63, 0.2)).toBe(2); });
-  it('Vendor A: per slab + edge LF + cutouts', () => {
-    const q = priceJob(p(), { ...newPricing(s), vendor: 'A' }, s); // m1 Level 2, 1 slab
+  it('Slab Cutters: cutting per slab by stone type + edge LF + cutouts', () => {
+    const q = priceJob(p(), { ...newPricing(s), vendor: 'A' }, s); // m1 Quartz, 1 slab
     const fab = q.lines.find(l => l.key === 'fabrication')!;
-    expect(fab.cost).toBe(750 + 12 * 8 + 2 * 22 + 150);
+    // $300 Quartz cutting + 12 LF flat polish/eased × $10 + bullnose (no rate yet) + 1 sink × $65
+    expect(fab.cost).toBe(300 + 12 * 10 + 65);
+    expect(q.missingRates).toEqual(['Bullnose edge']);
     expect(q.lines.find(l => l.key === 'material')!.cost).toBe(1150);
   });
+  it('Slab Cutters never install: your installer is always added', () => {
+    const q = priceJob(p(), { ...newPricing(s), vendor: 'A', fabOnly: false }, s);
+    expect(q.fabOnly).toBe(true);
+    expect(q.lines.find(l => l.key === 'installer')!.cost).toBe(24 * 8);
+  });
+  it('Slab Cutters: Quartzite rate, mitered edge, add-ons per slab', () => {
+    const x = piece('A', 0, 0, 144, 24, { bottom: 'mitered' });
+    x.cutouts.push({ id: '1', type: 'integrated', x: 50, y: 12 }, { id: '2', type: 'cooktop', x: 100, y: 12 }, { id: '3', type: 'outlet', x: 10, y: 2 });
+    const q = priceJob([x], { ...newPricing(s), vendor: 'A', materialId: 'm3', slabOverride: 2,
+      addOns: { templateTransfer: true, veinMatch: true, rendering: true } }, s);
+    expect(q.lines.find(l => l.key === 'fabrication')!.cost).toBe(2 * 400 + 12 * 15 + 275 + 65 + 25 + 50 + 2 * 50 + 2 * 50);
+    expect(q.missingRates).toEqual([]);
+  });
   it('Vendor B: flat polish included, specialty edges charged', () => {
-    const q = priceJob(p(), { ...newPricing(s), vendor: 'B' }, s);
-    expect(q.lines.find(l => l.key === 'fabrication')!.cost).toBe(24 * 45 + 2 * 18 + 175) // flat polish / eased is free;
+    const q = priceJob(p(), { ...newPricing(s), vendor: 'B', fabOnly: false }, s);
+    expect(q.lines.find(l => l.key === 'fabrication')!.cost).toBe(24 * 45 + 2 * 18 + 175); // flat polish / eased is free
   });
   it('fab only routes install to independent installer with tear-out sq ft', () => {
     const q = priceJob(p(), { ...newPricing(s), vendor: 'B', fabOnly: true, includeTearOut: true, tearOutSqFt: 30 }, s);

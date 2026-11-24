@@ -58,7 +58,7 @@ window.DSC_BRIDGE = function(data){
   parent.postMessage({ type: "dsc-save", jobId: window.DSC_JOB, payload: {
     state: data,
     takeoff: { counterSqFt: r2(counter), splashSqFt: r2(bs), totalSqFt: r2(counter + bs), edgeLF: lf, totalEdgeLF: r2(total),
-      cutouts: { undermount: c.coUnder, topmount: c.coDrop, farmhouse: c.coFarm, cooktop: c.coCook, faucet: c.coFauc, outlet: c.coOutlet } },
+      cutouts: { undermount: c.coUnder, topmount: c.coDrop, farmhouse: c.coFarm, integrated: c.coInteg || 0, cooktop: c.coCook, faucet: c.coFauc, outlet: c.coOutlet } },
     packedSlabs: S.pieces.length ? packPieces(S.pieces, sw, sh, 2).length : 0,
     slabSize: [sw, sh],
     clientTotal: calc().total,

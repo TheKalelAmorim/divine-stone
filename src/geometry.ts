@@ -12,7 +12,7 @@ export interface Takeoff {
 }
 
 export function takeoff(pieces: Piece[]): Takeoff {
-  const cutouts: Record<CutoutType, number> = { undermount: 0, topmount: 0, farmhouse: 0, cooktop: 0, faucet: 0, outlet: 0 };
+  const cutouts: Record<CutoutType, number> = { undermount: 0, topmount: 0, farmhouse: 0, integrated: 0, cooktop: 0, faucet: 0, outlet: 0 };
   const edgeLF: Takeoff['edgeLF'] = {};
   let counter = 0, splash = 0;
   for (const p of pieces) {

@@ -43,16 +43,18 @@
 All pricing calculations must live in a dedicated, pure TypeScript module (`lib/pricingEngine.ts`) with zero UI coupling.
 
 1. **Vendor A — Slab Cutters (Per-Slab Pricing Model):**
-   - `Material Cost` = `(Number of Slabs Used * Slab Unit Cost) * (1 + Slab Markup %)`
-   - `Edge Cost` = `Sum(Edge Linear Feet * Vendor A Edge Rate per Profile)`
-   - `Cutout Cost` = `(Sink Count * Vendor A Sink Rate) + (Cooktop Count * Vendor A Cooktop Rate) + (Outlet Count * Vendor A Outlet Rate)`
-   - `Vendor A Install` = Included in fab/install package OR toggled off if using Independent Installer.
+   - `Material Cost` = `(Number of Slabs Used * Slab Unit Cost) * (1 + Slab Markup %)` (slab bought separately)
+   - `Cutting Cost` = `Slabs * Per-Slab Rate by stone type` (blade only): $300 Dolomite/Granite/Limestone/Marble/Quartz/Travertine; $350 Caesarstone/Neolith/Porcelain; $400 Dekton/Onyx/Quartzite
+   - `Edge Cost` = `Sum(Edge Linear Feet * Vendor A Edge Rate per Profile)` — known: Flat Polish/Eased $10/LF, Mitered $15/LF (others TBD)
+   - `Cutout Cost` = Sink $65, Integrated sink $275, Cooktop $65, Outlet $25 (faucet TBD)
+   - `Add-ons` (optional per job): Template transfer $50/job, Vein matching $50/slab, 3D rendering $50/slab
+   - **Slab Cutters does NOT install** — jobs with them always use the Independent Installer.
 
 2. **Vendor B — Granite & Marble Pro, "GMP" (Per-Square-Foot Pricing Model):**
    - `Base Fab/Install Cost` = `Total New Sq Ft * Vendor B Sq Ft Rate` (note: `Flat Polish` edge is `$0.00` extra; only charge linear-foot upcharges when a non-standard specialty edge is selected).
    - `Specialty Edge Cost` = `Sum(Non-Flat-Polish Linear Feet * Vendor B Specialty Edge Rate)`
    - `Cutout Cost` = `(Sink Count * Vendor B Sink Rate) + (Cooktop/Outlet fees if applicable)`
-   - `Slab Markup` = Optional pass-through or custom markup if user sources the slab directly.
+   - `Slab Markup` = GMP's rate does NOT include material; slabs are always bought separately and marked up.
 
 3. **Independent Installer Option (Two-Tier Sq Ft Rates):**
    - Activated via `"Vendor Fab Only (Use Independent Installer)"` toggle.

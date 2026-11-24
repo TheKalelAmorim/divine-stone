@@ -12,6 +12,8 @@ function load(): Data {
       const d: Data = JSON.parse(raw);
       // Swap the old placeholder vendor names for the real ones (custom names are kept).
       if (d.settings.vendorA.name === 'Vendor A (per slab)') d.settings.vendorA.name = 'Slab Cutters';
+      const oldA = d.settings.vendorA as unknown as Record<string, unknown>; // pre-price-sheet rates
+      if (oldA.templateTransfer === undefined) d.settings.vendorA = { ...defaultSettings().vendorA, name: String(oldA.name) };
       if (d.settings.vendorB.name === 'Vendor B (per sq ft)') d.settings.vendorB.name = 'Granite & Marble Pro (GMP)';
       return d;
     }

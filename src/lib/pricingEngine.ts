@@ -1,4 +1,4 @@
-import { Settings, Pricing, Markup, Piece, Job, FINISHED_EDGES } from '../types';
+import { Settings, Pricing, Markup, Piece, Job, FINISHED_EDGES, EDGE_LABELS } from '../types';
 import { takeoff, Takeoff } from '../geometry';
 
 export const applyMarkup = (cost: number, m: Markup) => (m.mode === 'pct' ? cost * (1 + m.value / 100) : cost + m.value);
@@ -8,6 +8,10 @@ export interface CostLine { key: string; label: string; cost: number; price: num
 export interface Quote {
   takeoff: Takeoff; slabs: number; installSqFt: number; tearOutSqFt: number;
   lines: CostLine[]; vendorLines: { label: string; amount: number }[];
+  /** True when your installer does the install (always for Slab Cutters, who don't install). */
+  fabOnly: boolean;
+  /** Things on this job the chosen vendor has no rate for yet (priced at $0). */
+  missingRates: string[];
   totalCost: number; totalPrice: number; profit: number; marginPct: number;
 }
 
@@ -25,36 +29,54 @@ export function priceTakeoff(t: Takeoff, pr: Pricing, s: Settings): Quote {
   const mat = s.materials.find(m => m.id === pr.materialId) ?? s.materials[0];
   const slabs = pr.slabOverride ?? slabsNeeded(t.totalSqFt, mat.slabW, mat.slabH, s.wasteFactor);
   const sinks = t.cutouts.undermount + t.cutouts.topmount + t.cutouts.farmhouse;
+  const integrated = t.cutouts.integrated ?? 0;
+  const fabOnly = pr.vendor === 'A' || pr.fabOnly;
   const vendorLines: { label: string; amount: number }[] = [];
+  const missingRates: string[] = [];
   const v = (label: string, amount: number) => { if (amount) vendorLines.push({ label, amount: r2(amount) }); };
+  // count × rate, noting anything on the job that has no rate set yet
+  const plural = (n: number, w: string) => `${w}${n === 1 ? '' : 's'}`;
+  const each = (n: number, what: string, rate: number) => {
+    if (n > 0 && !rate) missingRates.push(plural(2, what));
+    v(`${n} ${plural(n, what)} × $${rate}`, n * rate);
+  };
 
   if (pr.vendor === 'A') {
-    const A = s.vendorA;
-    const perSlab = A.perSlab[mat.tier] - (pr.fabOnly ? A.fabOnlyDiscountPerSlab : 0);
-    v(`${slabs} slab${slabs === 1 ? '' : 's'} × $${perSlab} (${mat.tier}${pr.fabOnly ? ', fab only' : ', fab + install'})`, slabs * perSlab);
-    FINISHED_EDGES.forEach(e => { const lf = t.edgeLF[e] ?? 0; v(`${e.replace('_', ' ')} edge ${lf.toFixed(1)} LF × $${A.edgeLF[e]}`, lf * A.edgeLF[e]); });
-    v(`${sinks} sink cutout × $${A.sinkCutout}`, sinks * A.sinkCutout);
-    v(`${t.cutouts.cooktop} cooktop cutout × $${A.cooktopCutout}`, t.cutouts.cooktop * A.cooktopCutout);
-    v(`${t.cutouts.outlet} outlet hole × $${A.outletHole}`, t.cutouts.outlet * A.outletHole);
-    v(`${t.cutouts.faucet} faucet hole × $${A.faucetHole}`, t.cutouts.faucet * A.faucetHole);
+    const A = s.vendorA, ad = pr.addOns;
+    const perSlab = A.perSlab[mat.type] ?? 0;
+    if (!perSlab) missingRates.push(`${mat.type} slab cutting`);
+    v(`${slabs} ${plural(slabs, 'slab')} × $${perSlab} (${mat.type}, cutting)`, slabs * perSlab);
+    FINISHED_EDGES.forEach(e => {
+      const lf = t.edgeLF[e] ?? 0;
+      if (lf > 0 && !A.edgeLF[e]) missingRates.push(`${EDGE_LABELS[e]} edge`);
+      v(`${EDGE_LABELS[e]} edge ${lf.toFixed(2)} LF × $${A.edgeLF[e]}`, lf * A.edgeLF[e]);
+    });
+    each(sinks, 'sink cutout', A.sinkCutout);
+    each(integrated, 'integrated sink cutout', A.integratedSink);
+    each(t.cutouts.cooktop, 'cooktop cutout', A.cooktopCutout);
+    each(t.cutouts.outlet, 'outlet cutout', A.outletHole);
+    each(t.cutouts.faucet, 'faucet hole', A.faucetHole);
+    if (ad?.templateTransfer) v(`Template transfer`, A.templateTransfer);
+    if (ad?.veinMatch) v(`Vein matching, ${slabs} ${plural(slabs, 'slab')} × $${A.veinMatchPerSlab}`, slabs * A.veinMatchPerSlab);
+    if (ad?.rendering) v(`3D rendering, ${slabs} ${plural(slabs, 'slab')} × $${A.renderingPerSlab}`, slabs * A.renderingPerSlab);
   } else {
     const B = s.vendorB;
-    const rate = pr.fabOnly ? B.sqftFabOnly : B.sqftFabInstall;
-    v(`${t.totalSqFt.toFixed(1)} sq ft × $${rate} (${pr.fabOnly ? 'fab only' : 'fab + install'})`, t.totalSqFt * rate);
-    FINISHED_EDGES.filter(e => e !== 'flat_polish').forEach(e => { const lf = t.edgeLF[e] ?? 0; v(`${e.replace('_', ' ')} edge ${lf.toFixed(1)} LF × $${B.edgeLF[e]}`, lf * B.edgeLF[e]); });
-    v(`${sinks} sink cutout × $${B.sinkCutout}`, sinks * B.sinkCutout);
+    const rate = fabOnly ? B.sqftFabOnly : B.sqftFabInstall;
+    v(`${t.totalSqFt.toFixed(2)} sq ft × $${rate} (${fabOnly ? 'fab only' : 'fab + install'})`, t.totalSqFt * rate);
+    FINISHED_EDGES.filter(e => e !== 'flat_polish').forEach(e => { const lf = t.edgeLF[e] ?? 0; v(`${EDGE_LABELS[e]} edge ${lf.toFixed(2)} LF × $${B.edgeLF[e]}`, lf * B.edgeLF[e]); });
+    each(sinks + integrated, 'sink cutout', B.sinkCutout);
   }
   const fabCost = vendorLines.reduce((a, l) => a + l.amount, 0);
   const lines: CostLine[] = [];
   const materialCost = slabs * mat.slabCost;
   lines.push({ key: 'material', label: `Material: ${mat.name}`, cost: r2(materialCost), price: r2(applyMarkup(materialCost, pr.markups.material)), clientVisible: true,
     detail: [`${slabs} slab${slabs === 1 ? '' : 's'} × $${mat.slabCost}`] });
-  lines.push({ key: 'fabrication', label: pr.fabOnly ? 'Fabrication' : 'Fabrication & installation', cost: r2(fabCost),
+  lines.push({ key: 'fabrication', label: fabOnly ? 'Fabrication' : 'Fabrication & installation', cost: r2(fabCost),
     price: r2(applyMarkup(fabCost, pr.markups.fabrication)), clientVisible: true, detail: vendorLines.map(l => l.label) });
 
   const installSqFt = t.totalSqFt;
   const tearOutSqFt = pr.includeTearOut ? (pr.tearOutSqFt ?? installSqFt) : 0;
-  if (pr.fabOnly) {
+  if (fabOnly) {
     const I = s.installer;
     const c = installSqFt * I.installRate + tearOutSqFt * I.tearOutRate;
     lines.push({ key: 'installer', label: pr.includeTearOut ? 'Installation & tear-out' : 'Installation', cost: r2(c),
@@ -66,6 +88,6 @@ export function priceTakeoff(t: Takeoff, pr: Pricing, s: Settings): Quote {
   const totalCost = r2(lines.reduce((a, l) => a + l.cost, 0));
   const totalPrice = r2(lines.reduce((a, l) => a + l.price, 0));
   const profit = r2(totalPrice - totalCost);
-  return { takeoff: t, slabs, installSqFt, tearOutSqFt, lines, vendorLines, totalCost, totalPrice, profit,
+  return { takeoff: t, slabs, installSqFt, tearOutSqFt, lines, vendorLines, fabOnly, missingRates, totalCost, totalPrice, profit,
     marginPct: totalPrice > 0 ? (profit / totalPrice) * 100 : 0 };
 }

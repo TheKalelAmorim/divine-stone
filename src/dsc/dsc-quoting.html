@@ -346,6 +346,7 @@ aside.collapsed #asideToggle{ left:-6px; }
         <button data-co="coUnder">Undermount sink</button>
         <button data-co="coDrop">Drop-in sink</button>
         <button data-co="coFarm">Farmhouse sink</button>
+        <button data-co="coInteg">Integrated sink</button>
         <button data-co="coCook">Cooktop</button>
         <button data-co="coFauc">Faucet hole</button>
         <button data-co="coOutlet">Outlet</button>
@@ -414,6 +415,7 @@ aside.collapsed #asideToggle{ left:-6px; }
       <div class="row"><label>Undermount sink</label><input type="number" id="coUnder" class="f" value="0" min="0" step="1" readonly tabindex="-1"></div>
       <div class="row"><label>Drop-in sink</label><input type="number" id="coDrop" class="f" value="0" min="0" step="1" readonly tabindex="-1"></div>
       <div class="row"><label>Farmhouse sink</label><input type="number" id="coFarm" class="f" value="0" min="0" step="1" readonly tabindex="-1"></div>
+      <div class="row"><label>Integrated sink</label><input type="number" id="coInteg" class="f" value="0" min="0" step="1" readonly tabindex="-1"></div>
       <div class="row"><label>Cooktop</label><input type="number" id="coCook" class="f" value="0" min="0" step="1" readonly tabindex="-1"></div>
       <div class="row"><label>Faucet holes</label><input type="number" id="coFauc" class="f" value="0" min="0" step="1" readonly tabindex="-1"></div>
       <div class="row"><label>Outlets</label><input type="number" id="coOutlet" class="f" value="0" min="0" step="1" readonly tabindex="-1"></div>
@@ -489,6 +491,7 @@ const CUTOUTS = {
   coUnder:{label:"Undermount sink", price:175},
   coDrop: {label:"Drop-in sink",    price:100},
   coFarm: {label:"Farmhouse sink",  price:325},
+  coInteg:{label:"Integrated sink", price:275},
   coCook: {label:"Cooktop",         price:150},
   coFauc: {label:"Faucet hole",     price:25},
   coOutlet:{label:"Outlet",         price:25}
@@ -3768,7 +3771,7 @@ function flashHint(msg){
   setTimeout(()=>{ $("hint").textContent=HINTS[S.tool]; }, 2600);
 }
 
-const CUTOUT_GLYPH = {coUnder:"U", coDrop:"D", coFarm:"F", coCook:"C", coFauc:"•", coOutlet:"E"};
+const CUTOUT_GLYPH = {coUnder:"U", coDrop:"D", coFarm:"F", coInteg:"I", coCook:"C", coFauc:"•", coOutlet:"E"};
 
 /* Draws each placed cutout as a small labelled marker and registers a hit box
    so the Cutouts tool can find and remove it on click. */
@@ -3864,7 +3867,7 @@ function findGapEdge(segs, p, q){
 
 /* ---------- cutouts ---------- */
 function countCutouts(){
-  const c={coUnder:0,coDrop:0,coFarm:0,coCook:0,coFauc:0,coOutlet:0};
+  const c={coUnder:0,coDrop:0,coFarm:0,coInteg:0,coCook:0,coFauc:0,coOutlet:0};
   S.pieces.forEach(pc=>(pc.cutouts||[]).forEach(co=>{ if(c[co.type]!=null) c[co.type]++; }));
   return c;
 }
@@ -4050,7 +4053,7 @@ function refresh(){ syncCutoutFields(); draw(); renderPieces(); renderQuote(); s
 const KEY="dsc_quote_v1";
 function save(){
   const fields={};
-  ["depth","waste","matRate","edgeRate","coUnder","coDrop","coFarm","coCook","coFauc","coOutlet",
+  ["depth","waste","matRate","edgeRate","coUnder","coDrop","coFarm","coInteg","coCook","coFauc","coOutlet",
    "bsLf","bsH","instRate","remSf","remRate","tripFee","taxPct","disc"]
     .forEach(k=>fields[k]=$(k).value);
   const data={pieces:S.pieces, nextId, units:S.units, magnetMode:S.magnetMode,
