@@ -1,13 +1,12 @@
 import { useState } from 'react';
 import { Job, JobStatus } from '../types';
 import { useStore } from '../store';
-import { priceJob } from '../pricing';
-import { LayoutEditor } from './LayoutEditor';
-import { SlabNesting } from './SlabNesting';
+import { quoteFor } from '../pricing';
+import { DscQuoting } from './DscQuoting';
 import { PricingPanel } from './PricingPanel';
 import { Card, Label, Segmented, StatusPill, Btn, money } from '../ui';
 
-type Tab = 'layout' | 'slabs' | 'pricing' | 'details';
+type Tab = 'layout' | 'pricing' | 'details';
 const STATUSES: JobStatus[] = ['Draft', 'Sent', 'Approved', 'Deposit Paid', 'Paid in Full', 'Overdue'];
 
 export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) {
@@ -17,7 +16,7 @@ export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) 
   const job = jobs.find(j => j.id === jobId);
   if (!job) return <p className="p-6">This job no longer exists. <button className="text-mint-700" onClick={back}>Back to jobs</button></p>;
   const client = clients.find(c => c.id === job.clientId);
-  const q = priceJob(job.pieces, job.pricing, settings);
+  const q = quoteFor(job, settings);
   const save = (patch: Partial<Job>) => saveJob({ ...job, ...patch });
 
   return (
@@ -32,16 +31,15 @@ export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) 
           <StatusPill s={job.status} />
           <div className="text-right">
             <div className="font-display text-xl font-semibold tabular-nums">{money(q.totalPrice)}</div>
-            <div className="text-xs text-slate-500 tabular-nums">{q.marginPct.toFixed(0)}% margin · {money(q.profit)} profit</div>
+            <div className="text-xs text-slate-500 tabular-nums">Vendor engine · {q.marginPct.toFixed(0)}% margin · {money(q.profit)} profit</div>
           </div>
         </div>
       </div>
       <div className="sticky top-[env(safe-area-inset-top,0px)] z-10 -mx-1 bg-canvas/95 px-1 py-1 backdrop-blur">
-        <Segmented value={tab} onChange={setTab} options={[{ v: 'layout', label: 'Layout' }, { v: 'slabs', label: 'Slabs' }, { v: 'pricing', label: 'Pricing' }, { v: 'details', label: 'Details' }]} />
+        <Segmented value={tab} onChange={setTab} options={[{ v: 'layout', label: 'Layout & quote' }, { v: 'pricing', label: 'Vendor cost & margin' }, { v: 'details', label: 'Details' }]} />
       </div>
 
-      {tab === 'layout' && <LayoutEditor job={job} onChange={pieces => save({ pieces })} />}
-      {tab === 'slabs' && <SlabNesting job={job} settings={settings} onChange={saveJob} />}
+      {tab === 'layout' && <DscQuoting job={job} onSave={dsc => save({ dsc })} />}
       {tab === 'pricing' && <PricingPanel job={job} settings={settings} onChange={pricing => save({ pricing })} />}
       {tab === 'details' && (
         <div className="grid gap-4 md:grid-cols-2">

@@ -48,7 +48,7 @@ export function MarkupInput({ m, onChange }: { m: Markup; onChange: (m: Markup) 
 }
 
 export const Card = ({ children, className = '' }: { children: ReactNode; className?: string }) =>
-  <section className={`rounded-2xl bg-white border border-line p-4 ${className}`}>{children}</section>;
+  <section className={`rounded-2xl border p-4 ${/\bbg-/.test(className) ? '' : 'border-line bg-white'} ${className}`}>{children}</section>;
 export const Label = ({ children }: { children: ReactNode }) => <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">{children}</div>;
 export const Btn = ({ children, onClick, kind = 'ghost', className = '' }: { children: ReactNode; onClick?: () => void; kind?: 'primary' | 'ghost' | 'danger'; className?: string }) => (
   <button onClick={onClick} className={`rounded-xl px-4 py-2.5 text-sm font-semibold transition active:scale-[.98] ${

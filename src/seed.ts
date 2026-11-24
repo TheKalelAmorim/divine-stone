@@ -1,4 +1,5 @@
-import { Settings, Job, Client, Piece, Side, EdgeProfile, Pricing } from './types';
+import { Settings, Job, Client, Piece, Side, EdgeProfile, Pricing, CutoutType, DscData } from './types';
+import { takeoff } from './geometry';
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -30,6 +31,28 @@ export const newPricing = (s: Settings): Pricing => ({
   ancillary: [],
 });
 
+// The DSC Quoting tool's edge profile list, in its order (EDGES in dsc-quoting.html).
+const DSC_EDGES = ['Eased / Flat', 'Bullnose', 'Half Bullnose', 'Ogee', 'Bevel', 'Mitered 2"', 'Custom'];
+const DSC_CUTOUT: Record<CutoutType, string | null> = { undermount: 'coUnder', topmount: 'coDrop', farmhouse: 'coFarm', cooktop: 'coCook', faucet: 'coFauc', outlet: null };
+
+/** Turn simple rectangles into a saved DSC Quoting drawing (polygon pieces with typed edges). */
+export function toDsc(pieces: Piece[], edgeIdx: number, fields: Record<string, string> = {}): DscData {
+  let cid = 1000; // well clear of the ids the tool hands out
+  const dscPieces = pieces.map((p, i) => ({
+    id: i + 1, name: p.name,
+    pts: [{ x: p.x, y: p.y }, { x: p.x + p.w, y: p.y }, { x: p.x + p.w, y: p.y + p.d }, { x: p.x, y: p.y + p.d }],
+    edged: (['top', 'right', 'bottom', 'left'] as Side[]).map(s => p.edges[s] === 'none' ? false : p.edges[s] === 'mitered' ? 'mitered' : 'finished'),
+    cutouts: p.cutouts.filter(c => DSC_CUTOUT[c.type]).map(c => ({ id: cid++, type: DSC_CUTOUT[c.type], x: p.x + c.x, y: p.y + c.y })),
+  }));
+  const bs = (+(fields.bsLf ?? 0)) * (+(fields.bsH ?? 4) / 12);
+  const t = takeoff(pieces);
+  return {
+    state: { pieces: dscPieces, nextId: pieces.length + 1, units: 'ftin', magnetMode: 'both', matIdx: 1, edgeIdx, fields: { matRate: '55', edgeRate: '0', ...fields } },
+    takeoff: { ...t, splashSqFt: bs, totalSqFt: t.counterSqFt + bs },
+    packedSlabs: 0, slabSize: [126, 63], clientTotal: 0, profile: DSC_EDGES[edgeIdx],
+  };
+}
+
 const day = (offset: number) => { const d = new Date('2026-11-24T12:00:00'); d.setDate(d.getDate() + offset); return d.toISOString().slice(0, 10); };
 
 export function seedData(s: Settings): { clients: Client[]; jobs: Job[] } {
@@ -38,36 +61,35 @@ export function seedData(s: Settings): { clients: Client[]; jobs: Job[] } {
     { id: 'c2', name: 'David Okafor', address: '87 Ridgecrest Ct', phone: '(555) 418-9920', email: 'd.okafor@example.com', referral: 'Friend', notes: '' },
     { id: 'c3', name: 'Janet & Paul Bennett', address: '2203 Harbor Pointe Ln', phone: '(555) 733-0182', email: 'bennettfam@example.com', referral: 'Repeat', notes: 'Second job with us. Dog on site.' },
   ];
-  // Job 1: L-shaped kitchen + island, Vendor A
-  const k1 = piece('Sink run', 0, 0, 120, 25.5, { bottom: 'eased', right: 'eased' });
+  // Job 1: L-shaped kitchen + island, Vendor A, flat/eased edges
+  const k1 = piece('Sink run', 0, 0, 120, 25.5, { bottom: 'flat_polish', right: 'flat_polish' });
   k1.cutouts.push({ id: uid(), type: 'undermount', x: 60, y: 12.75 }, { id: uid(), type: 'faucet', x: 60, y: 2.5 });
-  const k2 = piece('Range wall', 0, 25.5, 25.5, 84, { right: 'eased', bottom: 'eased' });
+  const k2 = piece('Range wall', 0, 25.5, 25.5, 84, { right: 'flat_polish', bottom: 'flat_polish' });
   k2.cutouts.push({ id: uid(), type: 'cooktop', x: 12.75, y: 45 });
-  const k3 = piece('Island', 50, 50, 84, 42, { top: 'bullnose', right: 'bullnose', bottom: 'bullnose', left: 'bullnose' });
-  const p1 = newPricing(s);
-  // Job 2: bath vanity, Vendor B
+  const k3 = piece('Island', 50, 50, 84, 42, { top: 'flat_polish', right: 'flat_polish', bottom: 'flat_polish', left: 'flat_polish' });
+  // Job 2: bath vanity + 4" splash, Vendor B
   const v1 = piece('Double vanity', 0, 0, 72, 22, { bottom: 'flat_polish', left: 'flat_polish', right: 'flat_polish' });
   v1.cutouts.push({ id: uid(), type: 'undermount', x: 18, y: 11 }, { id: uid(), type: 'undermount', x: 54, y: 11 });
-  const v2 = piece('Backsplash', 0, 30, 72, 4, { top: 'flat_polish' }, 'splash');
-  const p2: Pricing = { ...newPricing(s), vendor: 'B', materialId: 'm5' };
-  // Job 3: remodel with bar cutdown, Vendor B fab-only + independent installer
-  const b1 = piece('Perimeter', 0, 0, 144, 25.5, { bottom: 'eased' });
-  b1.cutouts.push({ id: uid(), type: 'farmhouse', x: 72, y: 12.75 }, { id: uid(), type: 'outlet', x: 120, y: 3 });
+  // Job 3: remodel with bar cutdown, Vendor B fab-only + independent installer, bevel edges
+  const b1 = piece('Perimeter', 0, 0, 144, 25.5, { bottom: 'bevel' });
+  b1.cutouts.push({ id: uid(), type: 'farmhouse', x: 72, y: 12.75 });
   const b2 = piece('Peninsula', 100, 40, 78, 40, { left: 'bevel', bottom: 'bevel', top: 'bevel' });
-  const p3: Pricing = { ...newPricing(s), vendor: 'B', fabOnly: true, materialId: 'm2', includeTearOut: true, tearOutSqFt: 48,
-    ancillary: [
-      { id: uid(), label: 'Bar-to-peninsula cutdown', cost: 450, markup: { mode: 'flat', value: 300 }, clientVisible: true },
-      { id: uid(), label: 'Drywall patch & texture', cost: 220, markup: { mode: 'pct', value: 40 }, clientVisible: true },
-      { id: uid(), label: 'Electrical: relocate outlet', cost: 180, markup: { mode: 'flat', value: 120 }, clientVisible: true },
-    ] };
-  const job = (id: string, title: string, clientId: string, status: Job['status'], pieces: Piece[], pricing: Pricing, phases: Job['phases']): Job =>
-    ({ id, title, clientId, status, pieces, pricing, phases, createdAt: phases[0].start, slabs: [], placements: [], notes: '' });
+
+  const job = (id: string, title: string, clientId: string, status: Job['status'], dsc: DscData, pricing: Pricing, phases: Job['phases']): Job =>
+    ({ id, title, clientId, status, pieces: [], dsc, pricing, phases, createdAt: phases[0].start, notes: '' });
   const jobs: Job[] = [
-    job('j1', 'Hernandez kitchen', 'c1', 'Approved', [k1, k2, k3], p1, [
+    job('j1', 'Hernandez kitchen', 'c1', 'Approved', toDsc([k1, k2, k3], 0), newPricing(s), [
       { key: 'estimate', start: day(-14), end: day(-10) }, { key: 'waiting', start: day(-10), end: day(-1) },
       { key: 'templating', start: day(0), end: day(0) }, { key: 'fabrication', start: day(3), end: day(8) }, { key: 'installation', start: day(10), end: day(10) }]),
-    job('j2', 'Okafor primary bath', 'c2', 'Draft', [v1, v2], p2, [{ key: 'estimate', start: day(-2), end: day(3) }]),
-    job('j3', 'Bennett kitchen remodel', 'c3', 'Deposit Paid', [b1, b2], p3, [
+    job('j2', 'Okafor primary bath', 'c2', 'Draft', toDsc([v1], 0, { bsLf: '6', bsH: '4' }), { ...newPricing(s), vendor: 'B', materialId: 'm5' },
+      [{ key: 'estimate', start: day(-2), end: day(3) }]),
+    job('j3', 'Bennett kitchen remodel', 'c3', 'Deposit Paid', toDsc([b1, b2], 4, { remSf: '48' }),
+      { ...newPricing(s), vendor: 'B', fabOnly: true, materialId: 'm2', includeTearOut: true, tearOutSqFt: 48,
+        ancillary: [
+          { id: uid(), label: 'Bar-to-peninsula cutdown', cost: 450, markup: { mode: 'flat', value: 300 }, clientVisible: true },
+          { id: uid(), label: 'Drywall patch & texture', cost: 220, markup: { mode: 'pct', value: 40 }, clientVisible: true },
+          { id: uid(), label: 'Electrical: relocate outlet', cost: 180, markup: { mode: 'flat', value: 120 }, clientVisible: true },
+        ] }, [
       { key: 'estimate', start: day(-30), end: day(-25) }, { key: 'waiting', start: day(-25), end: day(-15) },
       { key: 'templating', start: day(-14), end: day(-14) }, { key: 'fabrication', start: day(-10), end: day(2) }, { key: 'installation', start: day(4), end: day(5) }]),
   ];

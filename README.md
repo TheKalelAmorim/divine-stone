@@ -4,8 +4,7 @@ Mobile-first PWA (React + Vite + Tailwind) for estimating, layout, quoting and s
 
 ## Phase 1 (built)
 - **Pricing engine** `src/pricing.ts`: Vendor A (per slab + edge $/LF + cutout fees), Vendor B (per sq ft, specialty edges only), independent installer (install + tear-out $/sq ft), extra-work lines, markup % or flat $, profit and margin. Tested in `src/pricing.test.ts`.
-- **2D layout** `src/screens/LayoutEditor.tsx`: touch drawing, edge profiles per side, sink/cooktop/faucet/outlet cutouts, live sq ft / LF takeoff.
-- **Slab nesting** `src/screens/SlabNesting.tsx`: slab photo with pieces overlaid, drag/rotate, yield %.
+- **Layout & quote** `src/dsc/dsc-quoting.html`: the DSC Quoting tool, unchanged, running inside each job (`src/dsc/bridge.ts`). Each job saves its own drawing, and every save sends sq ft, edge LF by type, cutouts, packed slab count and the tool's own total to the vendor engine. To update the tool, replace `dsc-quoting.html` with the new version; the build fails loudly if its save/load code changed shape.
 - **Pricing setup**: editable vendor rates and materials.
 - **Database schema** `supabase/schema.sql` for phase 2 cloud sync.
 

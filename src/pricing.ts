@@ -1,4 +1,4 @@
-import { Settings, Pricing, Markup, Piece, FINISHED_EDGES, isSink } from './types';
+import { Settings, Pricing, Markup, Piece, Job, FINISHED_EDGES } from './types';
 import { takeoff, Takeoff } from './geometry';
 
 export const applyMarkup = (cost: number, m: Markup) => (m.mode === 'pct' ? cost * (1 + m.value / 100) : cost + m.value);
@@ -16,8 +16,12 @@ export function slabsNeeded(sqft: number, slabW: number, slabH: number, waste: n
   return Math.ceil((sqft * (1 + waste)) / ((slabW * slabH) / 144));
 }
 
-export function priceJob(pieces: Piece[], pr: Pricing, s: Settings): Quote {
-  const t = takeoff(pieces);
+/** A job's measurements: from the DSC Quoting drawing once it exists, else from simple pieces. */
+export const jobTakeoff = (job: Job): Takeoff => job.dsc?.takeoff ?? takeoff(job.pieces);
+export const quoteFor = (job: Job, s: Settings, pr: Pricing = job.pricing) => priceTakeoff(jobTakeoff(job), pr, s);
+export const priceJob = (pieces: Piece[], pr: Pricing, s: Settings) => priceTakeoff(takeoff(pieces), pr, s);
+
+export function priceTakeoff(t: Takeoff, pr: Pricing, s: Settings): Quote {
   const mat = s.materials.find(m => m.id === pr.materialId) ?? s.materials[0];
   const slabs = pr.slabOverride ?? slabsNeeded(t.totalSqFt, mat.slabW, mat.slabH, s.wasteFactor);
   const sinks = t.cutouts.undermount + t.cutouts.topmount + t.cutouts.farmhouse;

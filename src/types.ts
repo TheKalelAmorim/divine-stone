@@ -56,10 +56,17 @@ export type JobStatus = 'Draft' | 'Sent' | 'Approved' | 'Deposit Paid' | 'Paid i
 export type PhaseKey = 'estimate' | 'waiting' | 'templating' | 'fabrication' | 'installation';
 export interface Phase { key: PhaseKey; start: string; end: string } // ISO dates
 export interface Client { id: string; name: string; address: string; phone: string; email: string; referral: string; notes: string }
-export interface SlabImage { id: string; photoId: string | null; w: number; h: number; label: string }
-export interface Placement { pieceId: string; slabId: string; x: number; y: number; rot: 0 | 90 }
+/** What the DSC Quoting tool last saved for this job. */
+export interface DscData {
+  state: unknown;                 // the tool's own save format (pieces, fields, units...)
+  takeoff: import('./geometry').Takeoff;
+  packedSlabs: number;            // slab count from the tool's slab packer
+  slabSize: [number, number];
+  clientTotal: number;            // the tool's own quote total
+  profile: string;                // edge profile chosen in the tool
+}
 export interface Job {
   id: string; title: string; clientId: string; createdAt: string; status: JobStatus;
   pieces: Piece[]; pricing: Pricing; phases: Phase[];
-  slabs: SlabImage[]; placements: Placement[]; notes: string;
+  dsc?: DscData; notes: string;
 }

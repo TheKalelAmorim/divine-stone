@@ -3,7 +3,7 @@ import { Settings, Job, Client } from './types';
 import { defaultSettings, seedData } from './seed';
 
 interface Data { settings: Settings; clients: Client[]; jobs: Job[] }
-const KEY = 'divine-stone:v1';
+const KEY = 'divine-stone:v2'; // v2: jobs carry DSC Quoting drawings
 
 function load(): Data {
   try { const raw = localStorage.getItem(KEY); if (raw) return JSON.parse(raw); } catch { /* storage unavailable */ }

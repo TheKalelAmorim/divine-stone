@@ -1,5 +1,5 @@
 import { Job, Settings, Pricing, AncillaryLine } from '../types';
-import { priceJob } from '../pricing';
+import { quoteFor } from '../pricing';
 import { uid } from '../seed';
 import { Card, Label, Segmented, Toggle, NumInput, MarkupInput, Btn, money } from '../ui';
 
@@ -8,10 +8,10 @@ const PRESETS = ['Tear-out / removal', 'Bar-to-peninsula cutdown', 'Drywall work
 export function PricingPanel({ job, settings, onChange }: { job: Job; settings: Settings; onChange: (p: Pricing) => void }) {
   const pr = job.pricing;
   const set = (patch: Partial<Pricing>) => onChange({ ...pr, ...patch });
-  const q = priceJob(job.pieces, pr, settings);
+  const q = quoteFor(job, settings, pr);
   const mat = settings.materials.find(m => m.id === pr.materialId) ?? settings.materials[0];
   const combos: [Pricing['vendor'], boolean][] = [['A', false], ['A', true], ['B', false], ['B', true]];
-  const compare = combos.map(([vendor, fabOnly]) => ({ vendor, fabOnly, q: priceJob(job.pieces, { ...pr, vendor, fabOnly }, settings) }));
+  const compare = combos.map(([vendor, fabOnly]) => ({ vendor, fabOnly, q: quoteFor(job, settings, { ...pr, vendor, fabOnly }) }));
   const lowest = Math.min(...compare.map(x => x.q.totalCost));
   const setLine = (l: AncillaryLine) => set({ ancillary: pr.ancillary.map(x => (x.id === l.id ? l : x)) });
   const markupRows: [keyof Pricing['markups'], string][] = [['material', 'Material / slab markup'], ['fabrication', 'Fabrication']];
@@ -52,6 +52,12 @@ export function PricingPanel({ job, settings, onChange }: { job: Job; settings: 
             </div>
             {pr.slabOverride != null && <Btn onClick={() => set({ slabOverride: null })}>Auto</Btn>}
           </div>
+          {job.dsc && job.dsc.packedSlabs > 0 && job.dsc.packedSlabs !== q.slabs && (
+            <div className="flex items-center justify-between gap-2 rounded-xl bg-mint-50 p-3 text-sm">
+              <span>Your slab layout packs into <b>{job.dsc.packedSlabs}</b> slab{job.dsc.packedSlabs === 1 ? '' : 's'} ({job.dsc.slabSize[0]}″ × {job.dsc.slabSize[1]}″)</span>
+              <Btn onClick={() => set({ slabOverride: job.dsc!.packedSlabs })}>Use</Btn>
+            </div>
+          )}
           <p className="text-xs text-slate-500">
             Auto uses {q.takeoff.totalSqFt.toFixed(1)} sq ft + {Math.round(settings.wasteFactor * 100)}% waste on a {mat.slabW}″ × {mat.slabH}″ slab.
           </p>
@@ -99,7 +105,13 @@ export function PricingPanel({ job, settings, onChange }: { job: Job; settings: 
             <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px]">Internal only</span>
           </div>
           <div className="font-display text-3xl font-semibold tabular-nums">{money(q.totalPrice)}</div>
-          <div className="text-sm text-slate-400">Client quote price</div>
+          <div className="text-sm text-slate-400">Client price from vendor cost + your markup</div>
+          {job.dsc && job.dsc.clientTotal > 0 && (
+            <div className="mt-3 flex justify-between rounded-lg bg-white/10 px-3 py-2 text-sm">
+              <span className="text-slate-300">DSC Quoting total</span>
+              <span className="tabular-nums font-semibold">{money(job.dsc.clientTotal, true)}</span>
+            </div>
+          )}
           <div className="mt-4 grid grid-cols-3 gap-2 text-sm">
             <div><div className="font-semibold tabular-nums">{money(q.totalCost)}</div><div className="text-xs text-slate-400">Job cost</div></div>
             <div><div className="font-semibold tabular-nums text-mint-300">{money(q.profit)}</div><div className="text-xs text-slate-400">Net profit</div></div>

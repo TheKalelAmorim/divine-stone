@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useStore } from '../store';
-import { priceJob } from '../pricing';
+import { quoteFor } from '../pricing';
 import { uid, newPricing } from '../seed';
 import { Job } from '../types';
 import { Card, Btn, StatusPill, money } from '../ui';
@@ -22,7 +22,7 @@ export function JobsList({ open }: { open: (id: string) => void }) {
       saveClient({ id: cid, name: clientName.trim() || 'New client', address: '', phone: '', email: '', referral: '', notes: '' });
     }
     const job: Job = { id: uid(), title: title.trim() || 'New quote', clientId: cid, createdAt: today, status: 'Draft', pieces: [],
-      pricing: newPricing(settings), phases: [{ key: 'estimate', start: today, end: today }], slabs: [], placements: [], notes: '' };
+      pricing: newPricing(settings), phases: [{ key: 'estimate', start: today, end: today }], notes: '' };
     saveJob(job); setAdding(false); setTitle(''); setClientName(''); open(job.id);
   };
 
@@ -52,7 +52,7 @@ export function JobsList({ open }: { open: (id: string) => void }) {
 
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {jobs.map(j => {
-          const q = priceJob(j.pieces, j.pricing, settings);
+          const q = quoteFor(j, settings);
           const c = clients.find(x => x.id === j.clientId);
           const phase = [...j.phases].reverse().find(p => p.start <= today) ?? j.phases[0];
           return (
