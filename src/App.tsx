@@ -1,0 +1,53 @@
+import { useState } from 'react';
+import { StoreProvider } from './store';
+import { JobsList } from './screens/JobsList';
+import { JobScreen } from './screens/JobScreen';
+import { SettingsScreen } from './screens/SettingsScreen';
+
+type View = { name: 'jobs' } | { name: 'job'; id: string } | { name: 'settings' };
+
+function Mark() {
+  return (
+    <svg viewBox="0 0 32 32" className="h-8 w-8" aria-hidden="true">
+      <rect width="32" height="32" rx="9" fill="#059669" />
+      <path d="M8 21 L16 9 L24 21 Z" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinejoin="round" />
+      <path d="M12 21 L17.5 13" stroke="#A7F3D0" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function Shell() {
+  const [view, setView] = useState<View>({ name: 'jobs' });
+  const nav = [{ k: 'jobs', label: 'Jobs' }, { k: 'settings', label: 'Pricing setup' }] as const;
+  const current = view.name === 'job' ? 'jobs' : view.name;
+  return (
+    <div className="min-h-full bg-canvas text-ink">
+      <header className="border-b border-line bg-white">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 py-3 gutter">
+          <button className="flex items-center gap-2.5" onClick={() => setView({ name: 'jobs' })}>
+            <Mark />
+            <span className="text-left leading-tight">
+              <span className="block font-display text-[15px] font-semibold tracking-tight">Divine Stone Concepts</span>
+              <span className="block text-[11px] uppercase tracking-[.14em] text-slate-500">Operations</span>
+            </span>
+          </button>
+          <nav className="flex gap-1">
+            {nav.map(n => (
+              <button key={n.k} onClick={() => setView(n.k === 'jobs' ? { name: 'jobs' } : { name: 'settings' })}
+                className={`rounded-xl px-3 py-2 text-sm font-medium ${current === n.k ? 'bg-mint-50 text-mint-700' : 'text-slate-500'}`}>{n.label}</button>
+            ))}
+          </nav>
+        </div>
+      </header>
+      <main className="mx-auto max-w-7xl py-5 gutter">
+        {view.name === 'jobs' && <JobsList open={id => setView({ name: 'job', id })} />}
+        {view.name === 'job' && <JobScreen jobId={view.id} back={() => setView({ name: 'jobs' })} />}
+        {view.name === 'settings' && <SettingsScreen />}
+      </main>
+    </div>
+  );
+}
+
+export default function App() {
+  return <StoreProvider><Shell /></StoreProvider>;
+}

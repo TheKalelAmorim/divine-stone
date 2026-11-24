@@ -1,0 +1,83 @@
+import { useState } from 'react';
+import { useStore } from '../store';
+import { priceJob } from '../pricing';
+import { uid, newPricing } from '../seed';
+import { Job } from '../types';
+import { Card, Btn, StatusPill, money } from '../ui';
+
+const PHASE_LABEL: Record<string, string> = { estimate: 'Estimate', waiting: 'Waiting', templating: 'Templating', fabrication: 'Fabrication', installation: 'Install' };
+
+export function JobsList({ open }: { open: (id: string) => void }) {
+  const { jobs, clients, settings, saveJob, saveClient } = useStore();
+  const [adding, setAdding] = useState(false);
+  const [title, setTitle] = useState('');
+  const [clientId, setClientId] = useState('new');
+  const [clientName, setClientName] = useState('');
+  const today = new Date().toISOString().slice(0, 10);
+
+  const create = () => {
+    let cid = clientId;
+    if (cid === 'new') {
+      cid = uid();
+      saveClient({ id: cid, name: clientName.trim() || 'New client', address: '', phone: '', email: '', referral: '', notes: '' });
+    }
+    const job: Job = { id: uid(), title: title.trim() || 'New quote', clientId: cid, createdAt: today, status: 'Draft', pieces: [],
+      pricing: newPricing(settings), phases: [{ key: 'estimate', start: today, end: today }], slabs: [], placements: [], notes: '' };
+    saveJob(job); setAdding(false); setTitle(''); setClientName(''); open(job.id);
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-end justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-semibold">Jobs</h1>
+          <p className="text-sm text-slate-500">{jobs.length} jobs · tap one to open its layout and pricing</p>
+        </div>
+        <Btn kind="primary" onClick={() => setAdding(a => !a)}>+ New quote</Btn>
+      </div>
+
+      {adding && (
+        <Card className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+          <input id="new-title" placeholder="Job name, e.g. Smith kitchen" value={title} onChange={e => setTitle(e.target.value)} className="rounded-xl border border-line px-3 py-2.5" />
+          <div className="flex gap-2">
+            <select id="new-client" value={clientId} onChange={e => setClientId(e.target.value)} className="min-w-0 flex-1 rounded-xl border border-line bg-white px-3 py-2.5">
+              <option value="new">New client…</option>
+              {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+            {clientId === 'new' && <input id="new-client-name" placeholder="Client name" value={clientName} onChange={e => setClientName(e.target.value)} className="min-w-0 flex-1 rounded-xl border border-line px-3 py-2.5" />}
+          </div>
+          <Btn kind="primary" onClick={create}>Create</Btn>
+        </Card>
+      )}
+
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        {jobs.map(j => {
+          const q = priceJob(j.pieces, j.pricing, settings);
+          const c = clients.find(x => x.id === j.clientId);
+          const phase = [...j.phases].reverse().find(p => p.start <= today) ?? j.phases[0];
+          return (
+            <button key={j.id} onClick={() => open(j.id)} className="rounded-2xl border border-line bg-white p-4 text-left transition hover:border-mint-500 active:scale-[.99]">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="truncate font-semibold">{j.title}</div>
+                  <div className="truncate text-sm text-slate-500">{c?.name}</div>
+                </div>
+                <StatusPill s={j.status} />
+              </div>
+              <div className="mt-4 flex items-end justify-between">
+                <div>
+                  <div className="font-display text-xl font-semibold tabular-nums">{money(q.totalPrice)}</div>
+                  <div className="text-xs text-slate-500 tabular-nums">{q.takeoff.totalSqFt.toFixed(1)} sq ft · Vendor {j.pricing.vendor}{j.pricing.fabOnly ? ' + installer' : ''}</div>
+                </div>
+                <div className="text-right text-xs">
+                  <div className="font-semibold text-mint-700 tabular-nums">{q.marginPct.toFixed(0)}% margin</div>
+                  {phase && <div className="text-slate-500">{PHASE_LABEL[phase.key]}</div>}
+                </div>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
