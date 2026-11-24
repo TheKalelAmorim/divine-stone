@@ -52,3 +52,31 @@
   #lwPanel{position:fixed;left:0!important;right:0;bottom:0;top:auto!important;width:auto;max-height:72%;border-radius:18px 18px 0 0;box-shadow:0 -10px 30px rgba(15,23,42,.18)}
   #lwStatus{bottom:62px}
 }
+
+/* Seam type switch: only while seaming */
+#lw .lwSeamSeg{display:none}
+#lw.seaming .lwSeamSeg{display:flex}
+
+/* Slab photo framing (crop.js) */
+#lwCrop{position:fixed;inset:0;z-index:80;display:none;flex-direction:column;background:#0F172A;color:#fff}
+#lwCrop.on{display:flex}
+.crHead{padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.crHead b{font:600 17px "Space Grotesk",Inter,sans-serif}
+.crHead span{font-size:13px;color:#CBD5E1}
+#crCv{flex:1;min-height:0;width:100%;display:block;touch-action:none;cursor:grab}
+.crBar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;background:#111827}
+.crZoom{flex:1;min-width:160px;display:flex;align-items:center;gap:10px;font-size:13px;color:#CBD5E1}
+.crZoom input{flex:1;accent-color:#10B981;min-height:44px}
+#lwCrop button{min-height:44px;border-radius:10px;border:1px solid #334155;background:#1F2937;color:#fff;padding:8px 14px;font-weight:600}
+#lwCrop button.primary{background:#059669;border-color:#059669;color:#fff}
+
+/* iPhone: one scrolling row of controls so the slab sheet gets the room */
+@media (max-width:699px){
+  .lwTop{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding:6px 8px;gap:6px}
+  .lwTop::-webkit-scrollbar{display:none}
+  .lwTop>*{flex-shrink:0}
+  .lwTitle{display:none}
+  #lw .lwTop button{padding:6px 10px}
+  #lwStatus{top:8px;bottom:auto;left:8px;font-size:12px;padding:4px 10px}
+  #lwToast{top:40px;font-size:12px;padding:6px 12px}
+}

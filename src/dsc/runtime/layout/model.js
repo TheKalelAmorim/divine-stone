@@ -33,14 +33,14 @@ window.DSC_LAYOUT = (function () {
   /** Split a piece by its seams. Returns polygons (drawing coords) + seam segments. */
   function cut(pc) {
     var polys = [pc.pts.map(function (p) { return { x: p.x, y: p.y }; })], lines = [];
-    (L.seams[pc.id] || []).forEach(function (sm) {
+    (L.seams[pc.id] || []).forEach(function (sm, idx) {
       var a = fromPiece(pc, sm.a), b = fromPiece(pc, sm.b), m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
       var i = polys.findIndex(function (P) { return G.pointIn(m, P); });
       if (i < 0) i = 0;
       var r = G.splitByLine(polys[i], a, b);
       if (!r) return;
       polys.splice(i, 1, r.parts[0], r.parts[1]);
-      lines.push(r.bridge);
+      lines.push({ i: idx, a: r.bridge[0], b: r.bridge[1] });
     });
     return { polys: polys, lines: lines };
   }
@@ -85,7 +85,39 @@ window.DSC_LAYOUT = (function () {
     var copy = { id: id('s'), name: 'Slab ' + (L.slabs.length + 1), w: s.w, h: s.h, img: s.img }; // same photo, stored once
     L.slabs.splice(L.slabs.indexOf(s) + 1, 0, copy); changed(); return copy;
   }
-  function updateSlab(sid, patch) { var s = slab(sid); if (s) { Object.assign(s, patch); changed(); } }
+  function updateSlab(sid, patch) {
+    var s = slab(sid); if (!s) return;
+    var resized = (patch.w && patch.w !== s.w) || (patch.h && patch.h !== s.h);
+    Object.assign(s, patch);
+    if (resized && s.crop) s.crop = refitCrop(s.crop, s.w / s.h);
+    changed();
+  }
+
+  // --- slab photo framing ----------------------------------------------------------------
+  // crop = {x, y, w, h, iw, ih}: the part of the photo (fractions of its width/height) that
+  // fills the slab; iw/ih are the photo's pixel size. No crop = the whole photo, stretched.
+  /** Largest centred frame with the slab's shape: the starting point after a photo is added. */
+  function coverCrop(iw, ih, aspect) {
+    var w = 1, h = (iw / ih) / aspect;           // frame as wide as the photo
+    if (h > 1) { w = 1 / h; h = 1; }             // too tall: as tall as the photo instead
+    return { x: (1 - w) / 2, y: (1 - h) / 2, w: w, h: h, iw: iw, ih: ih };
+  }
+  /** Same centre and width, new shape (after the slab's size is edited). */
+  function refitCrop(c, aspect) {
+    var cx = c.x + c.w / 2, cy = c.y + c.h / 2, w = c.w, h = w * (c.iw / c.ih) / aspect;
+    if (h > 1) { w = w / h; h = 1; }
+    return clampCrop({ x: cx - w / 2, y: cy - h / 2, w: w, h: h, iw: c.iw, ih: c.ih });
+  }
+  function clampCrop(c) {
+    c.w = Math.min(1, c.w); c.h = Math.min(1, c.h);
+    c.x = Math.max(0, Math.min(1 - c.w, c.x)); c.y = Math.max(0, Math.min(1 - c.h, c.y));
+    return c;
+  }
+  /** Source rectangle in photo pixels for drawImage(img, sx, sy, sw, sh, ...). */
+  function srcRect(s, im) {
+    var c = s.crop, W = im.naturalWidth, H = im.naturalHeight;
+    return c ? [c.x * W, c.y * H, c.w * W, c.h * H] : [0, 0, W, H];
+  }
   function removeSlab(sid) {
     L.slabs = L.slabs.filter(function (s) { return s.id !== sid; });
     Object.keys(L.place).forEach(function (k) { if (L.place[k].slab === sid) delete L.place[k]; }); // its parts go back to the tray
@@ -123,6 +155,14 @@ window.DSC_LAYOUT = (function () {
     carryPlacements(pieceId, before); changed();
   }
   function seamLines(pc) { return cut(pc).lines; }
+  /** Replace seam i with a new stroke (drawing coords), keeping parts where they sit. */
+  function moveSeam(pc, i, a, b, before) {
+    var list = L.seams[pc.id]; if (!list || !list[i]) return false;
+    var old = list[i], count = (before || snapshot(pc.id)).length;
+    list[i] = { a: toPiece(pc, a), b: toPiece(pc, b) };
+    if (cut(pc).polys.length !== count) { list[i] = old; return false; }
+    carryPlacements(pc.id, before || snapshot(pc.id)); changed(false); return true;
+  }
 
   // --- auto-nest -----------------------------------------------------------------------
   /**
@@ -209,6 +249,8 @@ window.DSC_LAYOUT = (function () {
     addSlab: addSlab, duplicateSlab: duplicateSlab, updateSlab: updateSlab, removeSlab: removeSlab, addImage: addImage,
     addSeam: addSeam, removeSeam: removeSeam, seamLines: seamLines, autoNest: autoNest, problems: problems, stats: stats,
     serialize: serialize, onChange: function (f) { listeners.push(f); }, changed: changed,
+    moveSeam: moveSeam, snapshot: snapshot, coverCrop: coverCrop, clampCrop: clampCrop, srcRect: srcRect,
+    toPiece: toPiece, fromPiece: fromPiece,
     /** Slabs with at least one part on them — what the app prices when a layout exists. */
     slabCount: function () { return stats().used; },
     firstSlabSize: function () { var s = L.slabs[0]; return s ? [s.w, s.h] : null; },
