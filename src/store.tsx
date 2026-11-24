@@ -6,7 +6,16 @@ interface Data { settings: Settings; clients: Client[]; jobs: Job[] }
 const KEY = 'divine-stone:v2'; // v2: jobs carry DSC Quoting drawings
 
 function load(): Data {
-  try { const raw = localStorage.getItem(KEY); if (raw) return JSON.parse(raw); } catch { /* storage unavailable */ }
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) {
+      const d: Data = JSON.parse(raw);
+      // Swap the old placeholder vendor names for the real ones (custom names are kept).
+      if (d.settings.vendorA.name === 'Vendor A (per slab)') d.settings.vendorA.name = 'Slab Cutters';
+      if (d.settings.vendorB.name === 'Vendor B (per sq ft)') d.settings.vendorB.name = 'Granite & Marble Pro (GMP)';
+      return d;
+    }
+  } catch { /* storage unavailable */ }
   return fresh();
 }
 export function fresh(): Data { const settings = defaultSettings(); return { settings, ...seedData(settings) }; }

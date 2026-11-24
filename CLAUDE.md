@@ -42,13 +42,13 @@
 ### B. Dual-Vendor & Independent Installer Cost Engine (CRITICAL MATH RULES)
 All pricing calculations must live in a dedicated, pure TypeScript module (`lib/pricingEngine.ts`) with zero UI coupling.
 
-1. **Vendor A (Per-Slab Pricing Model):**
+1. **Vendor A — Slab Cutters (Per-Slab Pricing Model):**
    - `Material Cost` = `(Number of Slabs Used * Slab Unit Cost) * (1 + Slab Markup %)`
    - `Edge Cost` = `Sum(Edge Linear Feet * Vendor A Edge Rate per Profile)`
    - `Cutout Cost` = `(Sink Count * Vendor A Sink Rate) + (Cooktop Count * Vendor A Cooktop Rate) + (Outlet Count * Vendor A Outlet Rate)`
    - `Vendor A Install` = Included in fab/install package OR toggled off if using Independent Installer.
 
-2. **Vendor B (Per-Square-Foot Pricing Model):**
+2. **Vendor B — Granite & Marble Pro, "GMP" (Per-Square-Foot Pricing Model):**
    - `Base Fab/Install Cost` = `Total New Sq Ft * Vendor B Sq Ft Rate` (note: `Flat Polish` edge is `$0.00` extra; only charge linear-foot upcharges when a non-standard specialty edge is selected).
    - `Specialty Edge Cost` = `Sum(Non-Flat-Polish Linear Feet * Vendor B Specialty Edge Rate)`
    - `Cutout Cost` = `(Sink Count * Vendor B Sink Rate) + (Cooktop/Outlet fees if applicable)`

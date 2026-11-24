@@ -4,9 +4,9 @@ import { takeoff } from './geometry';
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
 export const defaultSettings = (): Settings => ({
-  vendorA: { name: 'Vendor A (per slab)', perSlab: { 'Level 1': 650, 'Level 2': 750, 'Level 3': 875, Premium: 1050 }, fabOnlyDiscountPerSlab: 200,
+  vendorA: { name: 'Slab Cutters', perSlab: { 'Level 1': 650, 'Level 2': 750, 'Level 3': 875, Premium: 1050 }, fabOnlyDiscountPerSlab: 200,
     edgeLF: { flat_polish: 8, bevel: 14, bullnose: 22, ogee: 35, mitered: 45 }, sinkCutout: 150, cooktopCutout: 100, outletHole: 25, faucetHole: 15 },
-  vendorB: { name: 'Vendor B (per sq ft)', sqftFabInstall: 45, sqftFabOnly: 32,
+  vendorB: { name: 'Granite & Marble Pro (GMP)', sqftFabInstall: 45, sqftFabOnly: 32,
     edgeLF: { flat_polish: 0, bevel: 12, bullnose: 18, ogee: 30, mitered: 40 }, sinkCutout: 175 },
   installer: { name: 'Independent installer', installRate: 8, tearOutRate: 12 },
   materials: [
@@ -61,16 +61,16 @@ export function seedData(s: Settings): { clients: Client[]; jobs: Job[] } {
     { id: 'c2', name: 'David Okafor', address: '87 Ridgecrest Ct', phone: '(555) 418-9920', email: 'd.okafor@example.com', referral: 'Friend', notes: '' },
     { id: 'c3', name: 'Janet & Paul Bennett', address: '2203 Harbor Pointe Ln', phone: '(555) 733-0182', email: 'bennettfam@example.com', referral: 'Repeat', notes: 'Second job with us. Dog on site.' },
   ];
-  // Job 1: L-shaped kitchen + island, Vendor A, flat/eased edges
+  // Job 1: L-shaped kitchen + island, Slab Cutters, flat polish edges
   const k1 = piece('Sink run', 0, 0, 120, 25.5, { bottom: 'flat_polish', right: 'flat_polish' });
   k1.cutouts.push({ id: uid(), type: 'undermount', x: 60, y: 12.75 }, { id: uid(), type: 'faucet', x: 60, y: 2.5 });
   const k2 = piece('Range wall', 0, 25.5, 25.5, 84, { right: 'flat_polish', bottom: 'flat_polish' });
   k2.cutouts.push({ id: uid(), type: 'cooktop', x: 12.75, y: 45 });
   const k3 = piece('Island', 50, 50, 84, 42, { top: 'flat_polish', right: 'flat_polish', bottom: 'flat_polish', left: 'flat_polish' });
-  // Job 2: bath vanity + 4" splash, Vendor B
+  // Job 2: bath vanity + 4" splash, GMP
   const v1 = piece('Double vanity', 0, 0, 72, 22, { bottom: 'flat_polish', left: 'flat_polish', right: 'flat_polish' });
   v1.cutouts.push({ id: uid(), type: 'undermount', x: 18, y: 11 }, { id: uid(), type: 'undermount', x: 54, y: 11 });
-  // Job 3: remodel with bar cutdown, Vendor B fab-only + independent installer, bevel edges
+  // Job 3: remodel with bar cutdown, GMP fab-only + independent installer, bevel edges
   const b1 = piece('Perimeter', 0, 0, 144, 25.5, { bottom: 'bevel' });
   b1.cutouts.push({ id: uid(), type: 'farmhouse', x: 72, y: 12.75 });
   const b2 = piece('Peninsula', 100, 40, 78, 40, { left: 'bevel', bottom: 'bevel', top: 'bevel' });
