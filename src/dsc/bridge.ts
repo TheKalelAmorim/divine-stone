@@ -71,6 +71,12 @@ const safeJson = (v: unknown) => JSON.stringify(v ?? null).replace(/</g, '\\u003
 // it becomes a normal scrolling page: fixed-height canvas, full sidebar below.
 // Scroll by touching the toolbars or sidebar (the canvas keeps touches for drawing).
 const MOBILE_CSS = `<style>
+/* Inside the app, the vendor engine owns pricing: hide the tool's own rate,
+   labor and quote sections, its total chip and file buttons. */
+header h1,#chipTotal,#btnSave,#btnLoad{display:none!important}
+header{padding-top:4px!important;padding-bottom:4px!important;min-height:0!important}
+header button{padding-top:4px!important;padding-bottom:4px!important}
+.sec:has(#matSel),.sec:has(#instRate),.sec:has(#quote),.row:has(#edgeRate){display:none!important}
 @media (max-width:820px){
   html,body{height:auto!important;overflow:auto!important}
   body{display:block!important;-webkit-overflow-scrolling:touch}

@@ -1,159 +1,170 @@
-import { Job, Settings, Pricing, AncillaryLine } from '../types';
+import { useState } from 'react';
+import { Job, Settings, Pricing, AncillaryLine, Markup } from '../types';
 import { quoteFor } from '../pricing';
 import { uid } from '../seed';
-import { Card, Label, Segmented, Toggle, NumInput, MarkupInput, Btn, money } from '../ui';
+import { Card, Label, Toggle, NumInput, MarkupInput, Btn, money } from '../ui';
 
 const PRESETS = ['Tear-out / removal', 'Bar-to-peninsula cutdown', 'Drywall work', 'Electrical work', 'Plumbing disconnect / reconnect', 'Custom item'];
+const sameMarkup = (a: Markup, b: Markup) => a.mode === b.mode && a.value === b.value;
 
 export function PricingPanel({ job, settings, onChange }: { job: Job; settings: Settings; onChange: (p: Pricing) => void }) {
   const pr = job.pricing;
   const set = (patch: Partial<Pricing>) => onChange({ ...pr, ...patch });
   const q = quoteFor(job, settings, pr);
   const mat = settings.materials.find(m => m.id === pr.materialId) ?? settings.materials[0];
-  const combos: [Pricing['vendor'], boolean][] = [['A', false], ['A', true], ['B', false], ['B', true]];
-  const compare = combos.map(([vendor, fabOnly]) => ({ vendor, fabOnly, q: quoteFor(job, settings, { ...pr, vendor, fabOnly }) }));
-  const lowest = Math.min(...compare.map(x => x.q.totalCost));
+
+  const { material: mm, fabrication: mf, installer: mi } = pr.markups;
+  const uniform = mm.mode === 'pct' && sameMarkup(mm, mf) && sameMarkup(mm, mi);
+  const [customMarkup, setCustomMarkup] = useState(!uniform);
+  const [editMaterial, setEditMaterial] = useState(false);
+  const [addingExtra, setAddingExtra] = useState(false);
+  const [showBreakdown, setShowBreakdown] = useState(false);
+
+  const options: { vendor: Pricing['vendor']; fabOnly: boolean; title: string; sub: string }[] = [
+    { vendor: 'A', fabOnly: false, title: settings.vendorA.name, sub: 'They fabricate + install' },
+    { vendor: 'A', fabOnly: true, title: settings.vendorA.name, sub: `Fab only · ${settings.installer.name} installs` },
+    { vendor: 'B', fabOnly: false, title: settings.vendorB.name, sub: 'They fabricate + install' },
+    { vendor: 'B', fabOnly: true, title: settings.vendorB.name, sub: `Fab only · ${settings.installer.name} installs` },
+  ];
+  const priced = options.map(o => ({ ...o, q: quoteFor(job, settings, { ...pr, vendor: o.vendor, fabOnly: o.fabOnly }) }));
+  const best = Math.max(...priced.map(o => o.q.profit));
+
   const setLine = (l: AncillaryLine) => set({ ancillary: pr.ancillary.map(x => (x.id === l.id ? l : x)) });
-  const markupRows: [keyof Pricing['markups'], string][] = [['material', 'Material / slab markup'], ['fabrication', 'Fabrication']];
-  if (pr.fabOnly) markupRows.push(['installer', 'Installer labor']);
+  const markupRows: [keyof Pricing['markups'], string][] = [['material', 'Material / slabs'], ['fabrication', 'Fabrication'], ['installer', 'Installer labor']];
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
-      <div className="min-w-0 space-y-4">
-        <Card className="space-y-3">
-          <Label>Fabricator</Label>
-          <Segmented value={pr.vendor} options={[{ v: 'A', label: settings.vendorA.name }, { v: 'B', label: settings.vendorB.name }]} onChange={vendor => set({ vendor })} />
-          <Toggle on={pr.fabOnly} onChange={fabOnly => set({ fabOnly })} label="Vendor fab only"
-            hint={`Send installation to ${settings.installer.name} (${money(settings.installer.installRate)}/sq ft)`} />
-          {pr.fabOnly && (
-            <div className="space-y-2 rounded-xl bg-slate-50 p-3">
-              <Toggle on={pr.includeTearOut} onChange={includeTearOut => set({ includeTearOut })} label="Include tear-out"
-                hint={`${money(settings.installer.tearOutRate)}/sq ft of existing top removed`} />
-              {pr.includeTearOut && (
-                <div>
-                  <Label>Existing sq ft to remove</Label>
-                  <NumInput id="tearout-sqft" value={pr.tearOutSqFt ?? Number(q.installSqFt.toFixed(1))} suffix="sq ft" onChange={tearOutSqFt => set({ tearOutSqFt })} />
-                </div>
-              )}
-            </div>
-          )}
-        </Card>
-
-        <Card className="space-y-3">
-          <Label>Material</Label>
-          <select id="material" value={pr.materialId} onChange={e => set({ materialId: e.target.value, slabOverride: null })}
-            className="w-full rounded-xl border border-line bg-white px-3 py-2.5">
-            {settings.materials.map(m => <option key={m.id} value={m.id}>{m.name} · {m.tier} · {money(m.slabCost)}/slab</option>)}
-          </select>
-          <div className="flex items-end gap-2">
-            <div className="flex-1">
-              <Label>Slabs</Label>
-              <NumInput id="slabs" value={q.slabs} suffix={pr.slabOverride == null ? 'auto' : 'set'} onChange={n => set({ slabOverride: Math.round(n) })} />
-            </div>
-            {pr.slabOverride != null && <Btn onClick={() => set({ slabOverride: null })}>Auto</Btn>}
+    <div className="mx-auto max-w-2xl space-y-4">
+      {/* 1. Who builds it */}
+      <Card className="space-y-2">
+        <Label>Who's building it</Label>
+        {priced.map(o => {
+          const on = o.vendor === pr.vendor && o.fabOnly === pr.fabOnly;
+          return (
+            <button key={o.vendor + String(o.fabOnly)} onClick={() => set({ vendor: o.vendor, fabOnly: o.fabOnly })}
+              className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition ${on ? 'border-mint-500 bg-mint-50 ring-1 ring-mint-500' : 'border-line bg-white'}`}>
+              <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 ${on ? 'border-mint-600' : 'border-slate-300'}`}>
+                {on && <span className="h-2.5 w-2.5 rounded-full bg-mint-600" />}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold">{o.title}</span>
+                <span className="block text-xs text-slate-500">{o.sub}</span>
+              </span>
+              <span className="text-right tabular-nums">
+                <span className={`block font-semibold ${o.q.profit === best ? 'text-mint-700' : ''}`}>{money(o.q.profit)}</span>
+                <span className="block text-xs text-slate-500">cost {money(o.q.totalCost)}</span>
+              </span>
+            </button>
+          );
+        })}
+        <p className="text-xs text-slate-500">Right column is your profit at the current markup.</p>
+        {pr.fabOnly && (
+          <div className="space-y-2 rounded-xl bg-slate-50 p-3">
+            <Toggle on={pr.includeTearOut} onChange={includeTearOut => set({ includeTearOut })} label="Include tear-out"
+              hint={`${money(settings.installer.tearOutRate)}/sq ft of existing top removed`} />
+            {pr.includeTearOut && (
+              <NumInput id="tearout-sqft" value={pr.tearOutSqFt ?? Number(q.installSqFt.toFixed(1))} suffix="sq ft to remove" onChange={tearOutSqFt => set({ tearOutSqFt })} />
+            )}
           </div>
-          {job.dsc && job.dsc.packedSlabs > 0 && job.dsc.packedSlabs !== q.slabs && (
-            <div className="flex items-center justify-between gap-2 rounded-xl bg-mint-50 p-3 text-sm">
-              <span>Your slab layout packs into <b>{job.dsc.packedSlabs}</b> slab{job.dsc.packedSlabs === 1 ? '' : 's'} ({job.dsc.slabSize[0]}″ × {job.dsc.slabSize[1]}″)</span>
-              <Btn onClick={() => set({ slabOverride: job.dsc!.packedSlabs })}>Use</Btn>
-            </div>
-          )}
-          <p className="text-xs text-slate-500">
-            Auto uses {q.takeoff.totalSqFt.toFixed(1)} sq ft + {Math.round(settings.wasteFactor * 100)}% waste on a {mat.slabW}″ × {mat.slabH}″ slab.
-          </p>
-        </Card>
+        )}
+      </Card>
 
-        <Card className="space-y-4">
-          <Label>Your markup</Label>
-          {markupRows.map(([k, l]) => (
+      {/* 2. Markup */}
+      <Card className="space-y-3">
+        <div className="flex items-center justify-between">
+          <Label>Markup</Label>
+          <button className="text-sm font-medium text-mint-700" onClick={() => {
+            if (customMarkup) { const m = { mode: 'pct' as const, value: mm.mode === 'pct' ? mm.value : settings.defaultMarkupPct }; set({ markups: { material: m, fabrication: m, installer: m } }); }
+            setCustomMarkup(!customMarkup);
+          }}>{customMarkup ? 'Use one markup' : 'Customize per category'}</button>
+        </div>
+        {customMarkup ? (
+          markupRows.filter(([k]) => k !== 'installer' || pr.fabOnly).map(([k, l]) => (
             <div key={k}>
               <div className="mb-1 text-sm font-medium">{l}</div>
               <MarkupInput m={pr.markups[k]} onChange={m => set({ markups: { ...pr.markups, [k]: m } })} />
             </div>
-          ))}
-        </Card>
+          ))
+        ) : (
+          <NumInput id="markup" value={mm.value} prefix="+" suffix="% on everything" onChange={value => {
+            const m = { mode: 'pct' as const, value }; set({ markups: { material: m, fabrication: m, installer: m } });
+          }} />
+        )}
 
-        <Card className="space-y-3">
-          <Label>Extra work</Label>
-          {pr.ancillary.map(l => (
-            <div key={l.id} className="space-y-2 rounded-xl border border-line p-3">
-              <div className="flex gap-2">
-                <input value={l.label} onChange={e => setLine({ ...l, label: e.target.value })} className="min-w-0 flex-1 rounded-lg border border-line px-3 py-2 font-medium" />
-                <button aria-label="Remove line" className="rounded-lg px-3 text-red-600" onClick={() => set({ ancillary: pr.ancillary.filter(x => x.id !== l.id) })}>✕</button>
-              </div>
-              <div className="grid gap-2 sm:grid-cols-2">
-                <div><div className="mb-1 text-xs text-slate-500">Your cost</div><NumInput value={l.cost} prefix="$" onChange={cost => setLine({ ...l, cost })} /></div>
-                <div><div className="mb-1 text-xs text-slate-500">Markup</div><MarkupInput m={l.markup} onChange={markup => setLine({ ...l, markup })} /></div>
-              </div>
+        {/* Material, filled in from the drawing */}
+        <div className="flex items-center justify-between gap-2 border-t border-line pt-3 text-sm">
+          <span className="min-w-0">
+            <span className="font-medium">{mat.name}</span>
+            <span className="text-slate-500"> · {q.slabs} slab{q.slabs === 1 ? '' : 's'}{pr.slabOverride == null ? '' : ' (set)'} · {q.takeoff.totalSqFt.toFixed(1)} sq ft</span>
+          </span>
+          <button className="shrink-0 font-medium text-mint-700" onClick={() => setEditMaterial(!editMaterial)}>{editMaterial ? 'Done' : 'Edit'}</button>
+        </div>
+        {editMaterial && (
+          <div className="space-y-2">
+            <select id="material" value={pr.materialId} onChange={e => set({ materialId: e.target.value, slabOverride: null })}
+              className="w-full rounded-xl border border-line bg-white px-3 py-2.5">
+              {settings.materials.map(m => <option key={m.id} value={m.id}>{m.name} · {m.tier} · {money(m.slabCost)}/slab</option>)}
+            </select>
+            <div className="flex items-end gap-2">
+              <NumInput id="slabs" className="flex-1" value={q.slabs} suffix="slabs" onChange={n => set({ slabOverride: Math.round(n) })} />
+              {pr.slabOverride != null && <Btn onClick={() => set({ slabOverride: null })}>Auto</Btn>}
+              {job.dsc && job.dsc.packedSlabs > 0 && job.dsc.packedSlabs !== q.slabs && (
+                <Btn onClick={() => set({ slabOverride: job.dsc!.packedSlabs })}>Use layout ({job.dsc.packedSlabs})</Btn>
+              )}
             </div>
-          ))}
+          </div>
+        )}
+      </Card>
+
+      {/* 3. Extra work */}
+      <Card className="space-y-2">
+        <Label>Extra work</Label>
+        {pr.ancillary.map(l => (
+          <div key={l.id} className="space-y-2 rounded-xl border border-line p-3">
+            <div className="flex gap-2">
+              <input value={l.label} onChange={e => setLine({ ...l, label: e.target.value })} className="min-w-0 flex-1 rounded-lg border border-line px-3 py-2 font-medium" />
+              <button aria-label="Remove line" className="rounded-lg px-3 text-red-600" onClick={() => set({ ancillary: pr.ancillary.filter(x => x.id !== l.id) })}>✕</button>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div><div className="mb-1 text-xs text-slate-500">Your cost</div><NumInput value={l.cost} prefix="$" onChange={cost => setLine({ ...l, cost })} /></div>
+              <div><div className="mb-1 text-xs text-slate-500">Markup</div><MarkupInput m={l.markup} onChange={markup => setLine({ ...l, markup })} /></div>
+            </div>
+          </div>
+        ))}
+        {addingExtra ? (
           <div className="flex flex-wrap gap-2">
             {PRESETS.map(p => (
-              <button key={p} className="rounded-full border border-dashed border-mint-500 px-3 py-1.5 text-sm text-mint-700"
-                onClick={() => set({ ancillary: [...pr.ancillary, { id: uid(), label: p, cost: 0, markup: { mode: 'pct', value: settings.defaultMarkupPct }, clientVisible: true }] })}>
-                + {p}
+              <button key={p} className="rounded-full border border-line bg-white px-3 py-1.5 text-sm"
+                onClick={() => { setAddingExtra(false); set({ ancillary: [...pr.ancillary, { id: uid(), label: p, cost: 0, markup: { mode: 'pct', value: settings.defaultMarkupPct }, clientVisible: true }] }); }}>
+                {p}
               </button>
             ))}
+            <button className="px-2 text-sm text-slate-500" onClick={() => setAddingExtra(false)}>Cancel</button>
           </div>
-        </Card>
+        ) : (
+          <button className="w-full rounded-xl border border-dashed border-mint-500 py-2.5 text-sm font-medium text-mint-700" onClick={() => setAddingExtra(true)}>+ Add extra work</button>
+        )}
+      </Card>
+
+      {/* Breakdown, collapsed */}
+      <div className="text-center">
+        <button className="text-sm font-medium text-mint-700" onClick={() => setShowBreakdown(!showBreakdown)}>{showBreakdown ? 'Hide breakdown' : 'See breakdown'}</button>
       </div>
-
-      <div className="space-y-4 lg:sticky lg:top-4 lg:self-start">
-        <Card className="border-slate-900 bg-slate-900 text-white">
-          <div className="mb-3 flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-mint-300">Job summary</span>
-            <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px]">Internal only</span>
-          </div>
-          <div className="font-display text-3xl font-semibold tabular-nums">{money(q.totalPrice)}</div>
-          <div className="text-sm text-slate-400">Client price from vendor cost + your markup</div>
-          {job.dsc && job.dsc.clientTotal > 0 && (
-            <div className="mt-3 flex justify-between rounded-lg bg-white/10 px-3 py-2 text-sm">
-              <span className="text-slate-300">DSC Quoting total</span>
-              <span className="tabular-nums font-semibold">{money(job.dsc.clientTotal, true)}</span>
-            </div>
-          )}
-          <div className="mt-4 grid grid-cols-3 gap-2 text-sm">
-            <div><div className="font-semibold tabular-nums">{money(q.totalCost)}</div><div className="text-xs text-slate-400">Job cost</div></div>
-            <div><div className="font-semibold tabular-nums text-mint-300">{money(q.profit)}</div><div className="text-xs text-slate-400">Net profit</div></div>
-            <div>
-              <div className={`font-semibold tabular-nums ${q.marginPct < 20 ? 'text-amber-300' : 'text-mint-300'}`}>{q.marginPct.toFixed(1)}%</div>
-              <div className="text-xs text-slate-400">Gross margin</div>
-            </div>
-          </div>
-        </Card>
-
+      {showBreakdown && (
         <Card>
-          <Label>Line items</Label>
           <div className="divide-y divide-line text-sm">
-            <div className="flex justify-between pb-1.5 text-xs text-slate-400"><span>Item</span><span>Cost → Price</span></div>
+            <div className="flex justify-between pb-1.5 text-xs text-slate-400"><span>Item</span><span>Your cost → Client price</span></div>
             {q.lines.map(l => (
-              <details key={l.key} className="py-2">
-                <summary className="flex cursor-pointer list-none justify-between gap-2">
+              <div key={l.key} className="py-2">
+                <div className="flex justify-between gap-2">
                   <span className="min-w-0">{l.label}</span>
                   <span className="shrink-0 tabular-nums"><span className="text-slate-400">{money(l.cost)}</span> → <b>{money(l.price)}</b></span>
-                </summary>
+                </div>
                 {l.detail.length > 0 && <ul className="mt-1 space-y-0.5 pl-2 text-xs capitalize text-slate-500">{l.detail.map((d, i) => <li key={i}>{d}</li>)}</ul>}
-              </details>
+              </div>
             ))}
           </div>
         </Card>
-
-        <Card>
-          <Label>Vendor comparison (your cost)</Label>
-          <div className="space-y-1.5 text-sm">
-            {compare.map(c => {
-              const cur = c.vendor === pr.vendor && c.fabOnly === pr.fabOnly;
-              return (
-                <button key={c.vendor + String(c.fabOnly)} onClick={() => set({ vendor: c.vendor, fabOnly: c.fabOnly })}
-                  className={`flex w-full justify-between rounded-lg px-2 py-1.5 ${cur ? 'bg-mint-50 font-semibold text-mint-800' : ''}`}>
-                  <span>Vendor {c.vendor} · {c.fabOnly ? 'fab + our installer' : 'fab + install'}</span>
-                  <span className="tabular-nums">{money(c.q.totalCost)}{c.q.totalCost === lowest && <span className="ml-1.5 text-xs text-mint-700">lowest</span>}</span>
-                </button>
-              );
-            })}
-          </div>
-        </Card>
-      </div>
+      )}
     </div>
   );
 }

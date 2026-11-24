@@ -17,7 +17,7 @@ export function DscQuoting({ job, onSave }: { job: Job; onSave: (d: DscSave) => 
     const fit = () => {
       const el = frame.current; if (!el) return;
       const top = el.getBoundingClientRect().top + window.scrollY;
-      setHeight(Math.max(340, window.innerHeight - top - 10));
+      setHeight(Math.max(340, window.innerHeight - top - 72)); // leaves room for the price bar
     };
     fit(); window.addEventListener('resize', fit);
     return () => window.removeEventListener('resize', fit);

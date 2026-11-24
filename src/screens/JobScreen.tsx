@@ -6,7 +6,7 @@ import { DscQuoting } from './DscQuoting';
 import { PricingPanel } from './PricingPanel';
 import { Card, Label, Segmented, StatusPill, Btn, money } from '../ui';
 
-type Tab = 'layout' | 'pricing' | 'details';
+type Tab = 'layout' | 'pricing' | 'send' | 'details';
 const STATUSES: JobStatus[] = ['Draft', 'Sent', 'Approved', 'Deposit Paid', 'Paid in Full', 'Overdue'];
 
 export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) {
@@ -20,12 +20,11 @@ export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) 
   const save = (patch: Partial<Job>) => saveJob({ ...job, ...patch });
 
   return (
-    <div className="space-y-3 sm:space-y-4">
+    <div className="space-y-3 pb-20 sm:space-y-4">
       {tab === 'layout' && (
         <div className="flex items-center gap-3 sm:hidden">
           <button onClick={back} className="text-sm font-medium text-mint-700">←</button>
           <h1 className="min-w-0 flex-1 truncate font-display text-lg font-semibold">{job.title}</h1>
-          <span className="font-display font-semibold tabular-nums">{money(q.totalPrice)}</span>
         </div>
       )}
       <div className={`flex-wrap items-start justify-between gap-3 ${tab === 'layout' ? 'hidden sm:flex' : 'flex'}`}>
@@ -34,33 +33,53 @@ export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) 
           <h1 className="font-display text-2xl font-semibold text-balance">{job.title}</h1>
           <p className="text-sm text-slate-500">{client?.name} · {client?.address}</p>
         </div>
-        <div className="flex items-center gap-3">
-          <StatusPill s={job.status} />
-          <div className="text-right">
-            <div className="font-display text-xl font-semibold tabular-nums">{money(q.totalPrice)}</div>
-            <div className="text-xs text-slate-500 tabular-nums">Vendor engine · {q.marginPct.toFixed(0)}% margin · {money(q.profit)} profit</div>
-          </div>
-        </div>
+        <StatusPill s={job.status} />
       </div>
       <div className="sticky top-[env(safe-area-inset-top,0px)] z-10 -mx-1 bg-canvas/95 px-1 py-1 backdrop-blur">
-        <Segmented value={tab} onChange={setTab} options={[{ v: 'layout', label: 'Layout' }, { v: 'pricing', label: 'Cost & margin' }, { v: 'details', label: 'Details' }]} />
+        <Segmented value={tab} onChange={setTab} options={[{ v: 'layout', label: '1 Draw' }, { v: 'pricing', label: '2 Price' }, { v: 'send', label: '3 Send' }, { v: 'details', label: 'Details' }]} />
       </div>
 
       {tab === 'layout' && <DscQuoting job={job} onSave={dsc => save({ dsc })} />}
+      {tab === 'send' && (
+        <div className="mx-auto max-w-2xl space-y-4">
+          <Card className="space-y-3">
+            <Label>What the client sees</Label>
+            <div>
+              <div className="font-semibold">{client?.name}</div>
+              <div className="text-sm text-slate-500">{client?.address}</div>
+            </div>
+            <div className="divide-y divide-line text-sm">
+              {q.lines.filter(l => l.clientVisible).map(l => (
+                <div key={l.key} className="flex justify-between gap-2 py-2"><span>{l.label}</span><span className="tabular-nums">{money(l.price)}</span></div>
+              ))}
+              <div className="flex justify-between py-2 font-display text-lg font-semibold"><span>Total</span><span className="tabular-nums">{money(q.totalPrice)}</span></div>
+            </div>
+            <p className="text-xs text-slate-500">Your costs, markup and vendor names never appear on the client's copy.</p>
+          </Card>
+          <Card className="space-y-3">
+            <Label>Status</Label>
+            <div className="flex flex-wrap gap-2">
+              {STATUSES.map(s => (
+                <button key={s} onClick={() => save({ status: s })} className={`rounded-full px-3 py-1.5 text-sm ${job.status === s ? 'bg-mint-600 text-white' : 'bg-slate-100 text-slate-600'}`}>{s}</button>
+              ))}
+            </div>
+          </Card>
+          <Card className="space-y-2 bg-slate-50">
+            <Label>Coming in Phase 2</Label>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {['Client quote PDF', 'Email to client', 'Convert to invoice'].map(t => (
+                <button key={t} disabled className="rounded-xl border border-dashed border-slate-300 py-2.5 text-sm text-slate-400">{t}</button>
+              ))}
+            </div>
+          </Card>
+        </div>
+      )}
       {tab === 'pricing' && <PricingPanel job={job} settings={settings} onChange={pricing => save({ pricing })} />}
       {tab === 'details' && (
         <div className="grid gap-4 md:grid-cols-2">
           <Card className="space-y-3">
             <Label>Job</Label>
             <input id="job-title" value={job.title} onChange={e => save({ title: e.target.value })} className="w-full rounded-xl border border-line px-3 py-2.5 font-semibold" />
-            <div>
-              <Label>Status</Label>
-              <div className="flex flex-wrap gap-2">
-                {STATUSES.map(s => (
-                  <button key={s} onClick={() => save({ status: s })} className={`rounded-full px-3 py-1.5 text-sm ${job.status === s ? 'bg-mint-600 text-white' : 'bg-slate-100 text-slate-600'}`}>{s}</button>
-                ))}
-              </div>
-            </div>
             <div>
               <Label>Notes</Label>
               <textarea id="job-notes" value={job.notes} rows={4} onChange={e => save({ notes: e.target.value })} className="w-full rounded-xl border border-line px-3 py-2.5" placeholder="Site access, cabinet install date, client preferences…" />
@@ -86,6 +105,16 @@ export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) 
           )}
         </div>
       )}
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-white/95 backdrop-blur" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+        <div className="gutter mx-auto flex max-w-7xl items-center gap-3 py-2.5">
+          <div className="font-display text-xl font-semibold tabular-nums">{money(q.totalPrice)}</div>
+          <div className={`rounded-full px-2 py-0.5 text-sm font-semibold tabular-nums ${q.marginPct < 20 ? 'bg-amber-100 text-amber-800' : 'bg-mint-50 text-mint-700'}`}>{q.marginPct.toFixed(0)}% margin</div>
+          <div className="text-sm text-slate-500 tabular-nums">{money(q.profit)} profit</div>
+          <div className="flex-1" />
+          {tab === 'layout' && <Btn kind="primary" onClick={() => setTab('pricing')}>Price →</Btn>}
+          {tab === 'pricing' && <Btn kind="primary" onClick={() => setTab('send')}>Send →</Btn>}
+        </div>
+      </div>
     </div>
   );
 }
