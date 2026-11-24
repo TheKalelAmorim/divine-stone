@@ -14,6 +14,14 @@ describe('takeoff', () => {
     expect(t.edgeLF.bullnose).toBe(2);
     expect(t.cutouts.undermount).toBe(1);
   });
+  it('cutouts never reduce square footage (they are upcharges only)', () => {
+    const x = piece('A', 0, 0, 120, 25.5, { bottom: 'flat_polish' });
+    const bare = takeoff([x]).totalSqFt;
+    x.cutouts.push({ id: '1', type: 'undermount', x: 60, y: 12 }, { id: '2', type: 'cooktop', x: 20, y: 12 }, { id: '3', type: 'outlet', x: 100, y: 2 });
+    const t = takeoff([x]);
+    expect(t.totalSqFt).toBe(bare);
+    expect(t.cutouts.undermount + t.cutouts.cooktop + t.cutouts.outlet).toBe(3);
+  });
   it('rounds sq ft and LF to 2 decimals', () => {
     const t = takeoff([piece('B', 0, 0, 100, 25.5, { bottom: 'flat_polish' })]);
     expect(t.totalSqFt).toBe(17.71); // 2550 / 144 = 17.7083…

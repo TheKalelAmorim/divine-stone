@@ -32,6 +32,17 @@ export const PATCHES: Patch[] = [
     from: '  setTimeout(()=>{ el.focus(); el.select(); }, 0);',
     to: '  el.focus(); setTimeout(()=>{ el.select(); }, 0);', all: true },
 
+  // --- cutouts follow their piece ----------------------------------------------------
+  { why: 'Moving a piece carries its cutouts along (they used to stay behind)',
+    from: '          path0:pc.path?pc.path.map(p=>({x:p.x,y:p.y})):null};',
+    to: '          path0:pc.path?pc.path.map(p=>({x:p.x,y:p.y})):null,\n          cut0:pc.cutouts?pc.cutouts.map(c=>({...c})):null};' },
+  { why: 'Moving a piece carries its cutouts along (they used to stay behind)',
+    from: '    if(d.path0) pc.path=d.path0.map(p=>({x:p.x+ox, y:p.y+oy}));\n  };',
+    to: '    if(d.path0) pc.path=d.path0.map(p=>({x:p.x+ox, y:p.y+oy}));\n    if(d.cut0) pc.cutouts=d.cut0.map(c=>({...c, x:c.x+ox, y:c.y+oy}));\n  };' },
+  { why: 'Rotating a piece turns its cutouts with it',
+    from: '  if(orig.cutouts) pc.cutouts = orig.cutouts.map(c=>({...c, ...rotatePt(c,pivot,rad)}));',
+    to: '  if(orig.cutouts) pc.cutouts = orig.cutouts.map(c=>({...c, ...rotatePt(c,pivot,rad), ang:(c.ang||0)+rad}));' },
+
   // --- view -----------------------------------------------------------------------
   { why: 'Fit keeps a margin sized to the canvas, so short (landscape phone) views still fill',
     from: '  const w=cv.clientWidth, h=cv.clientHeight, PAD=70;',
@@ -61,7 +72,7 @@ export const PATCHES: Patch[] = [
     to: '    const bw=ctx.measureText(t).width+(locked?8:12), bh=DSC_LOD.box(locked?14:19);' },
   { why: 'Piece name + area only when they fit inside the piece (turned sideways on tall pieces)',
     from: '  ctx.font = "700 13px ui-sans-serif,system-ui,sans-serif";\n  ctx.textAlign="center"; ctx.textBaseline="middle";\n  ctx.fillStyle = css("--ink");\n  ctx.fillText(pc.name, cx, cy-9);\n  ctx.font = "600 12px ui-sans-serif,system-ui,sans-serif";\n  ctx.fillStyle = css("--muted");\n  ctx.fillText(a.toFixed(2)+" sq ft", cx, cy+8);',
-    to: '  DSC_LOD.pieceLabel(pc.name, a.toFixed(2)+" sq ft", pts, cx, cy, (pc.cutouts||[]).map(toScreen));' },
+    to: '  DSC_LOD.pieceLabel(pc.name, a.toFixed(2)+" sq ft", pts, cx, cy, window.DSC_CUTOUTS ? DSC_CUTOUTS.marks(pc) : (pc.cutouts||[]).map(toScreen));' },
   { why: 'Cutout markers scale with zoom',
     from: '    const s=toScreen(co);\n    const r=11;',
     to: '    const s=toScreen(co);\n    const r=DSC_LOD.box(11);' },

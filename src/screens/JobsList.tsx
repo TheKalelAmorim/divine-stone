@@ -3,7 +3,7 @@ import { useStore } from '../store';
 import { quoteFor } from '../lib/pricingEngine';
 import { uid, newPricing } from '../seed';
 import { Job } from '../types';
-import { Card, Btn, StatusPill, money } from '../ui';
+import { Card, Btn, Label, StatusPill, money } from '../ui';
 import { LayoutThumb } from './LayoutThumb';
 
 const PHASE_LABEL: Record<string, string> = { estimate: 'Estimate', waiting: 'Waiting', templating: 'Templating', fabrication: 'Fabrication', installation: 'Install' };
@@ -14,18 +14,23 @@ export function JobsList({ open }: { open: (id: string) => void }) {
   const [title, setTitle] = useState('');
   const [clientId, setClientId] = useState('new');
   const [clientName, setClientName] = useState('');
+  const [clientPhone, setClientPhone] = useState('');
+  const [clientAddress, setClientAddress] = useState('');
   const today = new Date().toISOString().slice(0, 10);
 
   const create = () => {
     let cid = clientId;
     if (cid === 'new') {
       cid = uid();
-      saveClient({ id: cid, name: clientName.trim() || 'New client', address: '', phone: '', email: '', referral: '', notes: '' });
+      saveClient({ id: cid, name: clientName.trim() || 'New client', address: clientAddress.trim(), phone: clientPhone.trim(), email: '', referral: '', notes: '' });
     }
     const job: Job = { id: uid(), title: title.trim() || 'New quote', clientId: cid, createdAt: today, status: 'Draft', pieces: [],
       pricing: newPricing(settings), phases: [{ key: 'estimate', start: today, end: today }], notes: '' };
-    saveJob(job); setAdding(false); setTitle(''); setClientName(''); open(job.id);
+    saveJob(job); setAdding(false); setTitle(''); setClientName(''); setClientPhone(''); setClientAddress(''); open(job.id);
   };
+
+  // w-full + min-w-0: text boxes have a built-in minimum width that otherwise pushes past a phone's edge
+  const field = 'block w-full min-w-0 rounded-xl border border-line px-3 py-2.5 text-base';
 
   return (
     <div className="space-y-4">
@@ -38,16 +43,26 @@ export function JobsList({ open }: { open: (id: string) => void }) {
       </div>
 
       {adding && (
-        <Card className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-          <input id="new-title" placeholder="Job name, e.g. Smith kitchen" value={title} onChange={e => setTitle(e.target.value)} className="rounded-xl border border-line px-3 py-2.5" />
+        <Card className="mx-auto w-full max-w-xl space-y-3">
+          <Label>New quote</Label>
+          <input id="new-title" placeholder="Job name, e.g. Smith kitchen" value={title} onChange={e => setTitle(e.target.value)} className={field} />
+          <select id="new-client" value={clientId} onChange={e => setClientId(e.target.value)} className={`${field} bg-white`}>
+            <option value="new">+ New client</option>
+            {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+          {clientId === 'new' && (
+            <div className="space-y-3 rounded-xl bg-slate-50 p-3">
+              <input id="new-client-name" placeholder="Client name" value={clientName} onChange={e => setClientName(e.target.value)} className={field} autoComplete="name" />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <input id="new-client-phone" type="tel" placeholder="Phone (optional)" value={clientPhone} onChange={e => setClientPhone(e.target.value)} className={field} autoComplete="tel" />
+                <input id="new-client-address" placeholder="Address (optional)" value={clientAddress} onChange={e => setClientAddress(e.target.value)} className={field} autoComplete="street-address" />
+              </div>
+            </div>
+          )}
           <div className="flex gap-2">
-            <select id="new-client" value={clientId} onChange={e => setClientId(e.target.value)} className="min-w-0 flex-1 rounded-xl border border-line bg-white px-3 py-2.5">
-              <option value="new">New client…</option>
-              {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-            {clientId === 'new' && <input id="new-client-name" placeholder="Client name" value={clientName} onChange={e => setClientName(e.target.value)} className="min-w-0 flex-1 rounded-xl border border-line px-3 py-2.5" />}
+            <Btn kind="primary" className="flex-1 sm:flex-none" onClick={create}>Create quote</Btn>
+            <Btn onClick={() => setAdding(false)}>Cancel</Btn>
           </div>
-          <Btn kind="primary" onClick={create}>Create</Btn>
         </Card>
       )}
 

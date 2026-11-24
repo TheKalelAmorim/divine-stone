@@ -21,6 +21,9 @@
   var snapshot = null;       // pieces as they were when that pointer went down
   var quietUntil = 0;
 
+  /** Other modules check this so a pinch never moves or places anything. */
+  window.DSC_GESTURE = { busy: function () { return mode === 'pinch' || mode === 'ignore' || mode === 'pan'; } };
+
   function pos(e) { var r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
   function swallow(e) { e.stopPropagation(); }
   function span() {

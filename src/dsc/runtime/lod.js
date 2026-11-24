@@ -68,8 +68,8 @@ window.DSC_LOD = (function () {
       function clear(c) {
         var o = at(c);
         return !(marks || []).some(function (m) {
-          var dx = Math.abs(m.x - o.x), dy = Math.abs(m.y - o.y);
-          return vertical ? (dx < th && dy < tw) : (dx < tw && dy < th);
+          var dx = Math.abs(m.x - o.x), dy = Math.abs(m.y - o.y), hw = m.hw || 0, hh = m.hh || 0;
+          return vertical ? (dx < th / 2 + hw && dy < tw + hh) : (dx < tw + hw && dy < th / 2 + hh);
         });
       }
       var spot = cands.find(clear);

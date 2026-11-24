@@ -108,3 +108,47 @@ aside{background:#fff;border-color:var(--line)!important}
   #viewCtl{bottom:12px}
   .hint{display:none}
 }
+
+/* ---- Cutout tool ------------------------------------------------------------ */
+#cutoutPicker{display:none!important}          /* replaced by #coPanel (cutouts.js) */
+#coPanel{position:absolute;z-index:8;display:none;width:300px;max-height:calc(100% - 16px);overflow-y:auto;background:#fff;
+  border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 32px rgba(15,23,42,.18);padding:12px}
+#coPanel.on{display:block}
+#coPanel .coHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+#coPanel .coHead b{font:600 16px "Space Grotesk",Inter,sans-serif}
+#coPanel .coX{min-width:44px;border:0;background:transparent;color:var(--muted);font-size:16px}
+#coPanel .coGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#coPanel .coGrid button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:10px 12px;min-height:56px}
+#coPanel .coGrid small{color:var(--muted);font-size:12px}
+#coPanel .coSeg{display:flex;gap:4px;background:#F1F5F9;border-radius:12px;padding:4px;margin:8px 0}
+#coPanel .coSeg button{flex:1;border:0;background:transparent;min-height:40px;font-size:14px}
+#coPanel .coSeg button.on{background:#fff;color:var(--accent);box-shadow:0 1px 3px rgba(15,23,42,.12)}
+#coPanel .coRow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#coPanel .coRow:empty{display:none}
+#coPanel .coF{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted);margin-bottom:8px}
+#coPanel .coF.wide{grid-column:1/-1}
+#coPanel .coF input,#coPanel .coF select{font-size:16px;color:var(--ink);padding:8px 10px;width:100%}
+#coPanel .coF small{font-size:11px}
+#coPanel .coSub{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:4px 0 6px}
+#coPanel .coActions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
+#coPanel .coActions .danger{background:#FEF2F2;border-color:#FECACA}
+
+/* ---- iPhone: swipeable dock, details sheet, docked cutout panel ---------------- */
+#dock{display:none}
+@media (max-width:699px){
+  #canvasRow{order:1} #dock{order:2} .toolStack{order:3}
+  #dock{display:flex;position:relative;align-items:center;gap:8px;padding:10px 10px 4px;background:#fff;border-top:1px solid var(--line);touch-action:pan-x}
+  #dockHandle{position:absolute;left:50%;top:0;transform:translateX(-50%);min-height:20px;min-width:64px;padding:0;border:0;background:transparent}
+  #dockHandle span{display:block;width:40px;height:5px;border-radius:3px;background:#CBD5E1;margin:6px auto 0}
+  #dockTool{min-height:40px;padding:6px 12px;font-weight:600;background:#ECFDF5;border-color:#A7F3D0;color:#047857}
+  #dockSum{flex:1;min-width:0;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+  #dockDetails{min-height:40px;padding:6px 12px;font-weight:600}
+  .toolStack{border-top:0!important;padding-top:4px!important}
+  body.dock-min .toolStack{display:none!important}
+  body.dock-min #dock{padding-bottom:10px}
+  /* the details bar is reached from the dock; the panel only shows when opened, as a sheet */
+  aside.collapsed{display:none!important}
+  #coPanel{left:0!important;right:0;bottom:0;top:auto!important;width:auto;max-height:70%;border-radius:18px 18px 0 0;
+    border-bottom:0;box-shadow:0 -10px 30px rgba(15,23,42,.18)}
+  #coPanel .coGrid button{min-height:52px}
+}
