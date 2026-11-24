@@ -1,10 +1,10 @@
 // Core data model. Dimensions are in inches; money is in USD.
-export type EdgeProfile = 'none' | 'flat_polish' | 'eased' | 'bevel' | 'bullnose' | 'ogee' | 'mitered';
+export type EdgeProfile = 'none' | 'flat_polish' | 'bevel' | 'bullnose' | 'ogee' | 'mitered';
 export const EDGE_LABELS: Record<EdgeProfile, string> = {
-  none: 'Wall / seam (unfinished)', flat_polish: 'Flat Polish', eased: 'Eased', bevel: 'Bevel',
+  none: 'Wall / seam (unfinished)', flat_polish: 'Flat Polish / Eased', bevel: 'Bevel',
   bullnose: 'Bullnose', ogee: 'Ogee', mitered: 'Mitered',
 };
-export const FINISHED_EDGES: Exclude<EdgeProfile, 'none'>[] = ['flat_polish', 'eased', 'bevel', 'bullnose', 'ogee', 'mitered'];
+export const FINISHED_EDGES: Exclude<EdgeProfile, 'none'>[] = ['flat_polish', 'bevel', 'bullnose', 'ogee', 'mitered'];
 
 export type CutoutType = 'undermount' | 'topmount' | 'farmhouse' | 'cooktop' | 'faucet' | 'outlet';
 export const CUTOUT_LABELS: Record<CutoutType, string> = {
@@ -55,7 +55,9 @@ export interface Pricing {
 export type JobStatus = 'Draft' | 'Sent' | 'Approved' | 'Deposit Paid' | 'Paid in Full' | 'Overdue';
 export type PhaseKey = 'estimate' | 'waiting' | 'templating' | 'fabrication' | 'installation';
 export interface Phase { key: PhaseKey; start: string; end: string } // ISO dates
-export interface Client { id: string; name: string; address: string; phone: string; email: string; referral: string; notes: string }
+export const REFERRALS = ['Church', 'Friend', 'Repeat', 'Other'] as const;
+export type Referral = typeof REFERRALS[number] | '';
+export interface Client { id: string; name: string; address: string; phone: string; email: string; referral: Referral; notes: string }
 /** What the DSC Quoting tool last saved for this job. */
 export interface DscData {
   state: unknown;                 // the tool's own save format (pieces, fields, units...)

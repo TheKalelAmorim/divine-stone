@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Job, JobStatus } from '../types';
+import { Job, JobStatus, REFERRALS, Referral } from '../types';
 import { useStore } from '../store';
-import { quoteFor } from '../pricing';
+import { quoteFor } from '../lib/pricingEngine';
 import { DscQuoting } from './DscQuoting';
 import { PricingPanel } from './PricingPanel';
 import { Card, Label, Segmented, StatusPill, Btn, money } from '../ui';
@@ -95,24 +95,33 @@ export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) 
           {client && (
             <Card className="space-y-3">
               <Label>Client</Label>
-              {(['name', 'address', 'phone', 'email', 'referral'] as const).map(k => (
+              {(['name', 'address', 'phone', 'email'] as const).map(k => (
                 <div key={k}>
-                  <div className="mb-1 text-xs capitalize text-slate-500">{k === 'referral' ? 'Referral source' : k}</div>
+                  <div className="mb-1 text-xs capitalize text-slate-500">{k}</div>
                   <input id={`client-${k}`} value={client[k]} onChange={e => saveClient({ ...client, [k]: e.target.value })} className="w-full rounded-xl border border-line px-3 py-2.5" />
                 </div>
               ))}
+              <div>
+                <div className="mb-1 text-xs text-slate-500">Referral source</div>
+                <div className="flex flex-wrap gap-2">
+                  {REFERRALS.map(r => (
+                    <button key={r} onClick={() => saveClient({ ...client, referral: (client.referral === r ? '' : r) as Referral })}
+                      className={`min-h-11 rounded-full px-4 text-sm ${client.referral === r ? 'bg-mint-600 text-white' : 'bg-slate-100 text-slate-600'}`}>{r}</button>
+                  ))}
+                </div>
+              </div>
             </Card>
           )}
         </div>
       )}
       <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-white/95 backdrop-blur" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
-        <div className="gutter mx-auto flex max-w-7xl items-center gap-3 py-2.5">
+        <div className="gutter mx-auto flex max-w-7xl items-center gap-2 whitespace-nowrap py-2.5 sm:gap-3">
           <div className="font-display text-xl font-semibold tabular-nums">{money(q.totalPrice)}</div>
-          <div className={`rounded-full px-2 py-0.5 text-sm font-semibold tabular-nums ${q.marginPct < 20 ? 'bg-amber-100 text-amber-800' : 'bg-mint-50 text-mint-700'}`}>{q.marginPct.toFixed(0)}% margin</div>
-          <div className="text-sm text-slate-500 tabular-nums">{money(q.profit)} profit</div>
+          <div className={`rounded-full px-2 py-0.5 text-xs font-semibold sm:text-sm tabular-nums ${q.marginPct < 20 ? 'bg-amber-100 text-amber-800' : 'bg-mint-50 text-mint-700'}`}>{q.marginPct.toFixed(0)}% margin</div>
+          <div className="text-xs text-slate-500 tabular-nums sm:text-sm">{money(q.profit)} profit</div>
           <div className="flex-1" />
-          {tab === 'layout' && <Btn kind="primary" onClick={() => setTab('pricing')}>Price →</Btn>}
-          {tab === 'pricing' && <Btn kind="primary" onClick={() => setTab('send')}>Send →</Btn>}
+          {tab === 'layout' && <Btn kind="primary" className="px-3" onClick={() => setTab('pricing')}>Price →</Btn>}
+          {tab === 'pricing' && <Btn kind="primary" className="px-3" onClick={() => setTab('send')}>Send →</Btn>}
         </div>
       </div>
     </div>

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useStore } from '../store';
-import { quoteFor } from '../pricing';
+import { quoteFor } from '../lib/pricingEngine';
 import { uid, newPricing } from '../seed';
 import { Job } from '../types';
 import { Card, Btn, StatusPill, money } from '../ui';

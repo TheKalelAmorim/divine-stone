@@ -5,9 +5,9 @@ export const uid = () => Math.random().toString(36).slice(2, 10);
 
 export const defaultSettings = (): Settings => ({
   vendorA: { name: 'Vendor A (per slab)', perSlab: { 'Level 1': 650, 'Level 2': 750, 'Level 3': 875, Premium: 1050 }, fabOnlyDiscountPerSlab: 200,
-    edgeLF: { flat_polish: 8, eased: 8, bevel: 14, bullnose: 22, ogee: 35, mitered: 45 }, sinkCutout: 150, cooktopCutout: 100, outletHole: 25, faucetHole: 15 },
+    edgeLF: { flat_polish: 8, bevel: 14, bullnose: 22, ogee: 35, mitered: 45 }, sinkCutout: 150, cooktopCutout: 100, outletHole: 25, faucetHole: 15 },
   vendorB: { name: 'Vendor B (per sq ft)', sqftFabInstall: 45, sqftFabOnly: 32,
-    edgeLF: { flat_polish: 0, eased: 6, bevel: 12, bullnose: 18, ogee: 30, mitered: 40 }, sinkCutout: 175 },
+    edgeLF: { flat_polish: 0, bevel: 12, bullnose: 18, ogee: 30, mitered: 40 }, sinkCutout: 175 },
   installer: { name: 'Independent installer', installRate: 8, tearOutRate: 12 },
   materials: [
     { id: 'm1', name: 'Calacatta Laza (Quartz)', type: 'Quartz', tier: 'Level 2', slabCost: 1150, slabW: 126, slabH: 63 },
@@ -20,7 +20,7 @@ export const defaultSettings = (): Settings => ({
 });
 
 export const piece = (name: string, x: number, y: number, w: number, d: number,
-  edges: Partial<Record<Side, EdgeProfile>> = { bottom: 'eased' }, kind: Piece['kind'] = 'counter'): Piece => ({
+  edges: Partial<Record<Side, EdgeProfile>> = { bottom: 'flat_polish' }, kind: Piece['kind'] = 'counter'): Piece => ({
   id: uid(), name, kind, x, y, w, d,
   edges: { top: 'none', right: 'none', bottom: 'none', left: 'none', ...edges }, cutouts: [],
 });
@@ -33,7 +33,7 @@ export const newPricing = (s: Settings): Pricing => ({
 
 // The DSC Quoting tool's edge profile list, in its order (EDGES in dsc-quoting.html).
 const DSC_EDGES = ['Eased / Flat', 'Bullnose', 'Half Bullnose', 'Ogee', 'Bevel', 'Mitered 2"', 'Custom'];
-const DSC_CUTOUT: Record<CutoutType, string | null> = { undermount: 'coUnder', topmount: 'coDrop', farmhouse: 'coFarm', cooktop: 'coCook', faucet: 'coFauc', outlet: null };
+const DSC_CUTOUT: Record<CutoutType, string | null> = { undermount: 'coUnder', topmount: 'coDrop', farmhouse: 'coFarm', cooktop: 'coCook', faucet: 'coFauc', outlet: 'coOutlet' };
 
 /** Turn simple rectangles into a saved DSC Quoting drawing (polygon pieces with typed edges). */
 export function toDsc(pieces: Piece[], edgeIdx: number, fields: Record<string, string> = {}): DscData {

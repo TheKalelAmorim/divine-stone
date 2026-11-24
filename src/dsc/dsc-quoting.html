@@ -348,6 +348,7 @@ aside.collapsed #asideToggle{ left:-6px; }
         <button data-co="coFarm">Farmhouse sink</button>
         <button data-co="coCook">Cooktop</button>
         <button data-co="coFauc">Faucet hole</button>
+        <button data-co="coOutlet">Outlet</button>
       </div>
     </div>
 
@@ -415,6 +416,7 @@ aside.collapsed #asideToggle{ left:-6px; }
       <div class="row"><label>Farmhouse sink</label><input type="number" id="coFarm" class="f" value="0" min="0" step="1" readonly tabindex="-1"></div>
       <div class="row"><label>Cooktop</label><input type="number" id="coCook" class="f" value="0" min="0" step="1" readonly tabindex="-1"></div>
       <div class="row"><label>Faucet holes</label><input type="number" id="coFauc" class="f" value="0" min="0" step="1" readonly tabindex="-1"></div>
+      <div class="row"><label>Outlets</label><input type="number" id="coOutlet" class="f" value="0" min="0" step="1" readonly tabindex="-1"></div>
     </div>
 
     <div class="sec">
@@ -488,7 +490,8 @@ const CUTOUTS = {
   coDrop: {label:"Drop-in sink",    price:100},
   coFarm: {label:"Farmhouse sink",  price:325},
   coCook: {label:"Cooktop",         price:150},
-  coFauc: {label:"Faucet hole",     price:25}
+  coFauc: {label:"Faucet hole",     price:25},
+  coOutlet:{label:"Outlet",         price:25}
 };
 
 /* ---------- state ---------- */
@@ -3765,7 +3768,7 @@ function flashHint(msg){
   setTimeout(()=>{ $("hint").textContent=HINTS[S.tool]; }, 2600);
 }
 
-const CUTOUT_GLYPH = {coUnder:"U", coDrop:"D", coFarm:"F", coCook:"C", coFauc:"•"};
+const CUTOUT_GLYPH = {coUnder:"U", coDrop:"D", coFarm:"F", coCook:"C", coFauc:"•", coOutlet:"E"};
 
 /* Draws each placed cutout as a small labelled marker and registers a hit box
    so the Cutouts tool can find and remove it on click. */
@@ -3861,7 +3864,7 @@ function findGapEdge(segs, p, q){
 
 /* ---------- cutouts ---------- */
 function countCutouts(){
-  const c={coUnder:0,coDrop:0,coFarm:0,coCook:0,coFauc:0};
+  const c={coUnder:0,coDrop:0,coFarm:0,coCook:0,coFauc:0,coOutlet:0};
   S.pieces.forEach(pc=>(pc.cutouts||[]).forEach(co=>{ if(c[co.type]!=null) c[co.type]++; }));
   return c;
 }
@@ -4047,7 +4050,7 @@ function refresh(){ syncCutoutFields(); draw(); renderPieces(); renderQuote(); s
 const KEY="dsc_quote_v1";
 function save(){
   const fields={};
-  ["depth","waste","matRate","edgeRate","coUnder","coDrop","coFarm","coCook","coFauc",
+  ["depth","waste","matRate","edgeRate","coUnder","coDrop","coFarm","coCook","coFauc","coOutlet",
    "bsLf","bsH","instRate","remSf","remRate","tripFee","taxPct","disc"]
     .forEach(k=>fields[k]=$(k).value);
   const data={pieces:S.pieces, nextId, units:S.units, magnetMode:S.magnetMode,
@@ -4085,6 +4088,8 @@ function repairPieces(list){
 function load(data){
   if(!data) return;
   S.pieces = repairPieces(data.pieces);
+  // cutout ids aren't saved; restart numbering above the highest one loaded
+  S.pieces.forEach(pc=>(pc.cutouts||[]).forEach(co=>{ if(co.id>=nextCutoutId) nextCutoutId=co.id+1; }));
   nextId = data.nextId||(S.pieces.length+1);
   if(data.fields) for(const k in data.fields){ if($(k)) $(k).value=data.fields[k]; }
   if(data.matIdx!=null) $("matSel").selectedIndex=data.matIdx;

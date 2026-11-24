@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Job, Settings, Pricing, AncillaryLine, Markup } from '../types';
-import { quoteFor } from '../pricing';
+import { quoteFor } from '../lib/pricingEngine';
 import { uid } from '../seed';
 import { Card, Label, Toggle, NumInput, MarkupInput, Btn, money } from '../ui';
 
-const PRESETS = ['Tear-out / removal', 'Bar-to-peninsula cutdown', 'Drywall work', 'Electrical work', 'Plumbing disconnect / reconnect', 'Custom item'];
+const PRESETS = ['Bar-to-Peninsula Cutdown', 'Drywall Repair', 'Electrical Rerouting', 'Plumbing Disconnect/Reconnect', 'Custom Misc'];
 const sameMarkup = (a: Markup, b: Markup) => a.mode === b.mode && a.value === b.value;
 
 export function PricingPanel({ job, settings, onChange }: { job: Job; settings: Settings; onChange: (p: Pricing) => void }) {

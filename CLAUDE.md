@@ -36,7 +36,7 @@
 - **Auto-Calculations:**
   - Convert square inches to square feet: `sq_ft = (width_in * length_in) / 144` (rounded consistently to 2 decimal places).
   - Calculate linear feet (`ln_ft = edge_in / 12`) grouped by assigned edge profile.
-- **Edges & Cutouts:** Tap any perimeter edge to assign profile (`Flat Polish`, `Eased`, `Bevel`, `Bullnose`, `Ogee`, `Mitered`). Drag/drop markers for `Undermount Sink`, `Top-Mount Sink`, `Farmhouse Sink`, `Cooktop`, `Faucet Hole`, and `Electrical Outlet`.
+- **Edges & Cutouts:** Tap any perimeter edge to assign profile (`Flat Polish / Eased` — one profile, same edge; `Bevel`, `Bullnose`, `Ogee`, `Mitered`). Drag/drop markers for `Undermount Sink`, `Top-Mount Sink`, `Farmhouse Sink`, `Cooktop`, `Faucet Hole`, and `Electrical Outlet`.
 - **Slab Photo Overlay:** Upload or capture a slab photo and overlay scaled 2D countertop pieces on top (with drag and rotation) to visualize vein flow and slab yield.
 
 ### B. Dual-Vendor & Independent Installer Cost Engine (CRITICAL MATH RULES)

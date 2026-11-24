@@ -1,18 +1,23 @@
 import { describe, it, expect } from 'vitest';
-import { priceJob, applyMarkup, slabsNeeded } from './pricing';
-import { takeoff, rotatePiece } from './geometry';
-import { defaultSettings, piece, newPricing } from './seed';
+import { priceJob, applyMarkup, slabsNeeded } from './pricingEngine';
+import { takeoff, rotatePiece } from '../geometry';
+import { defaultSettings, piece, newPricing } from '../seed';
 
 const s = defaultSettings();
-const p = () => { const x = piece('A', 0, 0, 144, 24, { bottom: 'eased', right: 'bullnose' }); x.cutouts.push({ id: '1', type: 'undermount', x: 50, y: 12 }); return [x]; };
+const p = () => { const x = piece('A', 0, 0, 144, 24, { bottom: 'flat_polish', right: 'bullnose' }); x.cutouts.push({ id: '1', type: 'undermount', x: 50, y: 12 }); return [x]; };
 
 describe('takeoff', () => {
   it('computes sq ft and edge LF per profile', () => {
     const t = takeoff(p());
     expect(t.totalSqFt).toBe(24);
-    expect(t.edgeLF.eased).toBe(12);
+    expect(t.edgeLF.flat_polish).toBe(12);
     expect(t.edgeLF.bullnose).toBe(2);
     expect(t.cutouts.undermount).toBe(1);
+  });
+  it('rounds sq ft and LF to 2 decimals', () => {
+    const t = takeoff([piece('B', 0, 0, 100, 25.5, { bottom: 'flat_polish' })]);
+    expect(t.totalSqFt).toBe(17.71); // 2550 / 144 = 17.7083…
+    expect(t.edgeLF.flat_polish).toBe(8.33);
   });
   it('rotation keeps edges and area', () => {
     const r = rotatePiece(p()[0]);
@@ -35,11 +40,11 @@ describe('pricing', () => {
   });
   it('Vendor B: flat polish included, specialty edges charged', () => {
     const q = priceJob(p(), { ...newPricing(s), vendor: 'B' }, s);
-    expect(q.lines.find(l => l.key === 'fabrication')!.cost).toBe(24 * 45 + 12 * 6 + 2 * 18 + 175);
+    expect(q.lines.find(l => l.key === 'fabrication')!.cost).toBe(24 * 45 + 2 * 18 + 175) // flat polish / eased is free;
   });
   it('fab only routes install to independent installer with tear-out sq ft', () => {
     const q = priceJob(p(), { ...newPricing(s), vendor: 'B', fabOnly: true, includeTearOut: true, tearOutSqFt: 30 }, s);
-    expect(q.lines.find(l => l.key === 'fabrication')!.cost).toBe(24 * 32 + 12 * 6 + 2 * 18 + 175);
+    expect(q.lines.find(l => l.key === 'fabrication')!.cost).toBe(24 * 32 + 2 * 18 + 175);
     expect(q.lines.find(l => l.key === 'installer')!.cost).toBe(24 * 8 + 30 * 12);
   });
   it('totals, profit and margin', () => {

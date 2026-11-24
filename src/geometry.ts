@@ -1,5 +1,8 @@
 import { Piece, EdgeProfile, Side, CutoutType, FINISHED_EDGES } from './types';
 
+/** Areas and lengths are rounded to 2 decimals everywhere (CLAUDE.md §4A). */
+export const r2 = (n: number) => Math.round(n * 100) / 100;
+
 export const sideLength = (p: Piece, s: Side) => (s === 'top' || s === 'bottom' ? p.w : p.d);
 
 export interface Takeoff {
@@ -22,7 +25,8 @@ export function takeoff(pieces: Piece[]): Takeoff {
     p.cutouts.forEach(c => { cutouts[c.type]++; });
   }
   const totalEdgeLF = FINISHED_EDGES.reduce((t, e) => t + (edgeLF[e] ?? 0), 0);
-  return { counterSqFt: counter, splashSqFt: splash, totalSqFt: counter + splash, edgeLF, totalEdgeLF, cutouts };
+  for (const k in edgeLF) edgeLF[k as keyof typeof edgeLF] = r2(edgeLF[k as keyof typeof edgeLF]!);
+  return { counterSqFt: r2(counter), splashSqFt: r2(splash), totalSqFt: r2(counter + splash), edgeLF, totalEdgeLF: r2(totalEdgeLF), cutouts };
 }
 
 /** Rotate a piece 90° clockwise in place (edges + cutouts follow). */

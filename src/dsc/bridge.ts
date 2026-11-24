@@ -39,7 +39,7 @@ const BRIDGE = `
 window.DSC_BRIDGE = function(data){
   var MAP = ${JSON.stringify(PROFILE_MAP)};
   var name = (EDGES[$("edgeSel").selectedIndex] || {}).name;
-  var prof = MAP[name] || "eased";
+  var prof = MAP[name] || "flat_polish";
   var counter = 0, lf = {}, total = 0;
   function add(k, v){ lf[k] = (lf[k] || 0) + v; total += v; }
   S.pieces.forEach(function(pc){
@@ -51,12 +51,14 @@ window.DSC_BRIDGE = function(data){
     });
   });
   var bs = (+$("bsLf").value || 0) * ((+$("bsH").value || 0) / 12);
+  function r2(n){ return Math.round(n * 100) / 100; }
+  for (var k in lf) lf[k] = r2(lf[k]);
   var c = countCutouts();
   var sw = +$("slabW").value || 126, sh = +$("slabH").value || 63;
   parent.postMessage({ type: "dsc-save", jobId: window.DSC_JOB, payload: {
     state: data,
-    takeoff: { counterSqFt: counter, splashSqFt: bs, totalSqFt: counter + bs, edgeLF: lf, totalEdgeLF: total,
-      cutouts: { undermount: c.coUnder, topmount: c.coDrop, farmhouse: c.coFarm, cooktop: c.coCook, faucet: c.coFauc, outlet: 0 } },
+    takeoff: { counterSqFt: r2(counter), splashSqFt: r2(bs), totalSqFt: r2(counter + bs), edgeLF: lf, totalEdgeLF: r2(total),
+      cutouts: { undermount: c.coUnder, topmount: c.coDrop, farmhouse: c.coFarm, cooktop: c.coCook, faucet: c.coFauc, outlet: c.coOutlet } },
     packedSlabs: S.pieces.length ? packPieces(S.pieces, sw, sh, 2).length : 0,
     slabSize: [sw, sh],
     clientTotal: calc().total,

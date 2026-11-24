@@ -1,5 +1,5 @@
-import { Settings, Pricing, Markup, Piece, Job, FINISHED_EDGES } from './types';
-import { takeoff, Takeoff } from './geometry';
+import { Settings, Pricing, Markup, Piece, Job, FINISHED_EDGES } from '../types';
+import { takeoff, Takeoff } from '../geometry';
 
 export const applyMarkup = (cost: number, m: Markup) => (m.mode === 'pct' ? cost * (1 + m.value / 100) : cost + m.value);
 const r2 = (n: number) => Math.round(n * 100) / 100;
