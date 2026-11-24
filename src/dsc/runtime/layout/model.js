@@ -1,0 +1,216 @@
+// Slab & Layout data. Saved inside the job's drawing (data.layout, see DSC_BRIDGE).
+//
+//   slabs   [{id, name, w, h, img}]       inches; img = key into images (shared by duplicates)
+//   images  {key: dataURL}                slab photos, shrunk to ≤1600px before storing
+//   seams   {pieceId: [{a, b}]}            seam strokes in the piece's own frame (see frame())
+//   place   {partKey: {slab, x, y, ang}}  where each part sits: slab id (null = tray), centre, angle
+//
+// A "part" is a piece, or one side of a seam. Seams live here, in the layout: the drawing
+// and its square footage are unchanged; seamed pieces are simply nested as separate parts.
+window.DSC_LAYOUT = (function () {
+  var G = DSC_GEOM, uid = 0;
+  var L = normalize(window.DSC_INIT && window.DSC_INIT.layout);
+  var listeners = [];
+
+  function normalize(raw) {
+    var l = raw && typeof raw === 'object' ? raw : {};
+    l.slabs = Array.isArray(l.slabs) ? l.slabs : [];
+    l.images = l.images && typeof l.images === 'object' ? l.images : {};
+    l.seams = l.seams && typeof l.seams === 'object' ? l.seams : {};
+    l.place = l.place && typeof l.place === 'object' ? l.place : {};
+    l.slabs.forEach(function (s) { var n = +String(s.id).replace(/\D/g, ''); if (n >= uid) uid = n + 1; });
+    return l;
+  }
+  function id(prefix) { return prefix + (uid++); }
+  function changed(persist) { listeners.forEach(function (f) { f(); }); if (persist !== false) save(); }
+
+  // --- pieces -> parts ---------------------------------------------------------------
+  /** A piece's own frame: its centroid and rotation, so seams follow when it moves or turns. */
+  function frame(pc) { return { c: G.centroid(pc.pts), rot: pc.rot || 0 }; }
+  function toPiece(pc, p) { var f = frame(pc); return G.rot({ x: p.x - f.c.x, y: p.y - f.c.y }, -f.rot); }
+  function fromPiece(pc, p) { var f = frame(pc), r = G.rot(p, f.rot); return { x: r.x + f.c.x, y: r.y + f.c.y }; }
+
+  /** Split a piece by its seams. Returns polygons (drawing coords) + seam segments. */
+  function cut(pc) {
+    var polys = [pc.pts.map(function (p) { return { x: p.x, y: p.y }; })], lines = [];
+    (L.seams[pc.id] || []).forEach(function (sm) {
+      var a = fromPiece(pc, sm.a), b = fromPiece(pc, sm.b), m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      var i = polys.findIndex(function (P) { return G.pointIn(m, P); });
+      if (i < 0) i = 0;
+      var r = G.splitByLine(polys[i], a, b);
+      if (!r) return;
+      polys.splice(i, 1, r.parts[0], r.parts[1]);
+      lines.push(r.bridge);
+    });
+    return { polys: polys, lines: lines };
+  }
+  function parts() {
+    var out = [];
+    S.pieces.forEach(function (pc) {
+      var polys = cut(pc).polys;
+      // stable order: along the piece's own x, then y
+      var keyed = polys.map(function (P) { var c = G.centroid(P); return { P: P, c: c, l: toPiece(pc, c) }; });
+      keyed.sort(function (a, b) { return Math.abs(a.l.x - b.l.x) > 0.5 ? a.l.x - b.l.x : a.l.y - b.l.y; });
+      keyed.forEach(function (k, i) {
+        out.push({ key: pc.id + ':' + i + '/' + keyed.length, pieceId: pc.id, name: pc.name + (keyed.length > 1 ? ' · ' + (i + 1) + '/' + keyed.length : ''),
+          pts: k.P, c: k.c, area: G.area(k.P) });
+      });
+    });
+    return out;
+  }
+
+  // --- placement -----------------------------------------------------------------------
+  function slab(id) { return L.slabs.find(function (s) { return s.id === id; }) || null; }
+  function placement(part) { return L.place[part.key] || null; }
+  function setPlacement(key, pl) { L.place[key] = pl; changed(); }
+  /** The part's outline in slab coordinates (or tray coordinates when unplaced). */
+  function placedPts(part, pl) {
+    pl = pl || placement(part);
+    if (!pl) return null;
+    return part.pts.map(function (p) { return G.place(p, part.c, pl.ang, { x: pl.x, y: pl.y }); });
+  }
+  function slabParts(slabId, list) {
+    return (list || parts()).filter(function (p) { var pl = placement(p); return pl && pl.slab === slabId; });
+  }
+
+  // --- slabs ---------------------------------------------------------------------------
+  function defaultSize() { return { w: +($('slabW') && $('slabW').value) || 126, h: +($('slabH') && $('slabH').value) || 63 }; }
+  function addSlab(o) {
+    var d = defaultSize();
+    var s = { id: id('s'), name: (o && o.name) || 'Slab ' + (L.slabs.length + 1), w: (o && o.w) || d.w, h: (o && o.h) || d.h, img: (o && o.img) || null };
+    L.slabs.push(s); changed(); return s;
+  }
+  function duplicateSlab(sid) {
+    var s = slab(sid); if (!s) return null;
+    var copy = { id: id('s'), name: 'Slab ' + (L.slabs.length + 1), w: s.w, h: s.h, img: s.img }; // same photo, stored once
+    L.slabs.splice(L.slabs.indexOf(s) + 1, 0, copy); changed(); return copy;
+  }
+  function updateSlab(sid, patch) { var s = slab(sid); if (s) { Object.assign(s, patch); changed(); } }
+  function removeSlab(sid) {
+    L.slabs = L.slabs.filter(function (s) { return s.id !== sid; });
+    Object.keys(L.place).forEach(function (k) { if (L.place[k].slab === sid) delete L.place[k]; }); // its parts go back to the tray
+    changed();
+  }
+  function addImage(dataUrl) { var k = id('img'); L.images[k] = dataUrl; return k; }
+
+  // --- seams ---------------------------------------------------------------------------
+  function pieceParts(pieceId) { return parts().filter(function (p) { return p.pieceId === pieceId; }); }
+  /**
+   * After a seam is added or removed, the piece's parts change. Keep each new part exactly
+   * where its parent sat (same slab, same turn) so seaming on the slab doesn't scatter pieces.
+   */
+  function carryPlacements(pieceId, before) {
+    Object.keys(L.place).forEach(function (k) { if (k.split(':')[0] === String(pieceId)) delete L.place[k]; });
+    pieceParts(pieceId).forEach(function (np) {
+      var from = before.find(function (op) { return op.pl && G.pointIn(np.c, op.pts); });
+      if (!from) return;
+      var at = G.place(np.c, from.c, from.pl.ang, from.pl);
+      L.place[np.key] = { slab: from.pl.slab, x: at.x, y: at.y, ang: from.pl.ang };
+    });
+  }
+  function snapshot(pieceId) { return pieceParts(pieceId).map(function (p) { return { pts: p.pts, c: p.c, pl: placement(p) }; }); }
+  /** a, b in drawing coords (the seam line runs through both). False if it doesn't cut the piece. */
+  function addSeam(pc, a, b) {
+    var before = snapshot(pc.id), count = before.length;
+    (L.seams[pc.id] = L.seams[pc.id] || []).push({ a: toPiece(pc, a), b: toPiece(pc, b) });
+    if (cut(pc).polys.length === count) { L.seams[pc.id].pop(); if (!L.seams[pc.id].length) delete L.seams[pc.id]; return false; }
+    carryPlacements(pc.id, before); changed(); return true;
+  }
+  function removeSeam(pieceId, i) {
+    var list = L.seams[pieceId]; if (!list) return;
+    var before = snapshot(pieceId);
+    list.splice(i, 1); if (!list.length) delete L.seams[pieceId];
+    carryPlacements(pieceId, before); changed();
+  }
+  function seamLines(pc) { return cut(pc).lines; }
+
+  // --- auto-nest -----------------------------------------------------------------------
+  /**
+   * Place every tray part onto the slabs: square each part up (0° or 90°), then scan each
+   * slab bottom-left for the first spot that fits without overlapping. Adds slabs if needed.
+   */
+  function autoNest(gap) {
+    gap = gap == null ? 0.5 : gap;
+    var all = parts(), todo = all.filter(function (p) { var pl = placement(p); return !pl || !pl.slab || !slab(pl.slab); });
+    todo.sort(function (a, b) { return b.area - a.area; });
+    var placedCount = 0;
+    todo.forEach(function (part) {
+      var base = -G.mainAngle(part.pts), tries = [base, base + Math.PI / 2];
+      for (var attempt = 0; attempt < 2; attempt++) {
+        for (var si = 0; si < L.slabs.length; si++) {
+          var s = L.slabs[si], spot = findSpot(part, s, tries, gap, all);
+          if (spot) { L.place[part.key] = { slab: s.id, x: spot.x, y: spot.y, ang: spot.ang }; placedCount++; return; }
+        }
+        if (attempt === 0 && L.slabs.length < 12) {      // nowhere fits: add a slab like the last one
+          var last = L.slabs[L.slabs.length - 1];
+          L.slabs.push({ id: id('s'), name: 'Slab ' + (L.slabs.length + 1), w: last ? last.w : defaultSize().w, h: last ? last.h : defaultSize().h, img: last ? last.img : null });
+        }
+      }
+    });
+    changed();
+    return { placed: placedCount, left: todo.length - placedCount };
+  }
+  function findSpot(part, s, angles, gap, all) {
+    var others = slabParts(s.id, all).filter(function (p) { return p.key !== part.key; }).map(function (p) { return placedPts(p); });
+    for (var ai = 0; ai < angles.length; ai++) {
+      var ang = angles[ai], shape = part.pts.map(function (p) { return G.place(p, part.c, ang, { x: 0, y: 0 }); }), bb = G.bbox(shape);
+      if (bb.w > s.w + 0.01 || bb.h > s.h + 0.01) continue;
+      for (var y = -bb.y0; y + bb.y1 <= s.h + 0.01; y += 1) {
+        for (var x = -bb.x0; x + bb.x1 <= s.w + 0.01; x += 1) {
+          var P = shape.map(function (p) { return { x: p.x + x, y: p.y + y }; });
+          if (others.every(function (O) { return clearOf(P, O, gap); })) return { x: x, y: y, ang: ang };
+        }
+      }
+    }
+    return null;
+  }
+  /** P doesn't overlap O, and keeps a blade gap where their boxes are apart
+   *  (shapes that interlock, like an L around an island, only need to not overlap). */
+  function clearOf(P, O, gap) {
+    if (G.overlaps(P, O)) return false;
+    var a = G.bbox(P), b = G.bbox(O);
+    var boxesApart = a.x1 <= b.x0 || b.x1 <= a.x0 || a.y1 <= b.y0 || b.y1 <= a.y0;
+    if (!boxesApart) return true;
+    return a.x1 + gap <= b.x0 || b.x1 + gap <= a.x0 || a.y1 + gap <= b.y0 || b.y1 + gap <= a.y0;
+  }
+
+  // --- checks & summary ----------------------------------------------------------------
+  /** Parts that hang off their slab or overlap another part. */
+  function problems(list) {
+    list = list || parts();
+    var bad = {};
+    L.slabs.forEach(function (s) {
+      var on = slabParts(s.id, list), P = on.map(function (p) { return placedPts(p); });
+      on.forEach(function (p, i) {
+        if (!G.insideRect(P[i], s.w, s.h)) bad[p.key] = 'Hangs off ' + s.name;
+        for (var j = i + 1; j < on.length; j++) if (G.overlaps(P[i], P[j])) { bad[p.key] = bad[on[j].key] = 'Overlaps another piece'; }
+      });
+    });
+    return bad;
+  }
+  function stats(list) {
+    list = list || parts();
+    var used = L.slabs.filter(function (s) { return slabParts(s.id, list).length; });
+    var partArea = list.filter(function (p) { var pl = placement(p); return pl && pl.slab && slab(pl.slab); }).reduce(function (t, p) { return t + p.area; }, 0);
+    var slabArea = used.reduce(function (t, s) { return t + s.w * s.h; }, 0);
+    return { slabs: L.slabs.length, used: used.length, placed: list.length - list.filter(function (p) { var pl = placement(p); return !pl || !pl.slab || !slab(pl.slab); }).length,
+      total: list.length, yieldPct: slabArea ? Math.round(partArea / slabArea * 100) : 0 };
+  }
+
+  /** What gets saved: only photos still used by a slab. */
+  function serialize() {
+    var keep = {}; L.slabs.forEach(function (s) { if (s.img && L.images[s.img]) keep[s.img] = L.images[s.img]; });
+    var live = {}; parts().forEach(function (p) { if (L.place[p.key]) live[p.key] = L.place[p.key]; });
+    return { slabs: L.slabs, images: keep, seams: L.seams, place: live };
+  }
+
+  return {
+    data: L, parts: parts, placement: placement, setPlacement: setPlacement, placedPts: placedPts, slab: slab, slabParts: slabParts,
+    addSlab: addSlab, duplicateSlab: duplicateSlab, updateSlab: updateSlab, removeSlab: removeSlab, addImage: addImage,
+    addSeam: addSeam, removeSeam: removeSeam, seamLines: seamLines, autoNest: autoNest, problems: problems, stats: stats,
+    serialize: serialize, onChange: function (f) { listeners.push(f); }, changed: changed,
+    /** Slabs with at least one part on them — what the app prices when a layout exists. */
+    slabCount: function () { return stats().used; },
+    firstSlabSize: function () { var s = L.slabs[0]; return s ? [s.w, s.h] : null; },
+  };
+})();

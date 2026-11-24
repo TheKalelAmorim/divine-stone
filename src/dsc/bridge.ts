@@ -11,6 +11,7 @@
 //   runtime/pieceActions.js Delete (and later more) on the selected piece
 //   runtime/cutouts.js      sinks/cooktops/outlets: presets, shapes, centrelines, snapping
 //   runtime/dock.js         iPhone: swipeable dock that folds the tools away
+//   runtime/layout/*        Slabs & layout workspace: slabs + photos, nesting, seams, vein preview
 //
 // To update the tool later, replace dsc-quoting.html; any patch point that no
 // longer exists fails the build with a clear message.
@@ -23,6 +24,10 @@ import gesturesJs from './runtime/gestures.js?raw';
 import pieceActionsJs from './runtime/pieceActions.js?raw';
 import cutoutsJs from './runtime/cutouts.js?raw';
 import dockJs from './runtime/dock.js?raw';
+import layoutCss from './runtime/layout/layout.css?raw';
+import layoutGeomJs from './runtime/layout/geom.js?raw';
+import layoutModelJs from './runtime/layout/model.js?raw';
+import layoutViewJs from './runtime/layout/view.js?raw';
 import { applyPatches } from './patches';
 import type { Takeoff } from '../geometry';
 
@@ -62,11 +67,14 @@ window.DSC_BRIDGE = function(data){
   for (var k in lf) lf[k] = r2(lf[k]);
   var c = countCutouts();
   var sw = +$("slabW").value || 126, sh = +$("slabH").value || 63;
+  // Slabs & layout: saved with the drawing; once pieces sit on slabs, that slab count is what gets priced.
+  var lay = window.DSC_LAYOUT, laid = lay ? lay.slabCount() : 0;
+  if (lay) { data.layout = lay.serialize(); if (laid && lay.firstSlabSize()) { sw = lay.firstSlabSize()[0]; sh = lay.firstSlabSize()[1]; } }
   parent.postMessage({ type: "dsc-save", jobId: window.DSC_JOB, payload: {
     state: data,
     takeoff: { counterSqFt: r2(counter), splashSqFt: r2(bs), totalSqFt: r2(counter + bs), edgeLF: lf, totalEdgeLF: r2(total),
       cutouts: { undermount: c.coUnder, topmount: c.coDrop, farmhouse: c.coFarm, integrated: c.coInteg || 0, cooktop: c.coCook, faucet: c.coFauc, outlet: c.coOutlet } },
-    packedSlabs: S.pieces.length ? packPieces(S.pieces, sw, sh, 2).length : 0,
+    packedSlabs: laid || (S.pieces.length ? packPieces(S.pieces, sw, sh, 2).length : 0),
     slabSize: [sw, sh],
     clientTotal: calc().total,
     profile: name || ""
@@ -77,9 +85,9 @@ const safeJson = (v: unknown) => JSON.stringify(v ?? null).replace(/</g, '\\u003
 const script = (js: string) => `<script>${js.replace(/<\/script/gi, '<\\/script')}</script>`;
 
 const HEAD = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">'
-  + `<style>${themeCss}</style>`;
+  + `<style>${themeCss}\n${layoutCss}</style>`;
 // Each runs in order after the tool; one failing must not take down the others.
-const AFTER = [chromeJs, legacyJs, gesturesJs, pieceActionsJs, cutoutsJs, dockJs]
+const AFTER = [chromeJs, legacyJs, gesturesJs, pieceActionsJs, cutoutsJs, dockJs, layoutGeomJs, layoutModelJs, layoutViewJs]
   .map(js => script(`try{${js}}catch(e){console.error("DSC module failed", e)}`)).join('');
 
 /** The full document for one job's iframe. */

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StoreProvider } from './store';
+import { StoreProvider, useStore } from './store';
 import { JobsList } from './screens/JobsList';
 import { JobScreen } from './screens/JobScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
@@ -18,6 +18,7 @@ function Mark() {
 
 function Shell() {
   const [view, setView] = useState<View>({ name: 'jobs' });
+  const { saveFailed } = useStore();
   const nav = [{ k: 'jobs', label: 'Jobs' }, { k: 'settings', label: 'Rates' }] as const;
   const current = view.name === 'job' ? 'jobs' : view.name;
   return (
@@ -39,6 +40,11 @@ function Shell() {
           </nav>
         </div>
       </header>
+      {saveFailed && (
+        <div role="alert" className="gutter bg-amber-50 py-2 text-sm text-amber-900">
+          This device's storage is full, so recent changes aren't saved. Slab photos take the most space; remove one you no longer need.
+        </div>
+      )}
       <main className="app-main mx-auto max-w-7xl py-3 gutter sm:py-5">
         {view.name === 'jobs' && <JobsList open={id => setView({ name: 'job', id })} />}
         {view.name === 'job' && <JobScreen jobId={view.id} back={() => setView({ name: 'jobs' })} />}

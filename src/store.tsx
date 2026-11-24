@@ -27,13 +27,19 @@ interface Store extends Data {
   saveJob: (j: Job) => void; deleteJob: (id: string) => void;
   saveClient: (c: Client) => void;
   reset: () => void;
+  /** Set when the last save didn't fit in this device's storage (usually slab photos). */
+  saveFailed: boolean;
 }
 const Ctx = createContext<Store>(null!);
 export const useStore = () => useContext(Ctx);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<Data>(load);
-  useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* quota or blocked */ } }, [data]);
+  const [saveFailed, setSaveFailed] = useState(false);
+  useEffect(() => {
+    try { localStorage.setItem(KEY, JSON.stringify(data)); setSaveFailed(false); }
+    catch { setSaveFailed(true); } // storage full (photos) or blocked: say so instead of losing work silently
+  }, [data]);
   const upsert = <T extends { id: string }>(list: T[], item: T) => list.some(x => x.id === item.id) ? list.map(x => x.id === item.id ? item : x) : [item, ...list];
   const store: Store = {
     ...data,
@@ -42,6 +48,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     deleteJob: id => setData(d => ({ ...d, jobs: d.jobs.filter(j => j.id !== id) })),
     saveClient: c => setData(d => ({ ...d, clients: upsert(d.clients, c) })),
     reset: () => setData(fresh()),
+    saveFailed,
   };
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

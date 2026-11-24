@@ -1,0 +1,54 @@
+/* Slab & Layout workspace (layout/view.js). Covers the whole drawing frame while open. */
+#layoutModal{display:none!important}           /* the tool's old Slab Layout view */
+#lw{position:fixed;inset:0;z-index:60;display:none;flex-direction:column;background:#F8FAFC;font:15px/1.4 Inter,system-ui,sans-serif;color:#0F172A}
+#lw.on{display:flex}
+#lw button{min-height:44px;border-radius:10px;border:1px solid #E2E8F0;background:#fff;padding:8px 12px;font-weight:600;font-size:14px;color:#0F172A}
+#lw button.primary,#lw #lwPrevBtn.on{background:#ECFDF5;border-color:#A7F3D0;color:#047857}
+#lw button.danger{background:#FEF2F2;border-color:#FECACA;color:#B91C1C}
+.lwTop{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 10px;background:#fff;border-bottom:1px solid #E2E8F0}
+.lwTitle{font:600 17px "Space Grotesk",Inter,sans-serif;margin-right:auto}
+#lw .lwBack{border:0;background:transparent;color:#047857;padding-left:4px}
+.lwSeg{display:flex;gap:4px;background:#F1F5F9;border-radius:12px;padding:3px}
+#lw .lwSeg button{border:0;background:transparent;min-height:38px}
+#lw .lwSeg button.on{background:#fff;color:#047857;box-shadow:0 1px 3px rgba(15,23,42,.12)}
+.lwBody{flex:1;min-height:0;display:flex}
+.lwSheet{position:relative;flex:1;min-width:0;min-height:0}
+#lwCv{display:block;width:100%;height:100%;touch-action:none}
+.lwPrev{display:none;flex-direction:column;background:#fff;border-left:1px solid #E2E8F0;width:38%;min-width:260px}
+.lwPrev.on{display:flex}
+.lwPrevHead{padding:10px 12px;font-weight:600;font-size:14px;border-bottom:1px solid #E2E8F0}
+.lwPrevHead small{color:#64748B;font-weight:500;margin-left:6px}
+#lwPv{flex:1;min-height:0;width:100%;display:block}
+#lwStatus{position:absolute;left:10px;bottom:10px;background:#fff;border:1px solid #E2E8F0;border-radius:999px;padding:6px 12px;font-size:13px;color:#334155;box-shadow:0 2px 8px rgba(15,23,42,.06)}
+#lwStatus .bad{color:#B91C1C;font-weight:600}
+#lwToast{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:#0F172A;color:#fff;border-radius:999px;padding:8px 14px;font-size:13px;
+  opacity:0;pointer-events:none;transition:opacity .25s;max-width:calc(100% - 24px);text-align:center;z-index:3}
+#lwToast.on{opacity:1}
+.lwView{position:absolute;right:10px;bottom:10px;display:flex;background:#fff;border:1px solid #E2E8F0;border-radius:14px;overflow:hidden;box-shadow:0 4px 16px rgba(15,23,42,.1)}
+#lw .lwView button{border:0;border-radius:0;min-width:48px}
+#lw .lwView button+button{border-left:1px solid #E2E8F0}
+#lwPanel{position:absolute;z-index:4;display:none;width:300px;max-height:calc(100% - 24px);overflow-y:auto;background:#fff;border:1px solid #E2E8F0;
+  border-radius:16px;box-shadow:0 12px 32px rgba(15,23,42,.18);padding:12px}
+#lwPanel.on{display:block}
+.lwHead{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.lwHead b{flex:1;font:600 16px "Space Grotesk",Inter,sans-serif}
+.lwName{flex:1;min-width:0;font:600 16px Inter,sans-serif;border:1px solid #E2E8F0;border-radius:10px;padding:8px 10px;min-height:44px}
+#lw .lwX{border:0;min-width:44px;color:#64748B}
+.lwRow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.lwF{display:flex;flex-direction:column;gap:3px;font-size:12px;color:#64748B;margin-bottom:8px}
+.lwF input{font-size:16px;color:#0F172A;border:1px solid #E2E8F0;border-radius:10px;padding:8px 10px;min-height:44px;width:100%;box-sizing:border-box}
+.lwTurn{display:flex;gap:6px}
+#lw .lwTurn button{flex:1;padding:6px}
+.lwBtns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.lwSub{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#64748B;margin:10px 0 6px}
+#lw .lwSeamDel{width:100%;margin-bottom:6px}
+.lwHint{font-size:12px;color:#64748B;margin:8px 0 0}
+
+/* iPhone: preview under the sheet; panels dock to the bottom */
+@media (max-width:699px){
+  .lwTitle{font-size:16px}
+  .lwBody{flex-direction:column}
+  .lwPrev{width:auto;min-width:0;height:36%;border-left:0;border-top:1px solid #E2E8F0}
+  #lwPanel{position:fixed;left:0!important;right:0;bottom:0;top:auto!important;width:auto;max-height:72%;border-radius:18px 18px 0 0;box-shadow:0 -10px 30px rgba(15,23,42,.18)}
+  #lwStatus{bottom:62px}
+}
