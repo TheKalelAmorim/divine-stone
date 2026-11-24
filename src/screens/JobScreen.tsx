@@ -4,7 +4,7 @@ import { useStore } from '../store';
 import { quoteFor } from '../lib/pricingEngine';
 import { DscQuoting, DscCmd, DscUi } from './DscQuoting';
 import { PricingPanel } from './PricingPanel';
-import { Card, Label, Segmented, StatusPill, Btn, money } from '../ui';
+import { Card, Label, Segmented, StatusPill, Btn, money, ToolButton, IconUndo, IconRedo } from '../ui';
 
 type Tab = 'layout' | 'pricing' | 'send' | 'details';
 const STATUSES: JobStatus[] = ['Draft', 'Sent', 'Approved', 'Deposit Paid', 'Paid in Full', 'Overdue'];
@@ -25,11 +25,10 @@ export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) 
   const client = clients.find(c => c.id === job.clientId);
   const q = quoteFor(job, settings);
   const save = (patch: Partial<Job>) => saveJob({ ...job, ...patch });
-  const iconBtn = 'grid place-items-center rounded-xl border border-line bg-white text-lg text-slate-700 disabled:opacity-35';
   const undoRedo = (
-    <div className="flex gap-1.5">
-      <button aria-label="Undo" title="Undo" disabled={!ui.canUndo} onClick={() => cmd.current('undo')} className={iconBtn}>↶</button>
-      <button aria-label="Redo" title="Redo" disabled={!ui.canRedo} onClick={() => cmd.current('redo')} className={iconBtn}>↷</button>
+    <div className="flex overflow-hidden rounded-xl border border-line bg-white shadow-sm" role="group" aria-label="History">
+      <ToolButton label="Undo" disabled={!ui.canUndo} onClick={() => cmd.current('undo')} icon={<IconUndo />} />
+      <ToolButton label="Redo" disabled={!ui.canRedo} onClick={() => cmd.current('redo')} icon={<IconRedo />} divider />
     </div>
   );
 

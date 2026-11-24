@@ -29,12 +29,12 @@ export function JobsList({ open }: { open: (id: string) => void }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-end justify-between gap-3">
-        <div>
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
           <h1 className="font-display text-2xl font-semibold">Jobs</h1>
-          <p className="text-sm text-slate-500">{jobs.length} jobs · tap one to open its layout and pricing</p>
+          <p className="text-sm text-slate-500">{jobs.length} jobs<span className="hidden sm:inline"> · tap one to open its layout and pricing</span></p>
         </div>
-        <Btn kind="primary" className="whitespace-nowrap" onClick={() => setAdding(a => !a)}>+ New quote</Btn>
+        <Btn kind="primary" className="shrink-0 whitespace-nowrap" onClick={() => setAdding(a => !a)}>+ New quote</Btn>
       </div>
 
       {adding && (

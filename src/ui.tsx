@@ -60,3 +60,16 @@ const STATUS_STYLE: Record<string, string> = {
   'Deposit Paid': 'bg-amber-50 text-amber-700', 'Paid in Full': 'bg-mint-600 text-white', Overdue: 'bg-red-50 text-red-700',
 };
 export const StatusPill = ({ s }: { s: string }) => <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${STATUS_STYLE[s]}`}>{s}</span>;
+
+// Icon + label button for tool-style controls (Undo, Redo). The label hides on phones.
+export function ToolButton({ label, icon, onClick, disabled, divider }: { label: string; icon: ReactNode; onClick: () => void; disabled?: boolean; divider?: boolean }) {
+  return (
+    <button aria-label={label} title={label} disabled={disabled} onClick={onClick}
+      className={`flex min-w-11 items-center justify-center gap-1.5 px-3 text-sm font-semibold text-slate-700 transition active:bg-mint-50 disabled:text-slate-300 ${divider ? 'border-l border-line' : ''}`}>
+      {icon}<span className="hidden sm:inline">{label}</span>
+    </button>
+  );
+}
+const svg = { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true };
+export const IconUndo = () => <svg {...svg}><path d="M9 14 4 9l5-5" /><path d="M4 9h11a5 5 0 0 1 0 10h-3" /></svg>;
+export const IconRedo = () => <svg {...svg}><path d="m15 14 5-5-5-5" /><path d="M20 9H9a5 5 0 0 0 0 10h3" /></svg>;

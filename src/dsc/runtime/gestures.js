@@ -1,0 +1,137 @@
+// Keeps looking around (pan / zoom) separate from drawing. Runs after the tool's
+// script and listens on #stage in the capture phase, so it sees every canvas
+// event first and can keep navigation gestures away from the tool entirely.
+//
+//   one finger / mouse on empty canvas   Draw tool: draws.  Other tools: pans.
+//   two fingers                          pan + pinch zoom. Never draws: anything
+//                                        the first finger started is undone.
+//   lifting fingers after a pinch        ignored briefly, so the last finger can't draw
+//   a tap that barely moves              never creates a shape; on empty space it deselects
+//   trackpad pinch (ctrl + wheel)        zoom.  Two-finger trackpad scroll: pan.
+//   mouse wheel                          zoom toward the pointer
+(function () {
+  var stage = document.getElementById('stage');
+  var TAP_SLOP = 8;          // px a tap may wander before it counts as a drag
+  var AFTER_PINCH_MS = 250;  // ignore stray single-finger input after a pinch
+
+  var touches = new Map();   // pointerId -> screen point, touch only
+  var mode = null;           // null | 'pinch' | 'pan' | 'ignore'
+  var last = null;           // previous pinch span
+  var down = null;           // the single pointer currently down
+  var snapshot = null;       // pieces as they were when that pointer went down
+  var quietUntil = 0;
+
+  function pos(e) { var r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+  function swallow(e) { e.stopPropagation(); }
+  function span() {
+    var a = Array.from(touches.values());
+    return { mid: { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2 }, dist: Math.hypot(a[1].x - a[0].x, a[1].y - a[0].y) };
+  }
+  function panBy(dx, dy) { S.pan.x += dx; S.pan.y += dy; draw(); }
+
+  /** Undo whatever the tool started for the first finger (a draft run, a move, a resize). */
+  function abandonToolGesture() {
+    if (drag && snapshot && (drag.pc || drag.resize || drag.rotate)) S.pieces = JSON.parse(snapshot);
+    drag = null; S.snapHits = null; S.hover = null;
+  }
+
+  // Empty canvas where a one-finger drag can safely pan (the tool would do nothing there).
+  function canPanFrom(p) {
+    if (S.tool === 'rect') return false;
+    var w = toWorld(p);
+    if (pieceAt(w)) return false;
+    if ((S.tool === 'edge' || S.tool === 'fillet') && edgeAt(w, 100)) return false;
+    return S.tool === 'cutout' || S.tool === 'rotate' || S.tool === 'edge' || S.tool === 'fillet';
+  }
+
+  stage.addEventListener('pointerdown', function (e) {
+    if (e.target !== cv) return;
+    var p = pos(e);
+    // Tapping away from an open dimension box keeps what was typed (it used to be dropped).
+    if (dimCtx && !DSC_LOD.labelAt(S.labels, p, e.pointerType)) commitDimEditor();
+    if (e.pointerType === 'touch') {
+      touches.set(e.pointerId, p);
+      if (touches.size >= 2) {
+        if (mode !== 'pinch') { abandonToolGesture(); mode = 'pinch'; last = span(); down = null; draw(); }
+        e.preventDefault(); swallow(e); return;
+      }
+      if (Date.now() < quietUntil) { mode = 'ignore'; swallow(e); return; }
+    }
+    if (e.button !== 0) return;
+    mode = null;
+    snapshot = JSON.stringify(S.pieces);
+    var w = toWorld(p);
+    down = { id: e.pointerId, x: p.x, y: p.y, lx: p.x, ly: p.y, moved: false,
+             pan: canPanFrom(p), empty: !pieceAt(w) && !DSC_LOD.labelAt(S.labels, p, e.pointerType) };
+  }, true);
+
+  stage.addEventListener('pointermove', function (e) {
+    if (e.target !== cv && !touches.has(e.pointerId) && !(down && down.id === e.pointerId)) return;
+    var p = pos(e);
+    if (touches.has(e.pointerId)) touches.set(e.pointerId, p);
+
+    if (mode === 'pinch') {
+      swallow(e);
+      if (touches.size >= 2) {
+        var s = span();
+        if (last.dist > 0) zoomAt(s.mid, s.dist / last.dist);
+        panBy(s.mid.x - last.mid.x, s.mid.y - last.mid.y);
+        last = s;
+      }
+      return;
+    }
+    if (mode === 'ignore') { swallow(e); return; }
+    if (!down || e.pointerId !== down.id) return;
+
+    if (!down.moved && Math.hypot(p.x - down.x, p.y - down.y) > TAP_SLOP) down.moved = true;
+    if (mode === 'pan') { swallow(e); panBy(p.x - down.lx, p.y - down.ly); }
+    else if (down.pan && down.moved && !drag) { mode = 'pan'; cv.style.cursor = 'grabbing'; swallow(e); }
+    down.lx = p.x; down.ly = p.y;
+  }, true);
+
+  function end(e) {
+    var wasTouch = touches.delete(e.pointerId);
+    if (mode === 'pinch' || mode === 'ignore') {
+      swallow(e);
+      if (touches.size === 0) { mode = null; down = null; quietUntil = Date.now() + AFTER_PINCH_MS; refresh(); }
+      return;
+    }
+    if (mode === 'pan') { swallow(e); mode = null; down = null; cv.style.cursor = ''; return; }
+    if (e.type === 'pointercancel') { abandonToolGesture(); down = null; draw(); swallow(e); return; }
+    if (down && e.pointerId === down.id) {
+      if (!down.moved && drag && drag.rect) drag = null;            // a tap is not a shape
+      if (!down.moved && down.empty && S.tool === 'rect') S.sel = null; // tap on empty space deselects
+      down = null;
+    }
+    void wasTouch;
+  }
+  stage.addEventListener('pointerup', end, true);
+  stage.addEventListener('pointercancel', end, true);
+
+  // The tool's own two-finger handler only zooms (and can double up with ours).
+  ['touchstart', 'touchmove', 'touchend'].forEach(function (type) {
+    stage.addEventListener(type, function (e) {
+      if (e.target !== cv) return;
+      e.stopPropagation();
+      if (type === 'touchmove' && e.touches.length > 1 && e.cancelable) e.preventDefault();
+      // Typing a dimension: give the box focus inside the tap so iPhone shows the keyboard.
+      if (type === 'touchend') {
+        var de = document.getElementById('dimEdit');
+        if (de.style.display === 'block' && document.activeElement !== de) de.focus();
+      }
+    }, { capture: true, passive: false });
+  });
+
+  // A tap on the canvas must not steal focus from an open dimension box.
+  stage.addEventListener('mousedown', function (e) { if (e.target === cv) e.preventDefault(); }, true);
+
+  stage.addEventListener('wheel', function (e) {
+    if (e.target !== cv) return;
+    e.preventDefault(); swallow(e);
+    var p = pos(e);
+    var mouseWheel = e.deltaMode === 1 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY));
+    if (e.ctrlKey) zoomAt(p, Math.exp(-e.deltaY * 0.01));            // trackpad pinch
+    else if (mouseWheel) zoomAt(p, Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015)));
+    else panBy(-e.deltaX, -e.deltaY);                                  // trackpad scroll
+  }, { capture: true, passive: false });
+})();
