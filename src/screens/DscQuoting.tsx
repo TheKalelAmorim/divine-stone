@@ -6,10 +6,15 @@ export interface DscUi { canUndo: boolean; canRedo: boolean }
 export type DscCmd = 'undo' | 'redo';
 
 /** Your DSC Quoting tool, running edge to edge as this job's drawing surface. */
-export function DscQuoting({ job, onSave, onUi, cmdRef }: {
-  job: Job; onSave: (d: DscSave) => void; onUi: (ui: DscUi) => void; cmdRef: MutableRefObject<(cmd: DscCmd) => void>;
+export function DscQuoting({ job, view, onSave, onUi, cmdRef }: {
+  job: Job; view: 'draw' | 'layout'; onSave: (d: DscSave) => void; onUi: (ui: DscUi) => void; cmdRef: MutableRefObject<(cmd: DscCmd) => void>;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
+  // Which screen of the tool to show: the drawing (Draw tab) or Slabs & layout (Layout tab).
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const showView = () => frame.current?.contentWindow?.postMessage({ type: 'dsc-cmd', cmd: 'view', view: viewRef.current }, '*');
+  useEffect(showView, [view]);
   const cb = useRef({ onSave, onUi });
   cb.current = { onSave, onUi };
   // Built once per job: rebuilding would reload the tool and drop undo history.
@@ -43,5 +48,5 @@ export function DscQuoting({ job, onSave, onUi, cmdRef }: {
     return () => window.removeEventListener('message', onMsg);
   }, [job.id, cmdRef]);
 
-  return <iframe ref={frame} title="Countertop drawing" srcDoc={doc} style={{ height }} className="bleed block border-y border-line bg-canvas" />;
+  return <iframe ref={frame} title="Countertop drawing" srcDoc={doc} onLoad={showView} style={{ height }} className="bleed block border-y border-line bg-canvas" />;
 }

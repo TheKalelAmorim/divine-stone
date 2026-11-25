@@ -78,6 +78,11 @@
   post();
   window.addEventListener('message', function (e) {
     if (e.source !== parent || !e.data || e.data.type !== 'dsc-cmd') return;
+    if (e.data.cmd === 'view') {   // the app's Draw / Layout tabs
+      var lv = window.DSC_LAYOUT_VIEW; if (!lv) return;
+      if (e.data.view === 'layout') { if (!lv.isOpen()) lv.open(); } else if (lv.isOpen()) lv.close();
+      return;
+    }
     if (inLayout()) { if (e.data.cmd === 'undo') DSC_LAYOUT.undo(); else DSC_LAYOUT.redo(); return post(); }
     if (e.data.cmd === 'undo') $('btnUndo').click();
     if (e.data.cmd === 'redo') $('btnRedo').click();

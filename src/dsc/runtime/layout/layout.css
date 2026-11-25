@@ -80,3 +80,6 @@
   #lwStatus{top:8px;bottom:auto;left:8px;font-size:12px;padding:4px 10px}
   #lwToast{top:40px;font-size:12px;padding:6px 12px}
 }
+
+/* Inside the app, Layout is its own tab: no Slab layout button in the tools, no back link */
+#tLayout,#lw .lwBack{display:none!important}

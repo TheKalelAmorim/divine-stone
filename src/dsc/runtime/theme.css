@@ -140,9 +140,7 @@ aside{background:#fff;border-color:var(--line)!important}
   #dock{display:flex;position:relative;align-items:center;gap:8px;padding:10px 10px 4px;background:#fff;border-top:1px solid var(--line);touch-action:pan-x}
   #dockHandle{position:absolute;left:50%;top:0;transform:translateX(-50%);min-height:20px;min-width:64px;padding:0;border:0;background:transparent}
   #dockHandle span{display:block;width:40px;height:5px;border-radius:3px;background:#CBD5E1;margin:6px auto 0}
-  #dockTool{min-height:40px;padding:6px 12px;font-weight:600;background:#ECFDF5;border-color:#A7F3D0;color:#047857}
-  #dockSum{flex:1;min-width:0;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
-  #dockDetails{min-height:40px;padding:6px 12px;font-weight:600}
+  #dockSum{flex:1;min-width:0;min-height:30px;line-height:30px;cursor:pointer;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
   .toolStack{border-top:0!important;padding-top:4px!important}
   body.dock-min .toolStack{display:none!important}
   body.dock-min #dock{padding-bottom:10px}

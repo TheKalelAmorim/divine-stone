@@ -1,8 +1,8 @@
 // iPhone bottom dock: one slim bar above the tools that you can swipe.
 //
-//   swipe down (or tap the handle)   tools fold away -> just the slim bar; most canvas
+//   swipe down (or tap the bar)      tools fold away -> just the slim bar; most canvas
 //   swipe up                         tools come back; swipe up again opens Pieces & details
-//   bar shows                        current tool · pieces count · total sq ft · Details
+//   bar shows                        a drag handle and the pieces count · total sq ft
 //
 // The choice is remembered on this device. Hidden on iPad (CSS), which has room for both.
 (function () {
@@ -15,9 +15,7 @@
   dock.id = 'dock';
   dock.innerHTML =
     '<button type="button" id="dockHandle" aria-label="Hide tools"><span></span></button>' +
-    '<button type="button" id="dockTool"></button>' +
-    '<span id="dockSum"></span>' +
-    '<button type="button" id="dockDetails">Details</button>';
+    '<span id="dockSum"></span>';
   main.insertBefore(dock, tools);
 
   function isMin() { return document.body.classList.contains('dock-min'); }
@@ -30,16 +28,14 @@
   function openDetails() { if (aside.classList.contains('collapsed')) toggle.onclick(); }
 
   function sync() {
-    var on = document.querySelector('.toolStack .toolbar:first-child button.on');
-    $('dockTool').textContent = (on ? on.textContent : 'Tools') + (isMin() ? '  ⌃' : '  ⌄');
     var sf = S.pieces.reduce(function (t, pc) { return t + areaSqIn(pc.pts) / 144; }, 0);
     var n = S.pieces.length;
-    $('dockSum').textContent = n ? n + (n === 1 ? ' piece · ' : ' pieces · ') + sf.toFixed(1) + ' sq ft' : 'No pieces yet';
+    $('dockSum').textContent = (n ? n + (n === 1 ? ' piece · ' : ' pieces · ') + sf.toFixed(1) + ' sq ft' : 'No pieces yet')
+      + (isMin() ? '  ·  swipe up for tools' : '  ·  swipe up for details');
   }
 
   $('dockHandle').onclick = function () { setMin(!isMin()); };
-  $('dockTool').onclick = function () { setMin(!isMin()); };
-  $('dockDetails').onclick = openDetails;
+  $('dockSum').onclick = function () { setMin(!isMin()); };
 
   // Vertical swipes on the dock or the tool rows (sideways swipes still scroll the tools).
   var start = null;
@@ -50,7 +46,7 @@
       var t = e.changedTouches[0], dx = t.clientX - start.x, dy = t.clientY - start.y; start = null;
       // A plain tap on a dock button: act on it right here (a swipe just before can
       // leave the browser skipping the follow-up click). preventDefault stops a double fire.
-      var btn = el === dock && e.target.closest && e.target.closest('button');
+      var btn = el === dock && e.target.closest && (e.target.closest('button') || e.target.closest('#dockSum'));
       if (btn && Math.abs(dx) < 10 && Math.abs(dy) < 10) { e.preventDefault(); btn.click(); return; }
       if (Math.abs(dy) < 28 || Math.abs(dy) < Math.abs(dx) * 1.5) return;
       if (dy > 0) setMin(true);

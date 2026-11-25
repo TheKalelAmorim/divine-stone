@@ -6,18 +6,25 @@ import { DscQuoting, DscCmd, DscUi } from './DscQuoting';
 import { PricingPanel } from './PricingPanel';
 import { Card, Label, Segmented, StatusPill, Btn, money, ToolButton, IconUndo, IconRedo } from '../ui';
 
-type Tab = 'layout' | 'pricing' | 'send' | 'details';
+type Tab = 'draw' | 'slabs' | 'pricing' | 'send' | 'details';
+// Draw and Layout share one drawing tool (the iframe), so switching keeps its state and undo history.
+const onCanvas = (t: Tab) => t === 'draw' || t === 'slabs';
+const STEPS: { v: Tab; label: string; short: string }[] = [
+  { v: 'draw', label: '1 Draw', short: 'Draw' }, { v: 'slabs', label: '2 Layout', short: 'Layout' },
+  { v: 'pricing', label: '3 Price', short: 'Price' }, { v: 'send', label: '4 Send', short: 'Send' },
+];
+const NEXT: Partial<Record<Tab, [Tab, string]>> = { draw: ['slabs', 'Layout →'], slabs: ['pricing', 'Price →'], pricing: ['send', 'Send →'] };
 const STATUSES: JobStatus[] = ['Draft', 'Sent', 'Approved', 'Deposit Paid', 'Paid in Full', 'Overdue'];
 
 export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) {
   const { jobs, clients, settings, saveJob, saveClient, deleteJob } = useStore();
-  const [tab, setTab] = useState<Tab>('layout');
+  const [tab, setTab] = useState<Tab>('draw');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [ui, setUi] = useState<DscUi>({ canUndo: false, canRedo: false });
   const cmd = useRef<(c: DscCmd) => void>(() => {});
   // While drawing, the iPhone layout goes full-screen (see .app-header in index.css).
   useEffect(() => {
-    if (tab === 'layout') document.body.dataset.immersive = '1'; else delete document.body.dataset.immersive;
+    if (onCanvas(tab)) document.body.dataset.immersive = '1'; else delete document.body.dataset.immersive;
     return () => { delete document.body.dataset.immersive; };
   }, [tab]);
   const job = jobs.find(j => j.id === jobId);
@@ -33,30 +40,31 @@ export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) 
   );
 
   return (
-    <div className={`space-y-3 sm:space-y-4 ${tab === 'layout' ? '' : 'pb-20'}`}>
-      {tab === 'layout' && (
+    <div className={`space-y-3 sm:space-y-4 ${onCanvas(tab) ? '' : 'pb-20'}`}>
+      {onCanvas(tab) && (
+        // iPhone, full-screen: back · steps · undo/redo in one row
         <div className="compact-only items-center gap-1 pt-1">
-          <button onClick={back} aria-label="Back to jobs" className="grid place-items-center rounded-xl text-xl text-mint-700">←</button>
-          <h1 className="min-w-0 flex-1 truncate font-display text-lg font-semibold">{job.title}</h1>
+          <button onClick={back} aria-label="Back to jobs" className="grid shrink-0 place-items-center rounded-xl text-xl text-mint-700">←</button>
+          <div className="min-w-0 flex-1"><Segmented compact value={tab} onChange={setTab} options={STEPS.map(s => ({ v: s.v, label: s.short }))} /></div>
           {undoRedo}
         </div>
       )}
-      <div className={`flex-wrap items-start justify-between gap-3 flex ${tab === 'layout' ? 'wide-only' : ''}`}>
+      <div className={`flex-wrap items-start justify-between gap-3 flex ${onCanvas(tab) ? 'wide-only' : ''}`}>
         <div className="min-w-0">
           <button onClick={back} className="mb-1 text-sm font-medium text-mint-700">← Jobs</button>
           <h1 className="font-display text-2xl font-semibold text-balance">{job.title}</h1>
           <p className="text-sm text-slate-500">{client?.name} · {client?.address}</p>
         </div>
         <div className="flex items-center gap-2">
-          {tab === 'layout' && undoRedo}
+          {onCanvas(tab) && undoRedo}
           <StatusPill s={job.status} />
         </div>
       </div>
-      <div className={`sticky top-[env(safe-area-inset-top,0px)] z-10 -mx-1 bg-canvas/95 px-1 py-1 backdrop-blur ${tab === 'layout' ? 'wide-only' : ''}`}>
-        <Segmented value={tab} onChange={setTab} options={[{ v: 'layout', label: '1 Draw' }, { v: 'pricing', label: '2 Price' }, { v: 'send', label: '3 Send' }, { v: 'details', label: 'Details' }]} />
+      <div className={`sticky top-[env(safe-area-inset-top,0px)] z-10 -mx-1 bg-canvas/95 px-1 py-1 backdrop-blur ${onCanvas(tab) ? 'wide-only' : ''}`}>
+        <Segmented value={tab} onChange={setTab} options={[...STEPS.map(s => ({ v: s.v, label: s.label })), { v: 'details' as Tab, label: 'Details' }]} />
       </div>
 
-      {tab === 'layout' && <DscQuoting job={job} onSave={dsc => save({ dsc })} onUi={setUi} cmdRef={cmd} />}
+      {onCanvas(tab) && <DscQuoting job={job} view={tab === 'slabs' ? 'layout' : 'draw'} onSave={dsc => save({ dsc })} onUi={setUi} cmdRef={cmd} />}
       {tab === 'send' && (
         <div className="mx-auto max-w-2xl space-y-4">
           <Card className="space-y-3">
@@ -137,8 +145,7 @@ export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) 
           <div className={`rounded-full px-2 py-0.5 text-xs font-semibold sm:text-sm tabular-nums ${q.marginPct < 20 ? 'bg-amber-100 text-amber-800' : 'bg-mint-50 text-mint-700'}`}>{q.marginPct.toFixed(0)}% margin</div>
           <div className="text-xs text-slate-500 tabular-nums sm:text-sm">{money(q.profit)} profit</div>
           <div className="flex-1" />
-          {tab === 'layout' && <Btn kind="primary" className="px-3" onClick={() => setTab('pricing')}>Price →</Btn>}
-          {tab === 'pricing' && <Btn kind="primary" className="px-3" onClick={() => setTab('send')}>Send →</Btn>}
+          {NEXT[tab] && <Btn kind="primary" className="px-3" onClick={() => setTab(NEXT[tab]![0])}>{NEXT[tab]![1]}</Btn>}
         </div>
       </div>
     </div>
