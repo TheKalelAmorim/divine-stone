@@ -27,3 +27,5 @@ body { background: #F8FAFC; color: #0F172A; font-family: Inter, system-ui, sans-
   .compact-only { display: flex !important; }
   .wide-only { display: none !important; }
 }
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

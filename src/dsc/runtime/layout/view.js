@@ -4,9 +4,13 @@
 //                        Drag parts onto slabs (edges snap flush to slab sides and other
 //                        parts), turn them with the ↻ handle (snaps square), seam them (seamTool.js).
 // Slab sizes are in inches only. Slab photos are framed with crop.js.
-//   Preview (right / bottom): the job assembled as drawn, each part showing the exact patch
-//                        of slab photo it was placed on, for checking vein flow.
+//   Preview drawer:      the job assembled as drawn, each part showing the exact patch of slab
+//                        photo it was placed on, for checking vein flow. Tucked away under a
+//                        handle above the tools: swipe up once for a 50/50 split, again for full
+//                        screen; swipe down to step back. Pinch to look closer; it snaps back.
+//   Tools:               where the Draw tools are (bottom bar on iPhone, left rail on iPad).
 //
+// Cutouts (sinks, cooktops…) show as holes in the parts, so seams can run through them.
 // Gestures: one finger on a part moves it, on empty space pans; two fingers pan + zoom.
 (function () {
   var M = DSC_LAYOUT, G = DSC_GEOM;
@@ -18,21 +22,25 @@
   var root = document.createElement('div');
   root.id = 'lw';
   root.innerHTML =
-    '<div class="lwTop">' +
-      '<button type="button" id="lwBack" class="lwBack">← Drawing</button>' +
-      '<b class="lwTitle">Slabs & layout</b>' +
-      '<div class="lwSeg" role="group" aria-label="Mode"><button type="button" data-mode="move" class="on">Move</button><button type="button" data-mode="seam">Seam</button></div>' +
-      '<div class="lwSeg lwSeamSeg" role="group" aria-label="Seam type"><button type="button" data-sub="square" class="on">90° / corner</button><button type="button" data-sub="free">Free</button></div>' +
-      '<button type="button" id="lwAddSlab">+ Slab</button>' +
-      '<button type="button" id="lwNest">Auto-nest</button>' +
-      '<button type="button" id="lwPrevBtn" class="on">Preview</button>' +
-    '</div>' +
-    '<div class="lwBody">' +
+    '<div class="lwMain">' +
       '<div class="lwSheet" id="lwSheet"><canvas id="lwCv"></canvas>' +
         '<div id="lwStatus"></div><div id="lwToast"></div><div id="lwPanel"></div>' +
+        '<button type="button" id="lwSeamDel">Remove seam</button>' +
         '<div class="lwView"><button type="button" id="lwZo" aria-label="Zoom out">−</button><button type="button" id="lwFit">Fit</button><button type="button" id="lwZi" aria-label="Zoom in">+</button></div>' +
       '</div>' +
-      '<div class="lwPrev" id="lwPrev"><div class="lwPrevHead">Assembled preview <small>vein flow as cut</small></div><canvas id="lwPv"></canvas></div>' +
+      '<div class="lwDrawer" id="lwDrawer">' +
+        '<div id="lwHandle" role="button" tabindex="0"><span class="lwGrip"></span><span id="lwHandleTxt"></span></div>' +
+        '<div class="lwPrev" id="lwPrev"><canvas id="lwPv"></canvas></div>' +
+      '</div>' +
+    '</div>' +
+    '<div class="lwTools" id="lwTools">' +
+      '<div class="lwToolRow" role="group" aria-label="Layout tools">' +
+        '<button type="button" data-mode="move" class="on">Move</button><button type="button" data-mode="seam">Seam</button>' +
+        '<button type="button" id="lwAddSlab">+ Slab</button><button type="button" id="lwNest">Auto-nest</button>' +
+        '<button type="button" id="lwBack" class="lwBack">← Drawing</button>' +
+      '</div>' +
+      '<div class="lwSubRow lwSeamSeg" role="group" aria-label="Seam type"><span class="subOf">Seam ›</span>' +
+        '<button type="button" data-sub="square" class="on">90° / corner</button><button type="button" data-sub="free">Free</button></div>' +
     '</div>' +
     '<input type="file" id="lwFile" accept="image/*" hidden>';
   document.body.appendChild(root);
@@ -46,7 +54,9 @@
   var images = {};                 // image key -> HTMLImageElement
   var touches = new Map(), pinch = null;
   var isOpen = false;
-  var KEY_PREV = 'dsc-lw-preview';
+  var KEY_DRAWER = 'dsc-lw-drawer';
+  var drawer = 0;                  // preview drawer: 0 tucked, 1 half, 2 full screen
+  var pvz = { k: 1, x: 0, y: 0 };  // preview zoom (pinch); snaps back to 1 when released
 
   function img(key) {
     if (!key || !M.data.images[key]) return null;
@@ -145,9 +155,15 @@
       var pl = (drag && drag.part && drag.part.key === p.key) ? drag.temp : M.placement(p);
       var P = sheetPts(p, pl); if (!P) return;
       var s = pl.slab && M.slab(pl.slab), im = s && img(s.img), o = s && origins[s.id];
-      c2.save(); polyPath(c2, P, toS);
-      if (im) { c2.save(); c2.clip(); var a = toS(o); drawSlabImg(c2, im, s, a.x, a.y, s.w * view.z, s.h * view.z); c2.restore(); }  // the imprint
-      else { c2.fillStyle = s ? 'rgba(16,185,129,.22)' : 'rgba(255,255,255,.9)'; c2.fill(); }
+      var abs = o ? { x: pl.x + o.x, y: pl.y + o.y, ang: pl.ang } : pl;
+      var onSheet = function () { c2.translate(view.px, view.py); c2.scale(view.z, view.z); c2.translate(abs.x, abs.y); c2.rotate(abs.ang); c2.translate(-p.c.x, -p.c.y); };
+      // the part, with its cutouts left open so the slab shows through them
+      c2.save(); polyPath(c2, P, toS); c2.clip();
+      polyPath(c2, P, toS); addHoles(c2, p, onSheet);
+      if (im) { c2.save(); c2.clip('evenodd'); var a = toS(o); drawSlabImg(c2, im, s, a.x, a.y, s.w * view.z, s.h * view.z); c2.restore(); }  // the imprint
+      else { c2.fillStyle = s ? 'rgba(16,185,129,.22)' : 'rgba(255,255,255,.9)'; c2.fill('evenodd'); }
+      holeLines(c2, p, onSheet, view.z, true);
+      c2.restore(); c2.save();
       var isSel = selPart === p.key;
       c2.lineWidth = isSel ? 3 : 1.75; c2.strokeStyle = bad[p.key] ? '#DC2626' : isSel ? '#059669' : '#0F172A';
       polyPath(c2, P, toS); c2.stroke();
@@ -160,7 +176,36 @@
     if (seamTool()) seamTool().draw(c2, api, mode === 'seam');
     status(list, bad);
     renderPreview(list);
-    placePanel();
+    placePanel(); placeSeamChip();
+  }
+  // ---------- cutouts as holes ----------
+  function cutoutsOf(part) { var pc = S.pieces.find(function (x) { return x.id === part.pieceId; }); return (pc && pc.cutouts) || []; }
+  /** One cutout's outline as a sub-path, centred on 0,0 in inches (same shapes as the drawing). */
+  function coShape(ctx, co) {
+    var sh = co.shape || 'rect', w = co.w || 30, d = sh === 'round' ? w : (co.d || 18);
+    if (sh === 'round' || sh === 'oval') { ctx.moveTo(w / 2, 0); ctx.ellipse(0, 0, w / 2, d / 2, 0, 0, Math.PI * 2); ctx.closePath(); return; }
+    var r = Math.min(Math.max(0, co.r || 0), w / 2, d / 2), x = -w / 2, y = -d / 2;
+    ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + d, r); ctx.arcTo(x + w, y + d, x, y + d, r);
+    ctx.arcTo(x, y + d, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+  /** Add the part's cutouts to the current path; `frame` maps drawing inches onto the canvas. */
+  function addHoles(ctx, part, frame) {
+    cutoutsOf(part).forEach(function (co) { ctx.save(); frame(); ctx.translate(co.x, co.y); ctx.rotate(co.ang || 0); coShape(ctx, co); ctx.restore(); });
+  }
+  /** Dashed hole outlines, plus red centrelines on the sheet (to seam through a sink's centre).
+   *  `px` = canvas px per inch, so lines keep the same on-screen weight at any zoom. */
+  function holeLines(ctx, part, frame, px, centres) {
+    cutoutsOf(part).forEach(function (co) {
+      var w = co.w || 30, d = co.shape === 'round' ? w : (co.d || 18);
+      ctx.save(); frame(); ctx.translate(co.x, co.y); ctx.rotate(co.ang || 0);
+      ctx.beginPath(); coShape(ctx, co); ctx.setLineDash([5 / px, 3 / px]); ctx.lineWidth = 1.5 / px; ctx.strokeStyle = '#334155'; ctx.stroke();
+      if (centres && Math.max(w, d) * px > 16) {
+        var e = 3 + 8 / px;
+        ctx.beginPath(); ctx.moveTo(-w / 2 - e, 0); ctx.lineTo(w / 2 + e, 0); ctx.moveTo(0, -d / 2 - e); ctx.lineTo(0, d / 2 + e);
+        ctx.setLineDash([6 / px, 4 / px]); ctx.lineWidth = 1 / px; ctx.strokeStyle = '#DC2626'; ctx.stroke();
+      }
+      ctx.restore();
+    });
   }
   /** The framed part of a slab photo (slab.crop) drawn into a rectangle. */
   function drawSlabImg(ctx, im, slab, x, y, w, h) { var r = M.srcRect(slab, im); ctx.drawImage(im, r[0], r[1], r[2], r[3], x, y, w, h); }
@@ -183,25 +228,32 @@
   }
 
   // ---------- rendering: assembled preview ----------
+  /** Drawing inches -> preview px, at rest (pvz then zooms around that). */
+  function previewFit(w, h) {
+    var bb = G.bbox([].concat.apply([], S.pieces.map(function (pc) { return pc.pts; })));
+    var pad = 16, k = Math.min((w - pad * 2) / Math.max(bb.w, 1), (h - pad * 2) / Math.max(bb.h, 1));
+    var ox = (w - bb.w * k) / 2 - bb.x0 * k, oy = (h - bb.h * k) / 2 - bb.y0 * k;
+    return { k: k * pvz.k, ox: ox * pvz.k + pvz.x, oy: oy * pvz.k + pvz.y };
+  }
   function renderPreview(list) {
-    if (!$('lwPrev').classList.contains('on')) return;
+    if (!drawer) return;
     var size = sizeCanvas(pv, p2);
     p2.fillStyle = '#fff'; p2.fillRect(0, 0, size.w, size.h);
     if (!list.length) { label(p2, 'Draw pieces first', 16, 20, '#64748B'); return; }
-    var bb = G.bbox([].concat.apply([], S.pieces.map(function (pc) { return pc.pts; })));
-    var pad = 16, s = Math.min((size.w - pad * 2) / Math.max(bb.w, 1), (size.h - pad * 2) / Math.max(bb.h, 1));
-    var ox = (size.w - bb.w * s) / 2 - bb.x0 * s, oy = (size.h - bb.h * s) / 2 - bb.y0 * s;
+    var f = previewFit(size.w, size.h), s = f.k;
     var dpr = window.devicePixelRatio || 1;
-    function inDrawing() { p2.setTransform(dpr * s, 0, 0, dpr * s, dpr * ox, dpr * oy); }
+    function inDrawing() { p2.setTransform(dpr * s, 0, 0, dpr * s, dpr * f.ox, dpr * f.oy); }
     list.forEach(function (p) {
       var pl = M.placement(p), slab = pl && pl.slab && M.slab(pl.slab), im = slab && img(slab.img);
       inDrawing(); p2.save(); polyPath(p2, p.pts); p2.clip();
+      polyPath(p2, p.pts); addHoles(p2, p, inDrawing); p2.clip('evenodd');   // cutouts stay open
       if (im) {
         // slab coords -> drawing coords: undo the placement (centre, turn, move)
         p2.translate(p.c.x, p.c.y); p2.rotate(-pl.ang); p2.translate(-pl.x, -pl.y);
         drawSlabImg(p2, im, slab, 0, 0, slab.w, slab.h);
       } else { p2.fillStyle = slab ? '#E2E8F0' : '#FEF3C7'; p2.fill(); }
       p2.restore();
+      inDrawing(); p2.save(); polyPath(p2, p.pts); p2.clip(); holeLines(p2, p, inDrawing, s, false); p2.restore();
       inDrawing(); polyPath(p2, p.pts); p2.lineWidth = (selPart === p.key ? 2.5 : 1) / s; p2.strokeStyle = selPart === p.key ? '#059669' : '#0F172A'; p2.stroke();
     });
     // seams
@@ -219,9 +271,10 @@
     M.data.slabs.forEach(function (s) { var o = origins[s.id]; pts.push(o, { x: o.x + s.w, y: o.y + s.h }); });
     M.parts().forEach(function (p) { var P = sheetPts(p); if (P) pts = pts.concat(P); });
     if (!pts.length) { view = { z: 3, px: 40, py: 60 }; return render(); }
-    var bb = G.bbox(pts), W = cvs.clientWidth, H = cvs.clientHeight, pad = 36;
-    view.z = Math.max(0.3, Math.min(14, Math.min((W - pad * 2) / Math.max(bb.w, 1), (H - pad * 2 - 40) / Math.max(bb.h, 1))));
-    view.px = W / 2 - (bb.x0 + bb.x1) / 2 * view.z; view.py = (H - 40) / 2 - (bb.y0 + bb.y1) / 2 * view.z + 10;
+    // margins shrink on short sheets (iPhone sideways, half-open preview) so the slabs stay readable
+    var bb = G.bbox(pts), W = cvs.clientWidth, H = cvs.clientHeight, pad = Math.min(36, H * 0.08), top = Math.min(40, H * 0.12);
+    view.z = Math.max(0.3, Math.min(14, Math.min((W - pad * 2) / Math.max(bb.w, 1), (H - pad * 2 - top) / Math.max(bb.h, 1))));
+    view.px = W / 2 - (bb.x0 + bb.x1) / 2 * view.z; view.py = (H - top) / 2 - (bb.y0 + bb.y1) / 2 * view.z + top * 0.75;
     render();
   }
   function zoomAtS(s, f) { var w = toW(s); view.z = Math.max(0.3, Math.min(14, view.z * f)); view.px = s.x - w.x * view.z; view.py = s.y - w.y * view.z; render(); }
@@ -243,16 +296,6 @@
       + '<button type="button" id="lwDup">Duplicate slab</button><button type="button" id="lwClear">Send pieces to tray</button>'
       + '<button type="button" id="lwDelSlab" class="danger">Delete slab</button></div>');
   }
-  function partPanel() {
-    var p = M.parts().find(function (x) { return x.key === selPart; }); if (!p) return hidePanel();
-    var pl = M.placement(p), deg = Math.round(((pl ? pl.ang : 0) * 180 / Math.PI) * 10) / 10;
-    var seams = (M.data.seams[p.pieceId] || []);
-    showPanel('<div class="lwHead"><b>' + p.name + '</b><button type="button" class="lwX" aria-label="Close">✕</button></div>'
-      + '<div class="lwRow">' + fieldHtml('lwAng', 'Angle (°)', deg) + '<div class="lwF"><span>Turn</span><div class="lwTurn"><button type="button" id="lwL90">⟲ 90°</button><button type="button" id="lwR90">⟳ 90°</button></div></div></div>'
-      + '<div class="lwBtns"><button type="button" id="lwSquare">Square up</button><button type="button" id="lwTray">Back to tray</button></div>'
-      + (seams.length ? '<div class="lwSub">Seams on this piece</div>' + seams.map(function (_, i) { return '<button type="button" class="lwSeamDel" data-i="' + i + '">Remove seam ' + (i + 1) + '</button>'; }).join('') : '')
-      + '<p class="lwHint">' + (mode === 'seam' ? 'Tap a piece to place the seam shown; drag a seam to move it.' : 'Tip: switch to Seam to split this piece across slabs.') + '</p>');
-  }
   function placePanel() {
     // iPad: top-right of the sheet (slabs are laid out from the left); iPhone: docked at the bottom by CSS
     if (!panel.classList.contains('on') || cvs.clientWidth < 600) { panel.style.left = ''; panel.style.top = ''; return; }
@@ -260,7 +303,7 @@
   }
   panel.addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
-    var s = M.slab(selSlab), p = selPart && M.parts().find(function (x) { return x.key === selPart; }), pl = p && M.placement(p);
+    var s = M.slab(selSlab);
     if (b.classList.contains('lwX')) { selSlab = selPart = null; hidePanel(); return render(); }
     if (b.id === 'lwPhoto') { $('lwFile').click(); return; }
     if (b.id === 'lwNoPhoto' && s) { M.updateSlab(s.id, { img: null, crop: null, src: null, quad: null }); slabPanel(); return; }
@@ -271,12 +314,6 @@
       if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again to delete'; return; }
       M.removeSlab(s.id); selSlab = null; hidePanel(); return fit();
     }
-    if (p && pl) {
-      if (b.id === 'lwL90' || b.id === 'lwR90') { pl.ang += (b.id === 'lwR90' ? 1 : -1) * Math.PI / 2; M.setPlacement(p.key, pl); partPanel(); return render(); }
-      if (b.id === 'lwSquare') { var base = -G.mainAngle(p.pts), k = Math.round((pl.ang - base) / (Math.PI / 2)); pl.ang = base + k * Math.PI / 2; M.setPlacement(p.key, pl); partPanel(); return render(); }
-      if (b.id === 'lwTray') { delete M.data.place[p.key]; M.changed(); selPart = null; hidePanel(); return render(); }
-    }
-    if (b.classList.contains('lwSeamDel') && p) { var pieceId = p.pieceId; M.removeSeam(pieceId, +b.dataset.i); selPart = null; hidePanel(); toast('Seam removed'); return render(); }
   });
   panel.addEventListener('change', function (e) {
     var s = M.slab(selSlab), v = parseFloat(String(e.target.value).replace(/["”]|in(ches)?/gi, ''));
@@ -284,10 +321,6 @@
     if (e.target.id === 'lwW' || e.target.id === 'lwH') {
       if (s && isFinite(v) && v >= 6 && v <= 240) { var patch = {}; patch[e.target.id === 'lwW' ? 'w' : 'h'] = v; M.updateSlab(s.id, patch); slabPanel(); return fit(); }
       toast('Enter the size in inches, between 6 and 240'); return slabPanel();
-    }
-    if (e.target.id === 'lwAng') {
-      var p = M.parts().find(function (x) { return x.key === selPart; }), pl = p && M.placement(p), d = parseFloat(e.target.value);
-      if (pl && isFinite(d)) { pl.ang = d * Math.PI / 180; M.setPlacement(p.key, pl); render(); }
     }
   });
   panel.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter') e.target.blur && e.target.blur(); });
@@ -315,14 +348,13 @@
   });
 
   // ---------- top bar ----------
-  root.querySelector('.lwSeg').addEventListener('click', function (e) {
+  root.querySelector('.lwToolRow').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-mode]'); if (!b) return;
     mode = b.dataset.mode;
-    root.querySelectorAll('.lwSeg button[data-mode]').forEach(function (x) { x.classList.toggle('on', x === b); });
+    root.querySelectorAll('.lwToolRow button[data-mode]').forEach(function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); });
     root.classList.toggle('seaming', mode === 'seam');
     if (seamTool()) seamTool().cancel();
-    if (mode === 'seam') toast(seamTool().sub() === 'free' ? 'Drag a line across a piece' : 'Touch a piece to see the seam, lift to place');
-    if (selPart) partPanel();
+    if (mode === 'seam') toast(seamTool().sub() === 'free' ? 'Drag a line across a piece · tap a seam to remove it' : 'Touch a piece to see the seam, lift to place · tap a seam to remove it');
     render();
   });
   root.querySelector('.lwSeamSeg').addEventListener('click', function (e) {
@@ -339,11 +371,52 @@
     var r = M.autoNest(0.5); fit();
     toast(r.left ? r.placed + ' placed · ' + r.left + " didn't fit (too big for these slabs — try a seam)" : r.placed ? 'Nested ' + r.placed + (r.placed === 1 ? ' piece' : ' pieces') : 'Everything is already on a slab');
   };
-  $('lwPrevBtn').onclick = function () {
-    var on = !$('lwPrev').classList.contains('on');
-    $('lwPrev').classList.toggle('on', on); this.classList.toggle('on', on);
-    try { localStorage.setItem(KEY_PREV, on ? '1' : '0'); } catch (_) {}
-    setTimeout(fit, 0);
+
+  // ---------- preview drawer ----------
+  var HANDLE_TXT = ['Assembled preview · swipe up', 'Swipe up for full screen · down to hide', 'Swipe down to go back · pinch to zoom'];
+  function setDrawer(n) {
+    n = Math.max(0, Math.min(2, n));
+    var was = drawer; drawer = n;
+    root.classList.remove('drawer0', 'drawer1', 'drawer2'); root.classList.add('drawer' + n);
+    $('lwHandleTxt').textContent = HANDLE_TXT[n];
+    $('lwHandle').setAttribute('aria-label', n ? 'Preview open. Tap to ' + (n === 2 ? 'go back to half screen' : 'hide it') : 'Show the assembled preview');
+    if (n < 2) try { localStorage.setItem(KEY_DRAWER, String(n)); } catch (_) {}
+    pvz = { k: 1, x: 0, y: 0 };
+    if (was !== n && isOpen) setTimeout(function () { if (n < 2) fit(); else render(); }, 0);
+  }
+  /** A vertical swipe (or a tap) on the handle or the preview steps the drawer up or down. */
+  function swipeStep(dy, tapped) {
+    if (tapped) return setDrawer(drawer === 0 ? 1 : drawer === 1 ? 0 : 1);
+    if (dy < -28) setDrawer(drawer + 1); else if (dy > 28) setDrawer(drawer - 1);
+  }
+  var hs = null;
+  $('lwHandle').addEventListener('pointerdown', function (e) { hs = { y: e.clientY, x: e.clientX }; try { this.setPointerCapture(e.pointerId); } catch (_) {} });
+  $('lwHandle').addEventListener('pointerup', function (e) {
+    if (!hs) return; var dy = e.clientY - hs.y, dx = e.clientX - hs.x; hs = null;
+    swipeStep(dy, Math.abs(dy) < 10 && Math.abs(dx) < 10);
+  });
+  $('lwHandle').addEventListener('pointercancel', function () { hs = null; });
+  $('lwHandle').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); swipeStep(0, true); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); setDrawer(drawer + 1); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); setDrawer(drawer - 1); }
+  });
+  ['touchstart', 'touchmove'].forEach(function (t) { $('lwHandle').addEventListener(t, function (e) { if (e.cancelable) e.preventDefault(); }, { passive: false }); });
+
+  // ---------- removing a seam: tap it in Seam mode ----------
+  function placeSeamChip() {
+    var chip = $('lwSeamDel'), sm = mode === 'seam' && seamTool() && seamTool().picked(api);
+    if (!sm) { chip.classList.remove('on'); return; }
+    var A = toS(sm.A), B = toS(sm.B), m = { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 };
+    chip.classList.add('on');
+    chip.style.left = Math.max(6, Math.min(cvs.clientWidth - chip.offsetWidth - 6, m.x - chip.offsetWidth / 2)) + 'px';
+    chip.style.top = Math.max(6, m.y - chip.offsetHeight - 16) + 'px';
+  }
+  $('lwSeamDel').onclick = function () {
+    var sm = seamTool() && seamTool().picked(api); if (!sm) return;
+    seamTool().clearPicked(); M.removeSeam(sm.pc.id, sm.i);
+    if (typeof window.draw === 'function') window.draw();
+    toast('Seam removed'); render();
   };
   $('lwBack').onclick = close;
   $('lwFit').onclick = fit;
@@ -422,7 +495,7 @@
     if (lab) { selSlab = lab.id; selPart = null; slabPanel(); return render(); }
     var part = mode === 'move' ? hitPart(w) : null;
     if (part) {
-      selPart = part.key; selSlab = null;
+      selPart = part.key; selSlab = null; hidePanel();
       drag = { kind: 'move', part: part, start: w, base: absPlacement(part), temp: absPlacement(part), moved: false, id: e.pointerId, sx: s.x, sy: s.y };
       render(); return;
     }
@@ -463,9 +536,9 @@
       if (!dr.moved) { selPart = null; selSlab = dr.slab ? dr.slab.id : null; if (selSlab) slabPanel(); else hidePanel(); }
       return render();
     }
-    if (dr.kind === 'move' && !dr.moved) { partPanel(); return render(); }
+    if (dr.kind === 'move' && !dr.moved) { hidePanel(); return render(); }   // a tap just selects
     commitDrop(dr.part, dr.temp);
-    partPanel(); render();
+    render();
   }
   cvs.addEventListener('pointerup', up);
   cvs.addEventListener('pointercancel', function (e) { touches.delete(e.pointerId); drag = null; seamPointer = null; if (seamTool()) seamTool().cancel(); pinch = null; render(); });
@@ -479,22 +552,68 @@
   }, { passive: false });
   ['touchstart', 'touchmove'].forEach(function (t) { cvs.addEventListener(t, function (e) { if (e.cancelable) e.preventDefault(); }, { passive: false }); });
 
-  // Preview: tap a part to select it on the sheet.
-  pv.addEventListener('click', function (e) {
-    var s = pos(e, pv), size = pv.getBoundingClientRect();
-    var bb = G.bbox([].concat.apply([], S.pieces.map(function (pc) { return pc.pts; }))), pad = 16;
-    var k = Math.min((size.width - pad * 2) / Math.max(bb.w, 1), (size.height - pad * 2) / Math.max(bb.h, 1));
-    var ox = (size.width - bb.w * k) / 2 - bb.x0 * k, oy = (size.height - bb.h * k) / 2 - bb.y0 * k;
-    var w = { x: (s.x - ox) / k, y: (s.y - oy) / k };
-    var p = M.parts().find(function (x) { return G.pointIn(w, x.pts); });
-    if (p) { selPart = p.key; selSlab = null; partPanel(); render(); }
+  // ---------- preview: tap a part to select it, swipe to step the drawer, pinch to zoom ----------
+  var pvTouch = new Map(), pvPinch = null, pvStart = null, snapAnim = 0;
+  function snapBack() {
+    // ease the zoom back to the resting view
+    var from = { k: pvz.k, x: pvz.x, y: pvz.y }, t0 = performance.now();
+    cancelAnimationFrame(snapAnim);
+    (function step(now) {
+      var t = Math.min(1, (now - t0) / 220), e = 1 - Math.pow(1 - t, 3);
+      pvz = { k: from.k + (1 - from.k) * e, x: from.x * (1 - e), y: from.y * (1 - e) };
+      renderPreview(M.parts());
+      if (t < 1) snapAnim = requestAnimationFrame(step);
+    })(t0);
+  }
+  pv.addEventListener('pointerdown', function (e) {
+    cancelAnimationFrame(snapAnim);
+    var s = pos(e, pv); pvTouch.set(e.pointerId, s); try { pv.setPointerCapture(e.pointerId); } catch (_) {}
+    if (pvTouch.size === 2) {
+      var t = Array.from(pvTouch.values());
+      pvPinch = { d: Math.hypot(t[1].x - t[0].x, t[1].y - t[0].y), m: { x: (t[0].x + t[1].x) / 2, y: (t[0].y + t[1].y) / 2 }, z: { k: pvz.k, x: pvz.x, y: pvz.y } };
+      pvStart = null;
+    } else if (pvTouch.size === 1 && !pvPinch) pvStart = s;
   });
+  pv.addEventListener('pointermove', function (e) {
+    if (!pvTouch.has(e.pointerId)) return;
+    pvTouch.set(e.pointerId, pos(e, pv));
+    if (!pvPinch || pvTouch.size < 2) return;
+    var t = Array.from(pvTouch.values()), d = Math.hypot(t[1].x - t[0].x, t[1].y - t[0].y), m = { x: (t[0].x + t[1].x) / 2, y: (t[0].y + t[1].y) / 2 };
+    var k = Math.max(1, Math.min(8, pvPinch.z.k * d / Math.max(pvPinch.d, 1))), r = k / pvPinch.z.k;
+    // keep the point that was under the fingers under them
+    pvz = { k: k, x: m.x - (pvPinch.m.x - pvPinch.z.x) * r, y: m.y - (pvPinch.m.y - pvPinch.z.y) * r };
+    renderPreview(M.parts());
+  });
+  function pvUp(e) {
+    if (!pvTouch.has(e.pointerId)) return;
+    var s = pos(e, pv); pvTouch.delete(e.pointerId);
+    if (pvPinch) { if (!pvTouch.size) { pvPinch = null; snapBack(); } return; }
+    var st = pvStart; pvStart = null; if (!st || e.type === 'pointercancel') return;
+    var dx = s.x - st.x, dy = s.y - st.y;
+    if (Math.abs(dx) < 10 && Math.abs(dy) < 10) {         // tap: select that part on the sheet
+      var f = previewFit(pv.clientWidth, pv.clientHeight), w = { x: (s.x - f.ox) / f.k, y: (s.y - f.oy) / f.k };
+      var p = M.parts().find(function (x) { return G.pointIn(w, x.pts); });
+      if (p) { selPart = p.key; selSlab = null; hidePanel(); render(); }
+      return;
+    }
+    if (Math.abs(dy) > Math.abs(dx) * 1.5) swipeStep(dy, false);
+  }
+  pv.addEventListener('pointerup', pvUp);
+  pv.addEventListener('pointercancel', pvUp);
+  var wheelT = 0;
+  pv.addEventListener('wheel', function (e) {   // trackpad pinch / Ctrl+wheel: zoom, then snap back
+    e.preventDefault(); if (!e.ctrlKey) return;
+    var s = pos(e, pv), k = Math.max(1, Math.min(8, pvz.k * Math.exp(-e.deltaY * 0.01))), r = k / pvz.k;
+    pvz = { k: k, x: s.x - (s.x - pvz.x) * r, y: s.y - (s.y - pvz.y) * r }; renderPreview(M.parts());
+    clearTimeout(wheelT); wheelT = setTimeout(snapBack, 450);
+  }, { passive: false });
+  ['touchstart', 'touchmove'].forEach(function (t) { pv.addEventListener(t, function (e) { if (e.cancelable) e.preventDefault(); }, { passive: false }); });
 
   // ---------- open / close ----------
   function open() {
     isOpen = true; root.classList.add('on');
-    var prevOn = true; try { prevOn = localStorage.getItem(KEY_PREV) !== '0'; } catch (_) {}
-    $('lwPrev').classList.toggle('on', prevOn); $('lwPrevBtn').classList.toggle('on', prevOn);
+    var d = 0; try { d = +localStorage.getItem(KEY_DRAWER) === 1 ? 1 : 0; } catch (_) {}
+    setDrawer(d);
     requestAnimationFrame(fit); postUi();
   }
   function close() { isOpen = false; root.classList.remove('on'); selPart = selSlab = null; hidePanel(); resize(); postUi(); }
@@ -513,7 +632,7 @@
   if (window.ResizeObserver) new ResizeObserver(function () { if (isOpen) render(); }).observe(root);
   M.onChange(function () {
     if (!isOpen) return;
-    if (selPart && !M.parts().some(function (x) { return x.key === selPart; })) { selPart = null; hidePanel(); } // undone away
+    if (selPart && !M.parts().some(function (x) { return x.key === selPart; })) selPart = null; // undone away
     if (selSlab && !M.slab(selSlab)) { selSlab = null; hidePanel(); }
     render(); postUi();
   });
@@ -530,6 +649,7 @@
 
   window.DSC_LAYOUT_VIEW = {
     open: open, close: close, render: render, fit: fit, isOpen: function () { return isOpen; },
+    drawer: function () { return drawer; }, setDrawer: setDrawer, previewZoom: function () { return pvz.k; },
     /** Sheet inches -> canvas px, and a part's outline on the sheet (for tests / later modules). */
     toScreen: function (p) { return toS(p); },
     partOnSheet: function (key) { arrange(); var p = M.parts().find(function (x) { return x.key === key; }); return p && sheetPts(p); },

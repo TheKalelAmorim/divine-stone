@@ -8,6 +8,8 @@
 //   Free           Drag a line at any angle (for curved or odd-shaped pieces).
 //   Move a seam    Drag an existing seam (shown with a handle) to slide it along the piece;
 //                  pieces keep their spots on the slabs.
+//   Remove a seam  Tap it: it's picked, and the workspace shows a Remove seam button by it.
+//   Sink centres   A 90° seam near a cutout's centre snaps through it (cutouts show as holes).
 //
 // The workspace (view.js) passes `api`: parts(), sheetPts(part), absPlacement(part), toS, toW,
 // zoom(), hitPart(w), render(), toast(t), pieceOf(part).
@@ -16,6 +18,7 @@ window.DSC_SEAM_TOOL = (function () {
   var sub = 'square';            // 'square' (90° + corner snap) | 'free'
   var ghost = null;              // {part, a, b (drawing coords), kind, note}
   var act = null;                // active gesture
+  var picked = null;             // {pcId, i}: the seam tapped last (to remove it)
   var FAR = 2000;
 
   function toSheet(api, part, p) { var pl = api.absPlacement(part); return G.place(p, part.c, pl.ang, pl); }
@@ -63,12 +66,19 @@ window.DSC_SEAM_TOOL = (function () {
     });
     if (!best) return null;
     var t = Math.round(best.t * 4) / 4;              // ¼" steps along the edge
+    // snap through the centre of a sink / cutout when close (within ~16 px on screen)
+    var pc = api.pieceOf(part), thru = null, tol = 16 / api.zoom();
+    ((pc && pc.cutouts) || []).forEach(function (co) {
+      var tc = (co.x - best.e.a.x) * best.u.x + (co.y - best.e.a.y) * best.u.y;
+      if (Math.abs(tc - best.t) < tol && tc > 0.5 && tc < best.L - 0.5 && (!thru || Math.abs(tc - best.t) < Math.abs(thru - best.t))) thru = tc;
+    });
+    if (thru != null) t = thru;
     t = Math.max(0.5, Math.min(best.L - 0.5, t));
     var f = { x: best.e.a.x + best.u.x * t, y: best.e.a.y + best.u.y * t }, n = { x: -best.u.y, y: best.u.x };
     if (!G.pointIn({ x: f.x + n.x * 0.5, y: f.y + n.y * 0.5 }, P)) n = { x: -n.x, y: -n.y }; // point inward
     var m = { x: f.x + n.x * 0.5, y: f.y + n.y * 0.5 };
     var r = G.splitByLine(P, { x: m.x - n.x * FAR, y: m.y - n.y * FAR }, { x: m.x + n.x * FAR, y: m.y + n.y * FAR });
-    return r && { part: part, a: r.bridge[0], b: r.bridge[1], kind: 'square', note: inches(t) + ' | ' + inches(best.L - t) };
+    return r && { part: part, a: r.bridge[0], b: r.bridge[1], kind: 'square', note: (thru != null ? 'Through cutout centre · ' : '') + inches(t) + ' | ' + inches(best.L - t) };
   }
   function makeGhost(api, w) {
     var part = api.hitPart(w); if (!part) return null;
@@ -107,6 +117,7 @@ window.DSC_SEAM_TOOL = (function () {
   // ---------- gestures (called by view.js) ----------
   function down(api, w, s) {
     var sm = seamAt(api, s);
+    picked = null;
     if (sm) {                                        // slide an existing seam
       var dir = { x: sm.b.x - sm.a.x, y: sm.b.y - sm.a.y }, L = Math.hypot(dir.x, dir.y);
       dir = { x: dir.x / L, y: dir.y / L };
@@ -134,7 +145,10 @@ window.DSC_SEAM_TOOL = (function () {
   }
   function up(api, w, s) {
     var a = act; act = null; if (!a) return;
-    if (a.kind === 'move') { if (a.moved) { M.changed(); api.toast('Seam moved'); } return api.render(); }
+    if (a.kind === 'move') {
+      if (a.moved) { M.changed(); api.toast('Seam moved'); } else picked = { pcId: a.pc.id, i: a.i };   // a tap picks it
+      return api.render();
+    }
     if (a.kind === 'free') {
       var len = Math.hypot((a.b.x - a.a.x) * api.zoom(), (a.b.y - a.a.y) * api.zoom());
       if (len < 14) return api.render();
@@ -169,7 +183,10 @@ window.DSC_SEAM_TOOL = (function () {
   function draw(ctx, api, active) {
     seamsOnSheet(api).forEach(function (sm) {
       var A = api.toS(sm.A), B = api.toS(sm.B);
-      ctx.save(); ctx.strokeStyle = '#B91C1C'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+      var isPicked = active && picked && picked.pcId === sm.pc.id && picked.i === sm.i;
+      ctx.save(); ctx.lineCap = 'round';
+      if (isPicked) { ctx.strokeStyle = 'rgba(220,38,38,.25)'; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke(); }
+      ctx.strokeStyle = '#B91C1C'; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke();
       if (active) { // grab handle in the middle
         var m = { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 };
@@ -199,7 +216,15 @@ window.DSC_SEAM_TOOL = (function () {
   return {
     down: down, move: move, up: up, hover: hover, draw: draw,
     active: function () { return !!act; },
-    cancel: function () { act = null; ghost = null; },
+    cancel: function () { act = null; ghost = null; picked = null; },
+    /** The picked seam as it sits on the sheet ({pc, i, A, B, …}), or null. */
+    picked: function (api) {
+      if (!picked) return null;
+      var hit = seamsOnSheet(api).find(function (sm) { return sm.pc.id === picked.pcId && sm.i === picked.i; });
+      if (!hit) picked = null;
+      return hit || null;
+    },
+    clearPicked: function () { picked = null; },
     clearGhost: function () { ghost = null; },
     setSub: function (v) { sub = v; ghost = null; }, sub: function () { return sub; },
   };

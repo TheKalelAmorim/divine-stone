@@ -18,10 +18,10 @@ export function NumInput({ value, onChange, prefix, suffix, id, className = '', 
 
 export function Segmented<T extends string>({ value, options, onChange, compact }: { value: T; options: { v: T; label: string }[]; onChange: (v: T) => void; compact?: boolean }) {
   return (
-    <div className={`flex rounded-xl bg-slate-100 ${compact ? 'gap-0.5 p-0.5' : 'gap-1 p-1'}`}>
+    <div className={`flex rounded-xl bg-slate-100 ${compact ? 'gap-0 p-0.5' : 'gap-1 p-1'}`}>
       {options.map(o => (
         <button key={o.v} onClick={() => onChange(o.v)} aria-pressed={value === o.v}
-          className={`min-w-0 flex-1 rounded-lg font-medium transition ${compact ? 'px-1 py-2 text-[13px]' : 'px-3 py-2 text-sm'} ${value === o.v ? 'bg-white text-mint-700 shadow-sm' : 'text-slate-500'}`}>{o.label}</button>
+          className={`rounded-lg font-medium transition ${compact ? 'flex-auto whitespace-nowrap px-[3px] py-2 text-[12.5px]' : 'min-w-0 flex-1 px-3 py-2 text-sm'} ${value === o.v ? 'bg-white text-mint-700 shadow-sm' : 'text-slate-500'}`}>{o.label}</button>
       ))}
     </div>
   );

@@ -4,14 +4,13 @@ import { useStore } from '../store';
 import { quoteFor } from '../lib/pricingEngine';
 import { DscQuoting, DscCmd, DscUi } from './DscQuoting';
 import { PricingPanel } from './PricingPanel';
-import { Card, Label, Segmented, StatusPill, Btn, money, ToolButton, IconUndo, IconRedo } from '../ui';
+import { Card, Label, Segmented, Btn, money, ToolButton, IconUndo, IconRedo } from '../ui';
 
 type Tab = 'draw' | 'slabs' | 'pricing' | 'send' | 'details';
 // Draw and Layout share one drawing tool (the iframe), so switching keeps its state and undo history.
 const onCanvas = (t: Tab) => t === 'draw' || t === 'slabs';
-const STEPS: { v: Tab; label: string; short: string }[] = [
-  { v: 'draw', label: '1 Draw', short: 'Draw' }, { v: 'slabs', label: '2 Layout', short: 'Layout' },
-  { v: 'pricing', label: '3 Price', short: 'Price' }, { v: 'send', label: '4 Send', short: 'Send' },
+const STEPS: { v: Tab; short: string }[] = [
+  { v: 'draw', short: 'Draw' }, { v: 'slabs', short: 'Layout' }, { v: 'pricing', short: 'Price' }, { v: 'send', short: 'Send' }, { v: 'details', short: 'Details' },
 ];
 const NEXT: Partial<Record<Tab, [Tab, string]>> = { draw: ['slabs', 'Layout →'], slabs: ['pricing', 'Price →'], pricing: ['send', 'Send →'] };
 const STATUSES: JobStatus[] = ['Draft', 'Sent', 'Approved', 'Deposit Paid', 'Paid in Full', 'Overdue'];
@@ -22,46 +21,34 @@ export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) 
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [ui, setUi] = useState<DscUi>({ canUndo: false, canRedo: false });
   const cmd = useRef<(c: DscCmd) => void>(() => {});
-  // While drawing, the iPhone layout goes full-screen (see .app-header in index.css).
+  // Inside a job the iPhone layout goes full-screen on every step (see .app-header in index.css),
+  // so the step bar sits in the same place throughout.
   useEffect(() => {
-    if (onCanvas(tab)) document.body.dataset.immersive = '1'; else delete document.body.dataset.immersive;
+    document.body.dataset.immersive = '1';
     return () => { delete document.body.dataset.immersive; };
-  }, [tab]);
+  }, []);
   const job = jobs.find(j => j.id === jobId);
   if (!job) return <p className="p-6">This job no longer exists. <button className="text-mint-700" onClick={back}>Back to jobs</button></p>;
   const client = clients.find(c => c.id === job.clientId);
   const q = quoteFor(job, settings);
   const save = (patch: Partial<Job>) => saveJob({ ...job, ...patch });
-  const undoRedo = (
-    <div className="flex overflow-hidden rounded-xl border border-line bg-white shadow-sm" role="group" aria-label="History">
-      <ToolButton label="Undo" disabled={!ui.canUndo} onClick={() => cmd.current('undo')} icon={<IconUndo />} />
-      <ToolButton label="Redo" disabled={!ui.canRedo} onClick={() => cmd.current('redo')} icon={<IconRedo />} divider />
-    </div>
-  );
 
   return (
-    <div className={`space-y-3 sm:space-y-4 ${onCanvas(tab) ? '' : 'pb-20'}`}>
-      {onCanvas(tab) && (
-        // iPhone, full-screen: back · steps · undo/redo in one row
-        <div className="compact-only items-center gap-1 pt-1">
-          <button onClick={back} aria-label="Back to jobs" className="grid shrink-0 place-items-center rounded-xl text-xl text-mint-700">←</button>
-          <div className="min-w-0 flex-1"><Segmented compact value={tab} onChange={setTab} options={STEPS.map(s => ({ v: s.v, label: s.short }))} /></div>
-          {undoRedo}
+    <div className={`space-y-3 ${onCanvas(tab) ? '' : 'pb-20'}`}>
+      {/* One compact bar on every step: back · steps · undo/redo (job title alongside on iPad). */}
+      <div className="sticky top-[env(safe-area-inset-top,0px)] z-10 -mx-3 flex items-center gap-0.5 bg-canvas/95 px-0.5 py-1 backdrop-blur sm:mx-0 sm:gap-3 sm:px-0">
+        <button onClick={back} aria-label="Back to jobs" className="grid shrink-0 place-items-center rounded-xl text-xl text-mint-700 sm:hidden">←</button>
+        <div className="hidden min-w-0 shrink sm:block">
+          <button onClick={back} className="text-sm font-medium text-mint-700" style={{ minHeight: 0 }}>← Jobs</button>
+          <div className="truncate font-display text-lg font-semibold leading-tight">{job.title}</div>
+          <div className="truncate text-xs text-slate-500">{client?.name}</div>
         </div>
-      )}
-      <div className={`flex-wrap items-start justify-between gap-3 flex ${onCanvas(tab) ? 'wide-only' : ''}`}>
-        <div className="min-w-0">
-          <button onClick={back} className="mb-1 text-sm font-medium text-mint-700">← Jobs</button>
-          <h1 className="font-display text-2xl font-semibold text-balance">{job.title}</h1>
-          <p className="text-sm text-slate-500">{client?.name} · {client?.address}</p>
+        <div className="no-scrollbar min-w-0 flex-1 overflow-x-auto sm:ml-auto sm:max-w-xl"><Segmented compact value={tab} onChange={setTab} options={STEPS.map(s => ({ v: s.v, label: s.short }))} /></div>
+        {/* Undo/redo act on the drawing and layout; they stay put (greyed) on the other steps. */}
+        <div className="flex shrink-0 overflow-hidden rounded-xl border border-line bg-white shadow-sm" role="group" aria-label="History">
+          <ToolButton label="Undo" disabled={!onCanvas(tab) || !ui.canUndo} onClick={() => cmd.current('undo')} icon={<IconUndo />} />
+          <ToolButton label="Redo" disabled={!onCanvas(tab) || !ui.canRedo} onClick={() => cmd.current('redo')} icon={<IconRedo />} divider />
         </div>
-        <div className="flex items-center gap-2">
-          {onCanvas(tab) && undoRedo}
-          <StatusPill s={job.status} />
-        </div>
-      </div>
-      <div className={`sticky top-[env(safe-area-inset-top,0px)] z-10 -mx-1 bg-canvas/95 px-1 py-1 backdrop-blur ${onCanvas(tab) ? 'wide-only' : ''}`}>
-        <Segmented value={tab} onChange={setTab} options={[...STEPS.map(s => ({ v: s.v, label: s.label })), { v: 'details' as Tab, label: 'Details' }]} />
       </div>
 
       {onCanvas(tab) && <DscQuoting job={job} view={tab === 'slabs' ? 'layout' : 'draw'} onSave={dsc => save({ dsc })} onUi={setUi} cmdRef={cmd} />}

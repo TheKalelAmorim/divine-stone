@@ -1,32 +1,57 @@
-/* Slab & Layout workspace (layout/view.js). Covers the whole drawing frame while open. */
+/* Slab & Layout workspace (layout/view.js). Covers the whole drawing frame while open.
+   Same frame as the Draw screen:
+     iPhone   sheet on top · preview handle · tools docked at the bottom
+     iPad     tools in the left rail · sheet · preview handle at the bottom
+   The preview drawer has three heights: tucked (just the handle), half, full screen. */
 #layoutModal{display:none!important}           /* the tool's old Slab Layout view */
 #lw{position:fixed;inset:0;z-index:60;display:none;flex-direction:column;background:#F8FAFC;font:15px/1.4 Inter,system-ui,sans-serif;color:#0F172A}
 #lw.on{display:flex}
-#lw button{min-height:44px;border-radius:10px;border:1px solid #E2E8F0;background:#fff;padding:8px 12px;font-weight:600;font-size:14px;color:#0F172A}
-#lw button.primary,#lw #lwPrevBtn.on{background:#ECFDF5;border-color:#A7F3D0;color:#047857}
+#lw button{min-height:44px;border-radius:10px;border:1px solid #E2E8F0;background:#fff;padding:8px 12px;font-weight:500;font-size:15px;color:#0F172A}
+#lw button.primary{background:#ECFDF5;border-color:#A7F3D0;color:#047857;font-weight:600}
 #lw button.danger{background:#FEF2F2;border-color:#FECACA;color:#B91C1C}
-.lwTop{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 10px;background:#fff;border-bottom:1px solid #E2E8F0}
-.lwTitle{font:600 17px "Space Grotesk",Inter,sans-serif;margin-right:auto}
-#lw .lwBack{border:0;background:transparent;color:#047857;padding-left:4px}
-.lwSeg{display:flex;gap:4px;background:#F1F5F9;border-radius:12px;padding:3px}
-#lw .lwSeg button{border:0;background:transparent;min-height:38px}
-#lw .lwSeg button.on{background:#fff;color:#047857;box-shadow:0 1px 3px rgba(15,23,42,.12)}
-.lwBody{flex:1;min-height:0;display:flex}
-.lwSheet{position:relative;flex:1;min-width:0;min-height:0}
+
+.lwMain{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column}
+.lwSheet{position:relative;flex:1 1 0;min-width:0;min-height:0}
 #lwCv{display:block;width:100%;height:100%;touch-action:none}
-.lwPrev{display:none;flex-direction:column;background:#fff;border-left:1px solid #E2E8F0;width:38%;min-width:260px}
-.lwPrev.on{display:flex}
-.lwPrevHead{padding:10px 12px;font-weight:600;font-size:14px;border-bottom:1px solid #E2E8F0}
-.lwPrevHead small{color:#64748B;font-weight:500;margin-left:6px}
-#lwPv{flex:1;min-height:0;width:100%;display:block}
-#lwStatus{position:absolute;left:10px;bottom:10px;background:#fff;border:1px solid #E2E8F0;border-radius:999px;padding:6px 12px;font-size:13px;color:#334155;box-shadow:0 2px 8px rgba(15,23,42,.06)}
+
+/* tools: same look as the Draw tools (main buttons; the selected tool's options in a tray) */
+.lwTools{display:flex;flex-direction:column;gap:6px;background:#fff;padding:8px 10px;border-top:1px solid #E2E8F0}
+.lwToolRow{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.lwToolRow::-webkit-scrollbar{display:none}
+.lwToolRow>*{flex-shrink:0}
+#lw .lwToolRow button.on{background:#059669;border-color:#059669;color:#fff;font-weight:600}
+#lw .lwBack{display:none!important}
+.lwSubRow{display:none;align-items:center;gap:4px;background:#F1F5F9;border-left:3px solid #10B981;border-radius:4px 12px 12px 4px;padding:3px 4px}
+#lw.seaming .lwSubRow{display:flex}
+.lwSubRow .subOf{flex-shrink:0;padding:0 6px 0 4px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#64748B;white-space:nowrap}
+#lw .lwSubRow button{background:transparent;border-color:transparent;color:#475569;font-size:13px;font-weight:500;min-height:40px}
+#lw .lwSubRow button.on{background:#fff;color:#047857;font-weight:600;box-shadow:0 1px 3px rgba(15,23,42,.14)}
+
+/* preview drawer */
+.lwDrawer{display:flex;flex-direction:column;background:#fff;border-top:1px solid #E2E8F0;min-height:0}
+#lwHandle{position:relative;flex-shrink:0;min-height:44px;display:flex;align-items:center;justify-content:center;padding:10px 10px 4px;
+  cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;font-size:13px;color:#64748B;outline:none}
+#lwHandle:focus-visible{box-shadow:inset 0 0 0 2px #059669}
+.lwGrip{position:absolute;left:50%;top:6px;transform:translateX(-50%);width:40px;height:5px;border-radius:3px;background:#CBD5E1}
+.lwPrev{flex:1;min-height:0;display:none;position:relative}
+#lwPv{display:block;width:100%;height:100%;touch-action:none}
+#lw.drawer1 .lwDrawer{flex:1 1 0}
+#lw.drawer1 .lwPrev,#lw.drawer2 .lwPrev{display:block}
+#lw.drawer2 .lwSheet,#lw.drawer2 .lwTools{display:none}
+#lw.drawer2 .lwDrawer{flex:1;border-top:0}
+
+#lwStatus{position:absolute;left:8px;top:8px;background:#fff;border:1px solid #E2E8F0;border-radius:999px;padding:4px 10px;font-size:12px;color:#334155;box-shadow:0 2px 8px rgba(15,23,42,.06)}
 #lwStatus .bad{color:#B91C1C;font-weight:600}
-#lwToast{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:#0F172A;color:#fff;border-radius:999px;padding:8px 14px;font-size:13px;
+#lwToast{position:absolute;left:50%;top:40px;transform:translateX(-50%);background:#0F172A;color:#fff;border-radius:999px;padding:6px 12px;font-size:12px;
   opacity:0;pointer-events:none;transition:opacity .25s;max-width:calc(100% - 24px);text-align:center;z-index:3}
 #lwToast.on{opacity:1}
 .lwView{position:absolute;right:10px;bottom:10px;display:flex;background:#fff;border:1px solid #E2E8F0;border-radius:14px;overflow:hidden;box-shadow:0 4px 16px rgba(15,23,42,.1)}
-#lw .lwView button{border:0;border-radius:0;min-width:48px}
+#lw .lwView button{border:0;border-radius:0;min-width:48px;font-weight:600}
 #lw .lwView button+button{border-left:1px solid #E2E8F0}
+#lw #lwSeamDel{position:absolute;z-index:4;display:none;background:#FEF2F2;border-color:#FECACA;color:#B91C1C;font-weight:600;box-shadow:0 6px 18px rgba(15,23,42,.16)}
+#lw #lwSeamDel.on{display:block}
+
+/* slab panel (tap a slab or its name) */
 #lwPanel{position:absolute;z-index:4;display:none;width:300px;max-height:calc(100% - 24px);overflow-y:auto;background:#fff;border:1px solid #E2E8F0;
   border-radius:16px;box-shadow:0 12px 32px rgba(15,23,42,.18);padding:12px}
 #lwPanel.on{display:block}
@@ -37,25 +62,23 @@
 .lwRow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .lwF{display:flex;flex-direction:column;gap:3px;font-size:12px;color:#64748B;margin-bottom:8px}
 .lwF input{font-size:16px;color:#0F172A;border:1px solid #E2E8F0;border-radius:10px;padding:8px 10px;min-height:44px;width:100%;box-sizing:border-box}
-.lwTurn{display:flex;gap:6px}
-#lw .lwTurn button{flex:1;padding:6px}
 .lwBtns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.lwSub{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#64748B;margin:10px 0 6px}
-#lw .lwSeamDel{width:100%;margin-bottom:6px}
-.lwHint{font-size:12px;color:#64748B;margin:8px 0 0}
+#lw .lwBtns button{font-size:14px;font-weight:600}
 
-/* iPhone: preview under the sheet; panels dock to the bottom */
+/* iPhone */
 @media (max-width:699px){
-  .lwTitle{font-size:16px}
-  .lwBody{flex-direction:column}
-  .lwPrev{width:auto;min-width:0;height:36%;border-left:0;border-top:1px solid #E2E8F0}
   #lwPanel{position:fixed;left:0!important;right:0;bottom:0;top:auto!important;width:auto;max-height:72%;border-radius:18px 18px 0 0;box-shadow:0 -10px 30px rgba(15,23,42,.18)}
-  #lwStatus{bottom:62px}
 }
-
-/* Seam type switch: only while seaming */
-#lw .lwSeamSeg{display:none}
-#lw.seaming .lwSeamSeg{display:flex}
+/* iPad (and iPhone in landscape): tools in a left rail, like the Draw tools */
+@media (min-width:700px){
+  #lw{flex-direction:row}
+  .lwTools{order:-1;width:150px;flex-shrink:0;overflow-y:auto;border-top:0;border-right:1px solid #E2E8F0;padding:10px 8px;gap:10px}
+  .lwToolRow{flex-direction:column;overflow:visible}
+  #lw .lwToolRow button{text-align:left;padding-left:10px;font-size:14px}
+  .lwSubRow{flex-direction:column;align-items:stretch;padding:6px 4px}
+  .lwSubRow .subOf{text-align:center;padding:2px 0 4px}
+  #lw .lwSubRow button{text-align:left}
+}
 
 /* Slab photo framing (crop.js) */
 #lwCrop{position:fixed;inset:0;z-index:80;display:none;flex-direction:column;background:#0F172A;color:#fff}
@@ -76,17 +99,6 @@
 .crZoom input{flex:1;accent-color:#10B981;min-height:44px}
 #lwCrop button{min-height:44px;border-radius:10px;border:1px solid #334155;background:#1F2937;color:#fff;padding:8px 14px;font-weight:600}
 #lwCrop button.primary{background:#059669;border-color:#059669;color:#fff}
-
-/* iPhone: one scrolling row of controls so the slab sheet gets the room */
-@media (max-width:699px){
-  .lwTop{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding:6px 8px;gap:6px}
-  .lwTop::-webkit-scrollbar{display:none}
-  .lwTop>*{flex-shrink:0}
-  .lwTitle{display:none}
-  #lw .lwTop button{padding:6px 10px}
-  #lwStatus{top:8px;bottom:auto;left:8px;font-size:12px;padding:4px 10px}
-  #lwToast{top:40px;font-size:12px;padding:6px 12px}
-}
 
 /* Inside the app, Layout is its own tab: no Slab layout button in the tools, no back link */
 #tLayout,#lw .lwBack{display:none!important}
