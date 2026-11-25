@@ -408,5 +408,9 @@
       });
     },
   };
+  // Fill in sizes for older cutouts now, then start undo history from here, so the first
+  // save (e.g. after a pinch) doesn't record a do-nothing step that Undo would then show.
+  S.pieces.forEach(function (pc) { (pc.cutouts || []).forEach(norm); });
+  historyStack = [JSON.stringify(S.pieces)]; historyIdx = 0; syncUndoRedoButtons();
   draw();
 })();

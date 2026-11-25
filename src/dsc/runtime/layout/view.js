@@ -11,7 +11,9 @@
 //   Tools:               where the Draw tools are (bottom bar on iPhone, left rail on iPad).
 //
 // Cutouts (sinks, cooktops…) show as holes in the parts, so seams can run through them.
-// Gestures: one finger on a part moves it, on empty space pans; two fingers pan + zoom.
+// Gestures: one finger on a part moves it, on empty space pans; two fingers pan + zoom;
+// double-tap, hold and drag up / down zooms in / out (one-handed, like Maps).
+// On the sheet: Fit (bottom left) and Undo / Redo (bottom right), as on the drawing.
 (function () {
   var M = DSC_LAYOUT, G = DSC_GEOM;
   var $ = function (id) { return document.getElementById(id); };
@@ -26,7 +28,7 @@
       '<div class="lwSheet" id="lwSheet"><canvas id="lwCv"></canvas>' +
         '<div id="lwStatus"></div><div id="lwToast"></div><div id="lwPanel"></div>' +
         '<button type="button" id="lwSeamDel">Remove seam</button>' +
-        '<div class="lwView"><button type="button" id="lwZo" aria-label="Zoom out">−</button><button type="button" id="lwFit">Fit</button><button type="button" id="lwZi" aria-label="Zoom in">+</button></div>' +
+        '<div class="lwView lwFitCtl"><button type="button" id="lwFit" aria-label="Fit everything on screen"></button></div>' +
       '</div>' +
       '<div class="lwDrawer" id="lwDrawer">' +
         '<div id="lwHandle" role="button" tabindex="0"><span class="lwGrip"></span><span id="lwHandleTxt"></span></div>' +
@@ -44,6 +46,9 @@
     '</div>' +
     '<input type="file" id="lwFile" accept="image/*" hidden>';
   document.body.appendChild(root);
+  // Fit button: same icon as the drawing's; Undo / Redo from chrome.js (shared with the drawing)
+  $('lwFit').innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Fit</span>';
+  if (window.DSC_HIST) { var hist = DSC_HIST.make(); hist.classList.add('lwView', 'lwHist'); $('lwSheet').appendChild(hist); }
   var cvs = $('lwCv'), c2 = cvs.getContext('2d'), pv = $('lwPv'), p2 = pv.getContext('2d'), sheet = $('lwSheet');
 
   // ---------- state ----------
@@ -52,7 +57,7 @@
   var SEAM = window.DSC_SEAM_TOOL;   // loaded after this file; looked up when first used
   var origins = {};                // slab id -> sheet origin {x, y}
   var images = {};                 // image key -> HTMLImageElement
-  var touches = new Map(), pinch = null;
+  var touches = new Map(), pinch = null, lastTap = null;
   var isOpen = false;
   var KEY_DRAWER = 'dsc-lw-drawer';
   var drawer = 0;                  // preview drawer: 0 tucked, 1 half, 2 full screen
@@ -420,8 +425,6 @@
   };
   $('lwBack').onclick = close;
   $('lwFit').onclick = fit;
-  $('lwZi').onclick = function () { zoomAtS({ x: cvs.clientWidth / 2, y: cvs.clientHeight / 2 }, 1.25); };
-  $('lwZo').onclick = function () { zoomAtS({ x: cvs.clientWidth / 2, y: cvs.clientHeight / 2 }, 0.8); };
 
   // ---------- sheet interaction ----------
   function hitPart(w) {
@@ -477,6 +480,12 @@
         render(); return;
       }
       if (touches.size > 2) return;
+      // second tap of a double-tap: hold and drag up / down to zoom around that spot
+      if (lastTap && Date.now() - lastTap.t < 320 && Math.hypot(s.x - lastTap.x, s.y - lastTap.y) < 40) {
+        lastTap = null; drag = { kind: 'zoom', anchor: s, ly: s.y, id: e.pointerId };
+        try { cvs.setPointerCapture(e.pointerId); } catch (_) {}
+        return;
+      }
     }
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     try { cvs.setPointerCapture(e.pointerId); } catch (_) {}
@@ -513,6 +522,7 @@
     if (seamPointer === e.pointerId) { seamTool().move(api, w, s); return; }
     if (mode === 'seam' && !drag && e.pointerType === 'mouse' && !e.buttons) { seamTool().hover(api, w); return; }
     if (!drag || e.pointerId !== drag.id) return;
+    if (drag.kind === 'zoom') { zoomAtS(drag.anchor, Math.exp(-(s.y - drag.ly) * 0.012)); drag.ly = s.y; return; }
     if (!drag.moved && drag.sx != null && Math.hypot(s.x - drag.sx, s.y - drag.sy) < 6) return;
     drag.moved = true;
     if (drag.kind === 'pan') { view.px = drag.px + s.x - drag.from.x; view.py = drag.py + s.y - drag.from.y; render(); return; }
@@ -532,6 +542,9 @@
     if (seamPointer === e.pointerId) { seamPointer = null; seamTool().up(api, toW(pos(e)), pos(e)); return; }
     if (!drag || e.pointerId !== drag.id) return;
     var dr = drag; drag = null;
+    if (dr.kind === 'zoom') return;
+    // a quick one-finger tap may be the first half of a double-tap-and-drag zoom
+    lastTap = e.pointerType === 'touch' && !dr.moved && (dr.kind === 'pan' || dr.kind === 'move') ? { t: Date.now(), x: dr.sx, y: dr.sy } : null;
     if (dr.kind === 'pan') {
       if (!dr.moved) { selPart = null; selSlab = dr.slab ? dr.slab.id : null; if (selSlab) slabPanel(); else hidePanel(); }
       return render();
@@ -636,6 +649,7 @@
     if (selSlab && !M.slab(selSlab)) { selSlab = null; hidePanel(); }
     render(); postUi();
   });
+  M.onChange(function () { if (window.DSC_HIST) DSC_HIST.refresh(); });
 
   // Seams also show on the drawing, as solid red lines.
   var prevDraw = draw;

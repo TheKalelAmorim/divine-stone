@@ -7,7 +7,9 @@ export type DscCmd = 'undo' | 'redo';
 
 /** Your DSC Quoting tool, running edge to edge as this job's drawing surface. */
 export function DscQuoting({ job, view, onSave, onUi, cmdRef }: {
-  job: Job; view: 'draw' | 'layout'; onSave: (d: DscSave) => void; onUi: (ui: DscUi) => void; cmdRef: MutableRefObject<(cmd: DscCmd) => void>;
+  job: Job; view: 'draw' | 'layout'; onSave: (d: DscSave) => void;
+  /** Optional: undo/redo state out, and a way to send undo/redo in (the tool also has its own buttons). */
+  onUi?: (ui: DscUi) => void; cmdRef?: MutableRefObject<(cmd: DscCmd) => void>;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   // Which screen of the tool to show: the drawing (Draw tab) or Slabs & layout (Layout tab).
@@ -38,15 +40,15 @@ export function DscQuoting({ job, view, onSave, onUi, cmdRef }: {
   }, []);
 
   useEffect(() => {
-    cmdRef.current = cmd => frame.current?.contentWindow?.postMessage({ type: 'dsc-cmd', cmd }, '*');
+    if (cmdRef) cmdRef.current = cmd => frame.current?.contentWindow?.postMessage({ type: 'dsc-cmd', cmd }, '*');
     const onMsg = (e: MessageEvent) => {
       if (e.source !== frame.current?.contentWindow || e.data?.jobId !== job.id) return;
       if (e.data.type === 'dsc-save') cb.current.onSave(e.data.payload as DscSave);
-      if (e.data.type === 'dsc-ui') cb.current.onUi({ canUndo: !!e.data.canUndo, canRedo: !!e.data.canRedo });
+      if (e.data.type === 'dsc-ui') cb.current.onUi?.({ canUndo: !!e.data.canUndo, canRedo: !!e.data.canRedo });
     };
     window.addEventListener('message', onMsg);
     return () => window.removeEventListener('message', onMsg);
   }, [job.id, cmdRef]);
 
-  return <iframe ref={frame} title="Countertop drawing" srcDoc={doc} onLoad={showView} style={{ height }} className="bleed block border-y border-line bg-canvas" />;
+  return <iframe ref={frame} title="Countertop drawing" srcDoc={doc} onLoad={showView} style={{ height }} className="bleed block border-t border-line bg-canvas" />;
 }

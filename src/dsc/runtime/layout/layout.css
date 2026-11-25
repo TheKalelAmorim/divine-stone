@@ -46,7 +46,10 @@
   opacity:0;pointer-events:none;transition:opacity .25s;max-width:calc(100% - 24px);text-align:center;z-index:3}
 #lwToast.on{opacity:1}
 .lwView{position:absolute;right:10px;bottom:10px;display:flex;background:#fff;border:1px solid #E2E8F0;border-radius:14px;overflow:hidden;box-shadow:0 4px 16px rgba(15,23,42,.1)}
-#lw .lwView button{border:0;border-radius:0;min-width:48px;font-weight:600}
+#lw .lwView button{border:0;border-radius:0;min-width:48px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px}
+#lw .lwView.lwFitCtl{left:10px;right:auto}
+#lw .lwView.lwHist{right:10px;bottom:10px}
+#lw .lwView button:disabled{color:#CBD5E1;background:#fff}
 #lw .lwView button+button{border-left:1px solid #E2E8F0}
 #lw #lwSeamDel{position:absolute;z-index:4;display:none;background:#FEF2F2;border-color:#FECACA;color:#B91C1C;font-weight:600;box-shadow:0 6px 18px rgba(15,23,42,.16)}
 #lw #lwSeamDel.on{display:block}

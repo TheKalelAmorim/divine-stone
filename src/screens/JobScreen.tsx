@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Job, JobStatus, REFERRALS, Referral } from '../types';
 import { useStore } from '../store';
 import { quoteFor } from '../lib/pricingEngine';
-import { DscQuoting, DscCmd, DscUi } from './DscQuoting';
+import { DscQuoting } from './DscQuoting';
 import { PricingPanel } from './PricingPanel';
-import { Card, Label, Segmented, Btn, money, ToolButton, IconUndo, IconRedo } from '../ui';
+import { Card, Label, Segmented, Btn, money } from '../ui';
 
 type Tab = 'draw' | 'slabs' | 'pricing' | 'send' | 'details';
 // Draw and Layout share one drawing tool (the iframe), so switching keeps its state and undo history.
@@ -19,8 +19,6 @@ export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) 
   const { jobs, clients, settings, saveJob, saveClient, deleteJob } = useStore();
   const [tab, setTab] = useState<Tab>('draw');
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [ui, setUi] = useState<DscUi>({ canUndo: false, canRedo: false });
-  const cmd = useRef<(c: DscCmd) => void>(() => {});
   // Inside a job the iPhone layout goes full-screen on every step (see .app-header in index.css),
   // so the step bar sits in the same place throughout.
   useEffect(() => {
@@ -34,9 +32,10 @@ export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) 
   const save = (patch: Partial<Job>) => saveJob({ ...job, ...patch });
 
   return (
-    <div className={`space-y-3 ${onCanvas(tab) ? '' : 'pb-20'}`}>
-      {/* One compact bar on every step: back · steps · undo/redo (job title alongside on iPad). */}
-      <div className="sticky top-[env(safe-area-inset-top,0px)] z-10 -mx-3 flex items-center gap-0.5 bg-canvas/95 px-0.5 py-1 backdrop-blur sm:mx-0 sm:gap-3 sm:px-0">
+    <div className={onCanvas(tab) ? '' : 'space-y-3 pb-20'}>
+      {/* One compact bar on every step: back · steps (job title alongside on iPad).
+          Undo / Redo float on the canvas itself, on Draw and Layout. */}
+      <div className="sticky top-[env(safe-area-inset-top,0px)] z-10 -mx-3 flex min-h-[52px] items-center gap-0.5 bg-canvas/95 px-0.5 py-1 backdrop-blur sm:mx-0 sm:gap-3 sm:px-0">
         <button onClick={back} aria-label="Back to jobs" className="grid shrink-0 place-items-center rounded-xl text-xl text-mint-700 sm:hidden">←</button>
         <div className="hidden min-w-0 shrink sm:block">
           <button onClick={back} className="text-sm font-medium text-mint-700" style={{ minHeight: 0 }}>← Jobs</button>
@@ -44,14 +43,10 @@ export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) 
           <div className="truncate text-xs text-slate-500">{client?.name}</div>
         </div>
         <div className="no-scrollbar min-w-0 flex-1 overflow-x-auto sm:ml-auto sm:max-w-xl"><Segmented compact value={tab} onChange={setTab} options={STEPS.map(s => ({ v: s.v, label: s.short }))} /></div>
-        {/* Undo/redo act on the drawing and layout; they stay put (greyed) on the other steps. */}
-        <div className="flex shrink-0 overflow-hidden rounded-xl border border-line bg-white shadow-sm" role="group" aria-label="History">
-          <ToolButton label="Undo" disabled={!onCanvas(tab) || !ui.canUndo} onClick={() => cmd.current('undo')} icon={<IconUndo />} />
-          <ToolButton label="Redo" disabled={!onCanvas(tab) || !ui.canRedo} onClick={() => cmd.current('redo')} icon={<IconRedo />} divider />
-        </div>
       </div>
 
-      {onCanvas(tab) && <DscQuoting job={job} view={tab === 'slabs' ? 'layout' : 'draw'} onSave={dsc => save({ dsc })} onUi={setUi} cmdRef={cmd} />}
+      {/* straight under the step bar: no gap, so the canvas gets the full height */}
+      {onCanvas(tab) && <DscQuoting job={job} view={tab === 'slabs' ? 'layout' : 'draw'} onSave={dsc => save({ dsc })} />}
       {tab === 'send' && (
         <div className="mx-auto max-w-2xl space-y-4">
           <Card className="space-y-3">

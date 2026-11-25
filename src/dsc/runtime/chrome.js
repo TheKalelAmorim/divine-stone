@@ -1,6 +1,7 @@
 // The tool's "chrome" inside the app: friendlier labels, the iPhone pull-up
-// details sheet, on-canvas view controls (zoom out / fit / zoom in), a one-time
-// gesture tip, and the link to the app (undo/redo state out, commands in).
+// details sheet, on-canvas controls (Fit bottom-left, Undo/Redo bottom-right; zooming
+// is by pinch or double-tap-and-drag, see gestures.js), a one-time gesture tip, and the
+// link to the app (undo/redo state out, commands in).
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   var stage = $('stage');
@@ -17,18 +18,41 @@
   });
   var done = $('layoutClose'); done.textContent = 'Done'; done.classList.remove('danger'); done.classList.add('primary');
 
-  // --- view controls, grouped on the canvas -----------------------------------
+  // --- on-canvas controls: Fit (bottom left), Undo / Redo (bottom right) -----------
   var ICON = {
-    minus: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>',
-    plus: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
     fit: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
+    undo: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>',
+    redo: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg>',
   };
-  var ctl = document.createElement('div'); ctl.id = 'viewCtl'; ctl.setAttribute('role', 'group'); ctl.setAttribute('aria-label', 'View');
-  $('zOut').innerHTML = ICON.minus; $('zOut').setAttribute('aria-label', 'Zoom out'); $('zOut').title = 'Zoom out';
-  $('zIn').innerHTML = ICON.plus; $('zIn').setAttribute('aria-label', 'Zoom in'); $('zIn').title = 'Zoom in';
-  $('btnFit').innerHTML = ICON.fit + '<span>Fit</span>'; $('btnFit').setAttribute('aria-label', 'Fit all pieces');
-  ctl.append($('zOut'), $('btnFit'), $('zIn'));
-  stage.appendChild(ctl);
+  // zoom buttons are gone (pinch or double-tap-and-drag instead); kept hidden for the tool's code
+  $('zOut').hidden = true; $('zIn').hidden = true;
+  var fitCtl = document.createElement('div'); fitCtl.id = 'fitCtl'; fitCtl.className = 'floatCtl';
+  $('btnFit').innerHTML = ICON.fit + '<span>Fit</span>'; $('btnFit').setAttribute('aria-label', 'Fit all pieces on screen');
+  fitCtl.appendChild($('btnFit'));
+  stage.appendChild(fitCtl);
+
+  /** Floating Undo / Redo. They act on the drawing, or on Slabs & layout while it's open.
+   *  make() returns a new pair (the drawing and the layout workspace each have one). */
+  var histEls = [];
+  function inLayout() { return !!(window.DSC_LAYOUT_VIEW && DSC_LAYOUT_VIEW.isOpen()); }
+  function canUndo() { var lay = inLayout() && window.DSC_LAYOUT; return lay ? lay.canUndo() : !$('btnUndo').disabled; }
+  function canRedo() { var lay = inLayout() && window.DSC_LAYOUT; return lay ? lay.canRedo() : !$('btnRedo').disabled; }
+  function undo() { if (inLayout()) DSC_LAYOUT.undo(); else $('btnUndo').click(); refreshHist(); }
+  function redo() { if (inLayout()) DSC_LAYOUT.redo(); else $('btnRedo').click(); refreshHist(); }
+  function makeHist() {
+    var el = document.createElement('div'); el.className = 'floatCtl histCtl'; el.setAttribute('role', 'group'); el.setAttribute('aria-label', 'History');
+    el.innerHTML = '<button type="button" class="hUndo" aria-label="Undo" title="Undo">' + ICON.undo + '</button>'
+      + '<button type="button" class="hRedo" aria-label="Redo" title="Redo">' + ICON.redo + '</button>';
+    el.querySelector('.hUndo').onclick = undo; el.querySelector('.hRedo').onclick = redo;
+    histEls.push(el); refreshHist(); return el;
+  }
+  function refreshHist() {
+    var u = !canUndo(), r = !canRedo();
+    histEls.forEach(function (el) { el.querySelector('.hUndo').disabled = u; el.querySelector('.hRedo').disabled = r; });
+  }
+  var drawHist = makeHist(); drawHist.id = 'histCtl';
+  stage.appendChild(drawHist);
+  window.DSC_HIST = { make: makeHist, refresh: refreshHist };
 
   // --- details: pull-up sheet on iPhone, side panel on iPad ----------------------
   var aside = document.querySelector('aside'), toggle = $('asideToggle');
@@ -58,7 +82,7 @@
   // --- one-time gesture tip on touch screens ------------------------------------
   if (matchMedia('(pointer:coarse)').matches) {
     var tip = document.createElement('div'); tip.id = 'gestureTip';
-    tip.textContent = 'One finger draws · two fingers move and zoom';
+    tip.textContent = 'One finger draws · double-tap & drag to zoom';
     stage.appendChild(tip);
     var hide = function () { tip.classList.add('gone'); };
     setTimeout(hide, 4500);
@@ -66,12 +90,10 @@
   }
 
   // --- link to the app -----------------------------------------------------------
-  // Undo/Redo in the app header act on the drawing, or on Slabs & layout while it's open.
-  function inLayout() { return !!(window.DSC_LAYOUT_VIEW && DSC_LAYOUT_VIEW.isOpen()); }
+  // Undo/redo state goes out to the app too (it can also send undo / redo commands).
   function post() {
-    var lay = inLayout() && window.DSC_LAYOUT;
-    parent.postMessage({ type: 'dsc-ui', jobId: window.DSC_JOB,
-      canUndo: lay ? lay.canUndo() : !$('btnUndo').disabled, canRedo: lay ? lay.canRedo() : !$('btnRedo').disabled }, '*');
+    refreshHist();
+    parent.postMessage({ type: 'dsc-ui', jobId: window.DSC_JOB, canUndo: canUndo(), canRedo: canRedo() }, '*');
   }
   window.DSC_UI_POST = post;
   ['btnUndo', 'btnRedo'].forEach(function (id) { new MutationObserver(post).observe($(id), { attributes: true }); });
@@ -83,8 +105,8 @@
       if (e.data.view === 'layout') { if (!lv.isOpen()) lv.open(); } else if (lv.isOpen()) lv.close();
       return;
     }
-    if (inLayout()) { if (e.data.cmd === 'undo') DSC_LAYOUT.undo(); else DSC_LAYOUT.redo(); return post(); }
-    if (e.data.cmd === 'undo') $('btnUndo').click();
-    if (e.data.cmd === 'redo') $('btnRedo').click();
+    if (e.data.cmd === 'undo') undo();
+    if (e.data.cmd === 'redo') redo();
+    post();
   });
 })();

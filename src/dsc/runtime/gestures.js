@@ -7,6 +7,8 @@
 //                                        the first finger started is undone.
 //   lifting fingers after a pinch        ignored briefly, so the last finger can't draw
 //   a tap that barely moves              never creates a shape; on empty space it deselects
+//   double-tap, hold and drag            one-handed zoom (like Maps): drag up zooms in, down
+//                                        zooms out, around the tapped spot. Never draws.
 //   trackpad pinch (ctrl + wheel)        zoom.  Two-finger trackpad scroll: pan.
 //   mouse wheel                          zoom toward the pointer
 (function () {
@@ -20,9 +22,12 @@
   var down = null;           // the single pointer currently down
   var snapshot = null;       // pieces as they were when that pointer went down
   var quietUntil = 0;
+  var lastTap = null;        // {t, x, y}: the last quick one-finger tap, for double-tap-and-drag zoom
+  var dz = null;             // the double-tap zoom in progress {id, anchor, ly}
+  var DTAP_MS = 320, DTAP_PX = 40, DZ_RATE = 0.012;
 
   /** Other modules check this so a pinch never moves or places anything. */
-  window.DSC_GESTURE = { busy: function () { return mode === 'pinch' || mode === 'ignore' || mode === 'pan'; } };
+  window.DSC_GESTURE = { busy: function () { return mode === 'pinch' || mode === 'ignore' || mode === 'pan' || mode === 'dzoom'; } };
 
   function pos(e) { var r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
   function swallow(e) { e.stopPropagation(); }
@@ -59,6 +64,13 @@
         e.preventDefault(); swallow(e); return;
       }
       if (Date.now() < quietUntil) { mode = 'ignore'; swallow(e); return; }
+      // second tap of a double-tap: hold and drag to zoom (not while drawing a polygon,
+      // where a double-tap finishes the shape, nor while typing a dimension)
+      var poly = S.tool === 'rect' && S.drawMode === 'poly';
+      if (lastTap && !poly && !dimCtx && Date.now() - lastTap.t < DTAP_MS && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < DTAP_PX) {
+        lastTap = null; mode = 'dzoom'; dz = { id: e.pointerId, anchor: p, ly: p.y }; down = null;
+        e.preventDefault(); swallow(e); return;
+      }
     }
     if (e.button !== 0) return;
     mode = null;
@@ -84,6 +96,11 @@
       return;
     }
     if (mode === 'ignore') { swallow(e); return; }
+    if (mode === 'dzoom') {
+      swallow(e);
+      if (dz && e.pointerId === dz.id) { zoomAt(dz.anchor, Math.exp(-(p.y - dz.ly) * DZ_RATE)); dz.ly = p.y; }
+      return;
+    }
     if (!down || e.pointerId !== down.id) return;
 
     if (!down.moved && Math.hypot(p.x - down.x, p.y - down.y) > TAP_SLOP) down.moved = true;
@@ -99,9 +116,11 @@
       if (touches.size === 0) { mode = null; down = null; quietUntil = Date.now() + AFTER_PINCH_MS; refresh(); }
       return;
     }
-    if (mode === 'pan') { swallow(e); mode = null; down = null; cv.style.cursor = ''; return; }
+    if (mode === 'dzoom') { swallow(e); if (touches.size === 0) { mode = null; dz = null; draw(); } return; }   // a view change: nothing to undo
+    if (mode === 'pan') { swallow(e); mode = null; down = null; cv.style.cursor = ''; lastTap = null; return; }
     if (e.type === 'pointercancel') { abandonToolGesture(); down = null; draw(); swallow(e); return; }
     if (down && e.pointerId === down.id) {
+      lastTap = wasTouch && !down.moved && e.type === 'pointerup' ? { t: Date.now(), x: down.x, y: down.y } : null;
       if (!down.moved && drag && drag.rect) drag = null;            // a tap is not a shape
       if (!down.moved && down.empty && S.tool === 'rect') S.sel = null; // tap on empty space deselects
       down = null;

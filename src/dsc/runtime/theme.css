@@ -30,13 +30,19 @@ aside{background:#fff;border-color:var(--line)!important}
 #stage{overflow:hidden}
 #dimEdit{min-height:40px;width:110px!important;font:600 16px Inter,system-ui,sans-serif!important;border-radius:10px;box-shadow:0 6px 20px rgba(15,23,42,.18)}
 
-/* Zoom out / Fit / Zoom in, grouped on the canvas. */
-#viewCtl{position:absolute;right:12px;bottom:56px;z-index:4;display:flex;background:#fff;border:1px solid var(--line);
+/* Floating canvas controls: Fit bottom-left, Undo / Redo bottom-right (no zoom buttons:
+   pinch, or double-tap and drag up / down). */
+.floatCtl{position:absolute;bottom:56px;z-index:4;display:flex;background:#fff;border:1px solid var(--line);
   border-radius:14px;box-shadow:0 4px 16px rgba(15,23,42,.1);overflow:hidden}
-#viewCtl button{position:static!important;border:0;border-radius:0;min-width:48px;min-height:44px;padding:0 12px;background:#fff;
+#fitCtl{left:12px}
+#histCtl{right:12px}
+.floatCtl button{position:static!important;border:0;border-radius:0;min-width:48px;min-height:44px;padding:0 12px;background:#fff;
   box-shadow:none!important;display:flex;align-items:center;justify-content:center;gap:6px;color:var(--ink);font-weight:600;font-size:14px}
-#viewCtl button+button{border-left:1px solid var(--line)}
-#viewCtl button:active{background:#ECFDF5}
+.floatCtl button+button{border-left:1px solid var(--line)}
+.floatCtl button:active{background:#ECFDF5}
+.floatCtl button:disabled{color:#CBD5E1;background:#fff}
+/* iPad: sit above the tool's help text at the bottom of the canvas */
+@media (min-width:700px) and (min-height:501px){.floatCtl{bottom:92px}}
 
 /* Floating actions on the selected piece. */
 #pieceActions{position:absolute;z-index:5;display:none;align-items:center;gap:6px;padding:4px 4px 4px 12px;background:#fff;
@@ -48,7 +54,7 @@ aside{background:#fff;border-color:var(--line)!important}
 
 /* One-time gesture tip. */
 #gestureTip{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:6;background:#0F172A;color:#fff;font-size:13px;
-  font-weight:500;padding:8px 14px;border-radius:999px;white-space:nowrap;pointer-events:none;transition:opacity .4s}
+  font-weight:500;padding:8px 14px;border-radius:999px;width:max-content;max-width:calc(100% - 24px);text-align:center;pointer-events:none;transition:opacity .4s}
 #gestureTip.gone{opacity:0}
 
 /* Slab layout: opens like the app's own panels. */
@@ -73,7 +79,7 @@ aside{background:#fff;border-color:var(--line)!important}
   .bumpHint{display:none!important}
   #canvasRow{flex-direction:column}
   #stage{min-height:0!important;flex:1}
-  #viewCtl{bottom:12px}
+  .floatCtl{bottom:12px}
   aside,aside.collapsed{width:100%!important;max-height:none!important;border:0!important;border-top:1px solid var(--line)!important;transition:none}
   #asideToggle{position:static!important;width:100%;height:44px;border-radius:0;border:0;box-shadow:none;background:#fff;color:var(--ink);
     font-size:14px;font-weight:600;justify-content:space-between;padding:0 16px}
@@ -105,7 +111,7 @@ aside{background:#fff;border-color:var(--line)!important}
 @media (min-width:700px) and (max-height:500px){
   aside:not(.collapsed){width:270px}
   .toolStack{padding:6px}
-  #viewCtl{bottom:12px}
+  .floatCtl{bottom:12px}
   .hint{display:none}
 }
 
