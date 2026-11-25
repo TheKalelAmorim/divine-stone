@@ -8,6 +8,13 @@
   // --- labels -----------------------------------------------------------------
   var labels = { tRect: 'Draw', tBump: 'Bumps & curves', tFillet: 'Fillet', tOffset: 'Offset', tEdge: 'Edges', tCutout: 'Cutouts', tLayout: 'Slab layout' };
   for (var k in labels) if ($(k)) $(k).textContent = labels[k];
+  // Label each options row with the tool it belongs to ("Draw ›"), so it reads as a sub-row.
+  var SUB_OF = { drawSubBar: 'tRect', bumpSubBar: 'tBump', filletSubBar: 'tFillet', offsetSubBar: 'tOffset', edgeSubBar: 'tEdge' };
+  Object.keys(SUB_OF).forEach(function (bar) {
+    var el = $(bar), main = $(SUB_OF[bar]); if (!el || !main) return;
+    var tag = document.createElement('span'); tag.className = 'subOf'; tag.textContent = main.textContent + ' ›';
+    el.insertBefore(tag, el.firstChild);
+  });
   var done = $('layoutClose'); done.textContent = 'Done'; done.classList.remove('danger'); done.classList.add('primary');
 
   // --- view controls, grouped on the canvas -----------------------------------
@@ -59,13 +66,19 @@
   }
 
   // --- link to the app -----------------------------------------------------------
+  // Undo/Redo in the app header act on the drawing, or on Slabs & layout while it's open.
+  function inLayout() { return !!(window.DSC_LAYOUT_VIEW && DSC_LAYOUT_VIEW.isOpen()); }
   function post() {
-    parent.postMessage({ type: 'dsc-ui', jobId: window.DSC_JOB, canUndo: !$('btnUndo').disabled, canRedo: !$('btnRedo').disabled }, '*');
+    var lay = inLayout() && window.DSC_LAYOUT;
+    parent.postMessage({ type: 'dsc-ui', jobId: window.DSC_JOB,
+      canUndo: lay ? lay.canUndo() : !$('btnUndo').disabled, canRedo: lay ? lay.canRedo() : !$('btnRedo').disabled }, '*');
   }
+  window.DSC_UI_POST = post;
   ['btnUndo', 'btnRedo'].forEach(function (id) { new MutationObserver(post).observe($(id), { attributes: true }); });
   post();
   window.addEventListener('message', function (e) {
     if (e.source !== parent || !e.data || e.data.type !== 'dsc-cmd') return;
+    if (inLayout()) { if (e.data.cmd === 'undo') DSC_LAYOUT.undo(); else DSC_LAYOUT.redo(); return post(); }
     if (e.data.cmd === 'undo') $('btnUndo').click();
     if (e.data.cmd === 'redo') $('btnRedo').click();
   });

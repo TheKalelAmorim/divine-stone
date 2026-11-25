@@ -495,13 +495,28 @@
     isOpen = true; root.classList.add('on');
     var prevOn = true; try { prevOn = localStorage.getItem(KEY_PREV) !== '0'; } catch (_) {}
     $('lwPrev').classList.toggle('on', prevOn); $('lwPrevBtn').classList.toggle('on', prevOn);
-    requestAnimationFrame(fit);
+    requestAnimationFrame(fit); postUi();
   }
-  function close() { isOpen = false; root.classList.remove('on'); selPart = selSlab = null; hidePanel(); resize(); }
+  function close() { isOpen = false; root.classList.remove('on'); selPart = selSlab = null; hidePanel(); resize(); postUi(); }
+  function postUi() { if (window.DSC_UI_POST) DSC_UI_POST(); }
+  // Ctrl/Cmd+Z (and Shift+Z / Ctrl+Y) undo layout steps while the workspace is open.
+  window.addEventListener('keydown', function (e) {
+    if (!isOpen || !(e.ctrlKey || e.metaKey) || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+    var k = e.key.toLowerCase();
+    if (k !== 'z' && k !== 'y') return;
+    e.preventDefault(); e.stopPropagation();
+    if (k === 'y' || e.shiftKey) M.redo(); else M.undo();
+    postUi();
+  }, true);
   $('tLayout').onclick = open;
   window.addEventListener('resize', function () { if (isOpen) render(); });
   if (window.ResizeObserver) new ResizeObserver(function () { if (isOpen) render(); }).observe(root);
-  M.onChange(function () { if (isOpen) render(); });
+  M.onChange(function () {
+    if (!isOpen) return;
+    if (selPart && !M.parts().some(function (x) { return x.key === selPart; })) { selPart = null; hidePanel(); } // undone away
+    if (selSlab && !M.slab(selSlab)) { selSlab = null; hidePanel(); }
+    render(); postUi();
+  });
 
   // Seams also show on the drawing, as solid red lines.
   var prevDraw = draw;
@@ -514,7 +529,7 @@
   };
 
   window.DSC_LAYOUT_VIEW = {
-    open: open, close: close, render: render, fit: fit,
+    open: open, close: close, render: render, fit: fit, isOpen: function () { return isOpen; },
     /** Sheet inches -> canvas px, and a part's outline on the sheet (for tests / later modules). */
     toScreen: function (p) { return toS(p); },
     partOnSheet: function (key) { arrange(); var p = M.parts().find(function (x) { return x.key === key; }); return p && sheetPts(p); },

@@ -152,3 +152,29 @@ aside{background:#fff;border-color:var(--line)!important}
     border-bottom:0;box-shadow:0 -10px 30px rgba(15,23,42,.18)}
   #coPanel .coGrid button{min-height:52px}
 }
+
+/* ---- Tool hierarchy: main tools vs. the selected tool's options ---------------------
+   Main tools: white buttons, solid green when selected. Options: a recessed tray under
+   them, labelled with their parent ("Draw ›"), lighter text, white pill when selected. */
+.toolStack .toolbar:not(:first-child){background:#F1F5F9!important;border:0!important;border-left:3px solid #10B981!important;
+  border-radius:4px 12px 12px 4px!important;padding:3px 4px!important;gap:4px}
+.toolStack .toolbar:not(:first-child) .subOf{align-self:center;flex-shrink:0;padding:0 6px 0 4px;font-size:11px;font-weight:600;
+  letter-spacing:.06em;text-transform:uppercase;color:#64748B;white-space:nowrap}
+.toolStack .toolbar:not(:first-child) button{background:transparent;border-color:transparent;color:#475569;font-size:13px;font-weight:500;
+  padding:6px 10px;box-shadow:none}
+.toolStack .toolbar:not(:first-child) button.on:not(.edgeModeBtn){background:#fff;color:#047857;font-weight:600;
+  border-color:#E2E8F0;box-shadow:0 1px 3px rgba(15,23,42,.12)}
+.toolStack .toolbar:not(:first-child) .edgeModeBtn.on{box-shadow:0 1px 3px rgba(15,23,42,.18)}
+.toolStack .toolbar:not(:first-child) input{min-height:40px;font-size:14px}
+@media (max-width:699px){
+  .toolStack .toolbar:not(:first-child){margin-left:10px;padding-top:3px!important}
+}
+@media (min-width:700px){
+  .toolStack .toolbar:not(:first-child){margin-left:10px;padding-top:4px!important}
+  .toolStack .toolbar:not(:first-child) .subOf{padding:4px 6px 2px}
+}
+/* Edge types keep their colours (they match the edge lines on the drawing) inside the options tray */
+.toolStack .toolbar:not(:first-child) .edgeModeBtn.unfinished.on{background:var(--danger);border-color:var(--danger);color:#fff}
+.toolStack .toolbar:not(:first-child) .edgeModeBtn.finished.on{background:var(--good);border-color:var(--good);color:#fff}
+.toolStack .toolbar:not(:first-child) .edgeModeBtn.appliance.on{background:var(--edge-appliance);border-color:var(--edge-appliance);color:#1c1b19}
+.toolStack .toolbar:not(:first-child) .edgeModeBtn.mitered.on{background:var(--edge-mitered);border-color:var(--edge-mitered);color:#fff}

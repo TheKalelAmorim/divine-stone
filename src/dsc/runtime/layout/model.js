@@ -22,7 +22,24 @@ window.DSC_LAYOUT = (function () {
     return l;
   }
   function id(prefix) { return prefix + (uid++); }
-  function changed(persist) { listeners.forEach(function (f) { f(); }); if (persist !== false) save(); }
+  function changed(persist) { if (persist !== false) record(); listeners.forEach(function (f) { f(); }); if (persist !== false) save(); }
+
+  // --- undo / redo -----------------------------------------------------------------------
+  // Each saved change (not every frame of a drag) is one step. Photos are shared by key and
+  // never edited in place, so steps only hold slabs, seams and placements.
+  var past = [], future = [], last = snap();
+  function snap() { return JSON.stringify({ slabs: L.slabs, seams: L.seams, place: L.place }); }
+  function record() {
+    var now = snap(); if (now === last) return;
+    past.push(last); if (past.length > 100) past.shift();
+    future = []; last = now;
+  }
+  function restore(json) {
+    var d = JSON.parse(json); L.slabs = d.slabs; L.seams = d.seams; L.place = d.place; last = json;
+    listeners.forEach(function (f) { f(); }); save();
+  }
+  function undo() { if (!past.length) return false; future.push(last); restore(past.pop()); return true; }
+  function redo() { if (!future.length) return false; past.push(last); restore(future.pop()); return true; }
 
   // --- pieces -> parts ---------------------------------------------------------------
   /** A piece's own frame: its centroid and rotation, so seams follow when it moves or turns. */
@@ -249,6 +266,7 @@ window.DSC_LAYOUT = (function () {
     addSlab: addSlab, duplicateSlab: duplicateSlab, updateSlab: updateSlab, removeSlab: removeSlab, addImage: addImage,
     addSeam: addSeam, removeSeam: removeSeam, seamLines: seamLines, autoNest: autoNest, problems: problems, stats: stats,
     serialize: serialize, onChange: function (f) { listeners.push(f); }, changed: changed,
+    undo: undo, redo: redo, canUndo: function () { return past.length > 0; }, canRedo: function () { return future.length > 0; },
     moveSeam: moveSeam, snapshot: snapshot, coverCrop: coverCrop, clampCrop: clampCrop, srcRect: srcRect,
     toPiece: toPiece, fromPiece: fromPiece,
     /** Slabs with at least one part on them — what the app prices when a layout exists. */

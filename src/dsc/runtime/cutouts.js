@@ -53,7 +53,9 @@
   // --- geometry ---------------------------------------------------------------------
   function axes(ang) { return { u: { x: Math.cos(ang), y: Math.sin(ang) }, v: { x: -Math.sin(ang), y: Math.cos(ang) } }; }
   /** Distance from o along dir to the piece outline (nearest crossing), or null. */
-  function ray(pts, o, dir) {
+  function ray(pts, o, dir) { var h = rayHit(pts, o, dir); return h ? h.t : null; }
+  /** Same, plus which outline edge it hits: {t, edge}. */
+  function rayHit(pts, o, dir) {
     var best = null;
     for (var i = 0; i < pts.length; i++) {
       var p = pts[i], q = pts[(i + 1) % pts.length];
@@ -61,7 +63,7 @@
       if (Math.abs(den) < 1e-9) continue;
       var t = ((p.x - o.x) * ey - (p.y - o.y) * ex) / den;
       var s = ((p.x - o.x) * dir.y - (p.y - o.y) * dir.x) / den;
-      if (t > 1e-6 && s >= -1e-9 && s <= 1 + 1e-9 && (best === null || t < best)) best = t;
+      if (t > 1e-6 && s >= -1e-9 && s <= 1 + 1e-9 && (best === null || t < best.t)) best = { t: t, edge: i };
     }
     return best;
   }
@@ -88,13 +90,28 @@
     var off = (a - b) / 2;
     return { x: o.x + v.x * off, y: o.y + v.y * off, off: off };
   }
-  /** Centreline-to-edge distances along the cutout's own axes. */
+  /**
+   * Where the cutout sits on the counter, along its own axes:
+   *   along the run (u):     centreline to each end   (uNeg / uPos)
+   *   across the depth (v):  centreline to each edge  (vNeg / vPos); setbacks subtract half the cutout
+   * front: +1 / -1 = which v side is the counter's front (its finished edge), 0 if unclear.
+   */
   function edgeDistances(pc, co) {
     var ax = axes(co.ang || 0), o = { x: co.x, y: co.y };
+    var vn = rayHit(pc.pts, o, { x: -ax.v.x, y: -ax.v.y }), vp = rayHit(pc.pts, o, ax.v);
+    var fin = function (h) { var t = h && edgeType(pc.edged && pc.edged[h.edge]); return t === 'finished' || t === 'mitered'; };
+    var front = fin(vp) && !fin(vn) ? 1 : fin(vn) && !fin(vp) ? -1 : 0;
     return {
       uNeg: ray(pc.pts, o, { x: -ax.u.x, y: -ax.u.y }), uPos: ray(pc.pts, o, ax.u),
-      vNeg: ray(pc.pts, o, { x: -ax.v.x, y: -ax.v.y }), vPos: ray(pc.pts, o, ax.v), ax: ax,
+      vNeg: vn ? vn.t : null, vPos: vp ? vp.t : null, ax: ax, front: front,
     };
+  }
+  /** Half the cutout's size across the counter (front-to-back). */
+  function halfAcross(co) { return (co.shape === 'round' ? co.w : co.d) / 2; }
+  /** Front edge of counter to front edge of cutout. */
+  function setback(ed, co) {
+    var side = ed.front || 1, d = side > 0 ? ed.vPos : ed.vNeg;
+    return d === null ? null : { side: side, value: d - halfAcross(co), known: !!ed.front };
   }
   function screenDirName(d, kind) { // which way a world direction points on screen
     if (Math.abs(d.x) >= Math.abs(d.y)) return d.x < 0 ? 'left ' + kind : 'right ' + kind;
@@ -148,16 +165,23 @@
     var hb = Math.max(w, d, 28) / 2;
     S.cutoutLabels.push({ x: s.x - hb, y: s.y - hb, w: hb * 2, h: hb * 2, pieceId: pc.id, cutoutId: co.id });
   }
-  /** Distances from the selected cutout's centreline to the piece edges. */
+  /**
+   * The selected cutout's position: centreline to each end along the run, and counter edge
+   * to cutout edge (setback) front and back.
+   */
   function drawEdgeDims(pc, co) {
-    var ed = edgeDistances(pc, co), o = { x: co.x, y: co.y };
+    var ed = edgeDistances(pc, co), o = { x: co.x, y: co.y }, half = halfAcross(co);
     [['uNeg', -1, 'u'], ['uPos', 1, 'u'], ['vNeg', -1, 'v'], ['vPos', 1, 'v']].forEach(function (k) {
       var dist = ed[k[0]]; if (dist === null) return;
       var dir = ed.ax[k[2]], e = { x: o.x + dir.x * dist * k[1], y: o.y + dir.y * dist * k[1] };
-      var a = toScreen(o), b = toScreen(e);
+      var across = k[2] === 'v', from = across ? { x: o.x + dir.x * half * k[1], y: o.y + dir.y * half * k[1] } : o;
+      var val = across ? dist - half : dist;
+      if (across && val < 0.05) return;                       // cutout runs to the edge (e.g. farmhouse)
+      var a = toScreen(from), b = toScreen(e);
       ctx.strokeStyle = '#059669'; ctx.lineWidth = 1.25; ctx.setLineDash([3, 3]);
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.setLineDash([]);
-      var t = fmtIn(dist), mx = a.x + (b.x - a.x) * 0.62, my = a.y + (b.y - a.y) * 0.62;
+      var isFront = across && ed.front === k[1];
+      var t = (isFront ? 'Front ' : '') + fmtIn(val), mx = a.x + (b.x - a.x) * 0.5, my = a.y + (b.y - a.y) * 0.5;
       ctx.font = DSC_LOD.font(700, 11);
       var bw = ctx.measureText(t).width + 10;
       ctx.fillStyle = '#ECFDF5'; ctx.fillRect(mx - bw / 2, my - 9, bw, 18);
@@ -234,7 +258,7 @@
   }
   function openEdit() {
     var s = selected(); if (!s) return close(false);
-    var co = norm(s.co), ed = edgeDistances(s.pc, co);
+    var co = norm(s.co), ed = edgeDistances(s.pc, co), sb = setback(ed, co);
     mode = 'edit';
     var round = co.shape === 'round';
     var p = presetOf(co.preset) || {};
@@ -247,10 +271,11 @@
           : field('coW', 'Width', fmtIn(co.w)) + field('coD', 'Length', fmtIn(co.d))) + '</div>'
       + '<div class="coRow">' + (co.shape === 'rect' ? field('coR', 'Corner radius', fmtIn(co.r || 0), '0 = sharp') : '')
           + (SINKS[co.type] ? field('coB', 'Basin depth', fmtIn(co.basin || 0)) : '') + '</div>'
-      + '<div class="coSub">Centreline from edge</div>'
+      + '<div class="coSub">Position</div>'
       + '<div class="coRow">'
-          + (ed.uNeg !== null ? field('coU', 'From ' + screenDirName({ x: -ed.ax.u.x, y: -ed.ax.u.y }, 'edge'), fmtIn(ed.uNeg)) : '')
-          + (ed.vNeg !== null ? field('coV', 'From ' + screenDirName({ x: -ed.ax.v.x, y: -ed.ax.v.y }, 'edge'), fmtIn(ed.vNeg)) : '')
+          + (ed.uNeg !== null ? field('coU', 'Centreline from ' + screenDirName({ x: -ed.ax.u.x, y: -ed.ax.u.y }, 'end'), fmtIn(ed.uNeg)) : '')
+          + (sb ? field('coV', sb.known ? 'Front edge to ' + (SINKS[co.type] ? 'sink' : 'cutout')
+                : 'Setback from ' + screenDirName({ x: ed.ax.v.x * sb.side, y: ed.ax.v.y * sb.side }, 'edge'), fmtIn(Math.max(0, sb.value))) : '')
       + '</div>'
       + '<div class="coActions"><button type="button" id="coRot">Rotate 90°</button><button type="button" id="coCenter">Center across</button>'
       + '<button type="button" id="coDel" class="danger">Delete</button><button type="button" id="coDone" class="primary">Done</button></div>';
@@ -266,9 +291,15 @@
     if (id === 'coR') co.r = v;
     if (id === 'coB') co.basin = v;
     if (id === 'coU' || id === 'coV') {
-      var ed = edgeDistances(s.pc, co), cur = id === 'coU' ? ed.uNeg : ed.vNeg, dir = id === 'coU' ? ed.ax.u : ed.ax.v;
-      if (cur === null) return;
-      var nx = co.x + dir.x * (v - cur), ny = co.y + dir.y * (v - cur);
+      var ed = edgeDistances(s.pc, co), nx, ny;
+      if (id === 'coU') {
+        if (ed.uNeg === null) return;
+        nx = co.x + ed.ax.u.x * (v - ed.uNeg); ny = co.y + ed.ax.u.y * (v - ed.uNeg);
+      } else {                                   // setback: front edge of counter to front edge of cutout
+        var sb = setback(ed, co); if (!sb) return;
+        var toFront = { x: ed.ax.v.x * sb.side, y: ed.ax.v.y * sb.side }, move = sb.value - v;
+        nx = co.x + toFront.x * move; ny = co.y + toFront.y * move;
+      }
       if (!pointIn({ x: nx, y: ny }, s.pc.pts)) return;
       co.x = nx; co.y = ny;
     }

@@ -10,7 +10,9 @@
 html, body, #root { height: 100%; }
 body { background: #F8FAFC; color: #0F172A; font-family: Inter, system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
 .gutter { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
-button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #059669; outline-offset: 2px; }
+/* :where() keeps this at zero priority, so fields that show their own focus ring (price boxes
+   in NumInput) can turn it off — otherwise both showed, a rounded ring plus a second outline. */
+:where(button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible) { outline: 2px solid #059669; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
 /* Edge-to-edge: cancel main's side padding (see .gutter). */
