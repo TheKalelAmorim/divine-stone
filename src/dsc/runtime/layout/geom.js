@@ -128,6 +128,33 @@ window.DSC_GEOM = (function () {
     return best;
   }
   /** Angle (mod 90°) of the polygon's longest edge — rotating by -this squares it up. */
+  // --- perspective (slab photos) ---------------------------------------------------------
+  /** Projective map from the unit square onto quad q = [TL, TR, BR, BL]: f(u, v) -> {x, y}.
+   *  Corner (0,0) lands on TL, (1,0) on TR, (1,1) on BR, (0,1) on BL (Heckbert's closed form). */
+  function squareToQuad(q) {
+    var x0 = q[0].x, y0 = q[0].y, x1 = q[1].x, y1 = q[1].y, x2 = q[2].x, y2 = q[2].y, x3 = q[3].x, y3 = q[3].y;
+    var dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3, dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;
+    var a, b, c = x0, d, e, f = y0, g = 0, h = 0;
+    if (Math.abs(dx3) < EPS && Math.abs(dy3) < EPS) { a = x1 - x0; b = x2 - x1; d = y1 - y0; e = y2 - y1; }
+    else {
+      var den = dx1 * dy2 - dx2 * dy1;
+      g = (dx3 * dy2 - dx2 * dy3) / den; h = (dx1 * dy3 - dx3 * dy1) / den;
+      a = x1 - x0 + g * x1; b = x3 - x0 + h * x3; d = y1 - y0 + g * y1; e = y3 - y0 + h * y3;
+    }
+    var m = [a, b, c, d, e, f, g, h];
+    var fn = function (u, v) { var w = g * u + h * v + 1; return { x: (a * u + b * v + c) / w, y: (d * u + e * v + f) / w }; };
+    fn.m = m; return fn;
+  }
+  /** True when TL, TR, BR, BL go round clockwise on screen (y down) without crossing:
+   *  the only shape that flattens into a proper, unmirrored rectangle. */
+  function quadOk(q) {
+    for (var i = 0; i < 4; i++) {
+      var a = q[i], b = q[(i + 1) % 4], c = q[(i + 2) % 4];
+      if (cross(b.x - a.x, b.y - a.y, c.x - b.x, c.y - b.y) <= EPS) return false;
+    }
+    return true;
+  }
+
   function mainAngle(pts) {
     var bestL = 0, ang = 0;
     edges(pts).forEach(function (e) { var l = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y); if (l > bestL) { bestL = l; ang = Math.atan2(e.b.y - e.a.y, e.b.x - e.a.x); } });
@@ -135,5 +162,6 @@ window.DSC_GEOM = (function () {
   }
 
   return { area: area, centroid: centroid, bbox: bbox, rot: rot, place: place, unplace: unplace, pointIn: pointIn,
-    overlaps: overlaps, insideRect: insideRect, splitByLine: splitByLine, edges: edges, edgeSnap: edgeSnap, mainAngle: mainAngle };
+    overlaps: overlaps, insideRect: insideRect, splitByLine: splitByLine, edges: edges, edgeSnap: edgeSnap, mainAngle: mainAngle,
+    squareToQuad: squareToQuad, quadOk: quadOk };
 })();

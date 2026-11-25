@@ -237,7 +237,7 @@
     var s = M.slab(selSlab); if (!s) return hidePanel();
     showPanel('<div class="lwHead"><input id="lwName" class="lwName" value="' + s.name.replace(/"/g, '&quot;') + '"><button type="button" class="lwX" aria-label="Close">✕</button></div>'
       + '<div class="lwRow">' + fieldHtml('lwW', 'Width (in)', round2(s.w)) + fieldHtml('lwH', 'Length (in)', round2(s.h)) + '</div>'
-      + '<div class="lwBtns">' + (s.img ? '<button type="button" id="lwFrame" class="primary">Adjust photo</button>' : '')
+      + '<div class="lwBtns">' + (s.img ? '<button type="button" id="lwFrame" class="primary">Straighten &amp; frame</button>' : '')
       + '<button type="button" id="lwPhoto">' + (s.img ? 'Replace photo' : 'Add slab photo') + '</button>'
       + (s.img ? '<button type="button" id="lwNoPhoto">Remove photo</button>' : '')
       + '<button type="button" id="lwDup">Duplicate slab</button><button type="button" id="lwClear">Send pieces to tray</button>'
@@ -263,7 +263,7 @@
     var s = M.slab(selSlab), p = selPart && M.parts().find(function (x) { return x.key === selPart; }), pl = p && M.placement(p);
     if (b.classList.contains('lwX')) { selSlab = selPart = null; hidePanel(); return render(); }
     if (b.id === 'lwPhoto') { $('lwFile').click(); return; }
-    if (b.id === 'lwNoPhoto' && s) { M.updateSlab(s.id, { img: null, crop: null }); slabPanel(); return; }
+    if (b.id === 'lwNoPhoto' && s) { M.updateSlab(s.id, { img: null, crop: null, src: null, quad: null }); slabPanel(); return; }
     if (b.id === 'lwFrame' && s) { DSC_CROP.open(s, function () { slabPanel(); render(); }); return; }
     if (b.id === 'lwDup' && s) { var c = M.duplicateSlab(s.id); selSlab = c.id; slabPanel(); toast('Duplicated — same size and photo'); return fit(); }
     if (b.id === 'lwClear' && s) { M.slabParts(s.id).forEach(function (x) { delete M.data.place[x.key]; }); M.changed(); return render(); }
@@ -304,7 +304,7 @@
         c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
         c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
         var key = M.addImage(c.toDataURL('image/jpeg', 0.8));
-        M.updateSlab(s.id, { img: key, crop: M.coverCrop(c.width, c.height, s.w / s.h) });
+        M.updateSlab(s.id, { img: key, crop: M.coverCrop(c.width, c.height, s.w / s.h), src: null, quad: null });
         slabPanel(); render();
         DSC_CROP.open(M.slab(s.id), function () { slabPanel(); render(); toast('Pieces on this slab now show its veining'); });
       };

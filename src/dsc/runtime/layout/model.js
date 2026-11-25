@@ -1,6 +1,10 @@
 // Slab & Layout data. Saved inside the job's drawing (data.layout, see DSC_BRIDGE).
 //
-//   slabs   [{id, name, w, h, img}]       inches; img = key into images (shared by duplicates)
+//   slabs   [{id, name, w, h, img, crop, src, quad}]
+//                                          inches; img = key into images (shared by duplicates).
+//                                          A straightened photo keeps its original as src and the
+//                                          slab's four corners on it as quad (see crop.js); img is
+//                                          then the flattened, straight-on copy.
 //   images  {key: dataURL}                slab photos, shrunk to ≤1600px before storing
 //   seams   {pieceId: [{a, b}]}            seam strokes in the piece's own frame (see frame())
 //   place   {partKey: {slab, x, y, ang}}  where each part sits: slab id (null = tray), centre, angle
@@ -99,7 +103,8 @@ window.DSC_LAYOUT = (function () {
   }
   function duplicateSlab(sid) {
     var s = slab(sid); if (!s) return null;
-    var copy = { id: id('s'), name: 'Slab ' + (L.slabs.length + 1), w: s.w, h: s.h, img: s.img }; // same photo, stored once
+    var copy = { id: id('s'), name: 'Slab ' + (L.slabs.length + 1), w: s.w, h: s.h, img: s.img, crop: s.crop ? Object.assign({}, s.crop) : null,
+      src: s.src || null, quad: s.quad ? s.quad.map(function (p) { return { x: p.x, y: p.y }; }) : null }; // same photo, stored once
     L.slabs.splice(L.slabs.indexOf(s) + 1, 0, copy); changed(); return copy;
   }
   function updateSlab(sid, patch) {
@@ -200,7 +205,8 @@ window.DSC_LAYOUT = (function () {
         }
         if (attempt === 0 && L.slabs.length < 12) {      // nowhere fits: add a slab like the last one
           var last = L.slabs[L.slabs.length - 1];
-          L.slabs.push({ id: id('s'), name: 'Slab ' + (L.slabs.length + 1), w: last ? last.w : defaultSize().w, h: last ? last.h : defaultSize().h, img: last ? last.img : null });
+          L.slabs.push({ id: id('s'), name: 'Slab ' + (L.slabs.length + 1), w: last ? last.w : defaultSize().w, h: last ? last.h : defaultSize().h, img: last ? last.img : null,
+            crop: last && last.crop ? Object.assign({}, last.crop) : null, src: last ? last.src || null : null, quad: last ? last.quad || null : null });
         }
       }
     });
@@ -254,9 +260,9 @@ window.DSC_LAYOUT = (function () {
       total: list.length, yieldPct: slabArea ? Math.round(partArea / slabArea * 100) : 0 };
   }
 
-  /** What gets saved: only photos still used by a slab. */
+  /** What gets saved: only photos still used by a slab (and the originals of straightened ones). */
   function serialize() {
-    var keep = {}; L.slabs.forEach(function (s) { if (s.img && L.images[s.img]) keep[s.img] = L.images[s.img]; });
+    var keep = {}; L.slabs.forEach(function (s) { [s.img, s.src].forEach(function (k) { if (k && L.images[k]) keep[k] = L.images[k]; }); });
     var live = {}; parts().forEach(function (p) { if (L.place[p.key]) live[p.key] = L.place[p.key]; });
     return { slabs: L.slabs, images: keep, seams: L.seams, place: live };
   }

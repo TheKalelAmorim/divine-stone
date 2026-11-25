@@ -60,9 +60,16 @@
 /* Slab photo framing (crop.js) */
 #lwCrop{position:fixed;inset:0;z-index:80;display:none;flex-direction:column;background:#0F172A;color:#fff}
 #lwCrop.on{display:flex}
-.crHead{padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.crHead{padding:10px 14px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.crText{flex:1;min-width:200px;display:flex;flex-direction:column;gap:2px}
 .crHead b{font:600 17px "Space Grotesk",Inter,sans-serif}
 .crHead span{font-size:13px;color:#CBD5E1}
+.crHead span.bad{color:#FCA5A5;font-weight:600}
+.crSeg{display:flex;gap:4px;background:#1F2937;border-radius:12px;padding:3px}
+#lwCrop .crSeg button{border:0;background:transparent;color:#CBD5E1;min-height:40px;padding:6px 12px}
+#lwCrop .crSeg button.on{background:#fff;color:#047857}
+#lwCrop[data-mode=corners] .crF,#lwCrop[data-mode=frame] .crC{display:none}
+#lwCrop button:disabled{opacity:.45}
 #crCv{flex:1;min-height:0;width:100%;display:block;touch-action:none;cursor:grab}
 .crBar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;background:#111827}
 .crZoom{flex:1;min-width:160px;display:flex;align-items:center;gap:10px;font-size:13px;color:#CBD5E1}
@@ -83,3 +90,11 @@
 
 /* Inside the app, Layout is its own tab: no Slab layout button in the tools, no back link */
 #tLayout,#lw .lwBack{display:none!important}
+
+/* Photo editor on iPhone: zoom slider gets its own row, buttons under it with Save on the right */
+@media (max-width:699px){
+  .crZoom{flex-basis:100%}
+  #crReset{margin-right:auto}
+  .crHead{padding:8px 12px}
+}
+#lwCrop[data-mode=corners] #crReset{margin-right:auto}
