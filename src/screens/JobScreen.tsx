@@ -43,10 +43,10 @@ export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) 
 
   return (
     <div className={onCanvas(tab) ? '' : 'space-y-3 pb-20'}>
-      {/* One compact bar on every step, at the very top of the screen (under the iPhone status
-          bar, never below a gap): back · steps (job title alongside on iPad).
+      {/* One compact bar on every step, at the very top of the screen (status-bar room only when
+          opened from the home screen, see .safe-top): back · steps (job title alongside on iPad).
           Undo / Redo float on the canvas itself, on Draw and Layout. */}
-      <div className="bleed sticky top-0 z-10 border-b border-line bg-white/95 backdrop-blur" style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
+      <div className="bleed safe-top sticky top-0 z-10 border-b border-line bg-white/95 backdrop-blur">
         <div className="mx-auto flex min-h-[52px] max-w-7xl items-center gap-0.5 px-1 py-1 sm:gap-3 sm:px-4">
         <button onClick={back} aria-label="Back to jobs" className="grid shrink-0 place-items-center rounded-xl text-xl text-mint-700 sm:hidden">←</button>
         <div className="hidden min-w-0 shrink sm:block">

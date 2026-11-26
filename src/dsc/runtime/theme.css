@@ -6,6 +6,10 @@
   --bg:#F8FAFC!important;--panel:#FFFFFF!important;--ink:#0F172A!important;--muted:#64748B!important;--line:#E2E8F0!important;
   --accent:#059669!important;--accent-ink:#FFFFFF!important;--grid:#EEF2F6!important;--grid-major:#DDE3EA!important;
   --shape:#047857!important;--shape-fill:rgba(16,185,129,.12)!important;--good:#059669!important}
+/* The tool sits inside the app, under its step bar and above its price bar: the app handles
+   the iPhone notch / home-bar space, so the tool's own safe-area padding would only add empty
+   bands above the drawing and below the tools. */
+:root{padding-top:0!important;padding-bottom:0!important}
 body{font:15px/1.45 Inter,system-ui,-apple-system,sans-serif!important;background:var(--bg)!important}
 
 /* The app owns pricing, undo/redo and the job header; deleting is on the piece itself. */
@@ -150,7 +154,7 @@ aside{background:#fff;border-color:var(--line)!important}
   #dockHandle span{display:block;width:40px;height:5px;border-radius:3px;background:#CBD5E1;margin:8px auto 0}
   .toolStack{border-top:0!important;padding-top:2px!important}
   body.dock-min .toolStack{display:none!important}
-  body.dock-min #dock{height:30px;padding-bottom:env(safe-area-inset-bottom,0px)}
+  body.dock-min #dock{height:30px}
   body.dock-min #dockHandle span{background:#94A3B8}
   #coPanel{left:0!important;right:0;bottom:0;top:auto!important;width:auto;max-height:70%;border-radius:18px 18px 0 0;
     border-bottom:0;box-shadow:0 -10px 30px rgba(15,23,42,.18)}

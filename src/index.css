@@ -41,3 +41,10 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
    bar under the step bar): only the canvas moves. */
 html.canvas-lock, html.canvas-lock body { overflow: hidden; height: 100%; overscroll-behavior: none; }
 html.canvas-lock iframe { touch-action: none; }
+
+/* Room for the iPhone status bar / notch above the step bar. Only when the app runs on its own
+   from the home screen: inside a browser or the Claude viewer, the status bar is already
+   covered by their own top bar, and this would just be empty space. */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  .safe-top { padding-top: env(safe-area-inset-top, 0px); }
+}
