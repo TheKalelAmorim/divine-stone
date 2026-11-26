@@ -49,7 +49,7 @@
         '<button type="button" id="lwAddSlab">+ Slab</button><button type="button" id="lwNest">Auto-nest</button>' +
         '<button type="button" id="lwBack" class="lwBack">← Drawing</button>' +
       '</div>' +
-      '<div class="lwSubRow lwSeamSeg" role="group" aria-label="Seam type"><span class="subOf">Seam ›</span>' +
+      '<div class="lwSubRow lwSeamSeg" role="group" aria-label="Seam type">' +
         '<button type="button" data-sub="square" class="on">90° / corner</button><button type="button" data-sub="free">Free</button></div>' +
     '</div>' +
     '<input type="file" id="lwFile" accept="image/*" hidden>';
@@ -114,7 +114,7 @@
     var sy = tray.y + tray.h + GAP, last = null;
     M.data.slabs.forEach(function (s) { origins[s.id] = { x: 0, y: sy }; sy += s.h + GAP; last = s; });
     addCard = { x: 0, y: last ? sy - GAP + Math.min(16, 20 / z0) : sy, w: last ? last.w : TW, h: 18 };
-    ext = { w: Math.max(TW, widest), h: addCard.y + Math.max(addCard.h, 44 / z0) + 60 / z0 };   // clear of Fit / Undo at the end
+    ext = { w: Math.max(TW, widest), h: addCard.y + Math.max(addCard.h, 44 / z0) + 80 / z0 };   // clear of Fit / Undo at the end
   }
   /** Keep the page anchored: never past its top-left corner, never scrolled beyond its end. */
   function clampView() {

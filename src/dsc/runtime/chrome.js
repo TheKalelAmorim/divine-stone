@@ -9,13 +9,7 @@
   // --- labels -----------------------------------------------------------------
   var labels = { tRect: 'Draw', tBump: 'Bumps', tFillet: 'Fillet', tOffset: 'Offset', tEdge: 'Edges', tCutout: 'Cutouts', tLayout: 'Slab layout' };
   for (var k in labels) if ($(k)) $(k).textContent = labels[k];
-  // Label each options row with the tool it belongs to ("Draw ›"), so it reads as a sub-row.
-  var SUB_OF = { drawSubBar: 'tRect', bumpSubBar: 'tBump', filletSubBar: 'tFillet', offsetSubBar: 'tOffset', edgeSubBar: 'tEdge' };
-  Object.keys(SUB_OF).forEach(function (bar) {
-    var el = $(bar), main = $(SUB_OF[bar]); if (!el || !main) return;
-    var tag = document.createElement('span'); tag.className = 'subOf'; tag.textContent = main.textContent + ' ›';
-    el.insertBefore(tag, el.firstChild);
-  });
+  // (No "Draw ›" label over each options row: the highlighted tool button already says which.)
   // The Pieces & details panel is gone (pieces are on the canvas; totals are on Price).
   // Its few settings move into the tool rows they belong to:
   //   Draw ›   Depth (counter width for new runs)      Edges ›  Profile, Splash ft, Splash ht

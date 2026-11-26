@@ -30,14 +30,14 @@ export function DscQuoting({ job, view, material = '', onSave, onUi, cmdRef }: {
   // Built once per job: rebuilding would reload the tool and drop undo history.
   const doc = useMemo(() => dscDocument(job.id, job.dsc?.state ?? null), [job.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Fill the screen from the top of the frame down to the price bar, so nothing scrolls
-  // but the tool itself (a finger on the drawing can't scroll the page).
+  // Fill the screen from the top of the frame to the bottom of the screen, so nothing scrolls
+  // but the tool itself (a finger on the drawing can't scroll the page). The tool keeps its
+  // own bottom toolbar clear of the iPhone home bar.
   const [height, setHeight] = useState(500);
   useLayoutEffect(() => {
     const fit = () => {
       const el = frame.current; if (!el) return;
-      const bar = document.getElementById('price-bar');
-      const bottom = bar ? bar.getBoundingClientRect().top : window.innerHeight;
+      const bottom = window.innerHeight;
       const h = Math.max(200, Math.round(bottom - el.getBoundingClientRect().top));
       setHeight(prev => (prev === h ? prev : h));
     };

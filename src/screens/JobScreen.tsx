@@ -12,7 +12,6 @@ const onCanvas = (t: Tab) => t === 'draw' || t === 'slabs';
 const STEPS: { v: Tab; short: string }[] = [
   { v: 'draw', short: 'Draw' }, { v: 'slabs', short: 'Layout' }, { v: 'pricing', short: 'Price' }, { v: 'send', short: 'Send' }, { v: 'details', short: 'Details' },
 ];
-const NEXT: Partial<Record<Tab, [Tab, string]>> = { draw: ['slabs', 'Layout →'], slabs: ['pricing', 'Price →'], pricing: ['send', 'Send →'] };
 const STATUSES: JobStatus[] = ['Draft', 'Sent', 'Approved', 'Deposit Paid', 'Paid in Full', 'Overdue'];
 
 export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) {
@@ -44,7 +43,7 @@ export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) 
   const save = (patch: Partial<Job>) => saveJob({ ...job, ...patch });
 
   return (
-    <div className={onCanvas(tab) ? '' : 'space-y-3 pb-20'}>
+    <div className={onCanvas(tab) ? '' : 'space-y-3 pb-[calc(2rem+env(safe-area-inset-bottom))]'}>
       {/* One compact bar on every step, at the very top of the screen (status-bar room only when
           opened from the home screen, see .safe-top): back · steps (job title alongside on iPad).
           Undo / Redo float on the canvas itself, on Draw and Layout. */}
@@ -136,15 +135,6 @@ export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) 
           )}
         </div>
       )}
-      <div id="price-bar" className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-white/95 backdrop-blur" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
-        <div className="gutter mx-auto flex max-w-7xl items-center gap-2 whitespace-nowrap py-2.5 sm:gap-3">
-          <div className="font-display text-xl font-semibold tabular-nums">{money(q.totalPrice)}</div>
-          <div className={`rounded-full px-2 py-0.5 text-xs font-semibold sm:text-sm tabular-nums ${q.marginPct < 20 ? 'bg-amber-100 text-amber-800' : 'bg-mint-50 text-mint-700'}`}>{q.marginPct.toFixed(0)}% margin</div>
-          <div className="text-xs text-slate-500 tabular-nums sm:text-sm">{money(q.profit)} profit</div>
-          <div className="flex-1" />
-          {NEXT[tab] && <Btn kind="primary" className="px-3" onClick={() => setTab(NEXT[tab]![0])}>{NEXT[tab]![1]}</Btn>}
-        </div>
-      </div>
     </div>
   );
 }

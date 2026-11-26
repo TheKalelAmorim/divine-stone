@@ -15,7 +15,7 @@
 #lwCv{display:block;width:100%;height:100%;touch-action:none}
 
 /* tools: same look as the Draw tools (main buttons; the selected tool's options in a tray) */
-.lwTools{display:flex;flex-direction:column;gap:6px;background:#fff;padding:8px 10px;border-top:1px solid #E2E8F0}
+.lwTools{display:flex;flex-direction:column;gap:6px;background:#fff;padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px));border-top:1px solid #E2E8F0}
 .lwToolRow{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .lwToolRow::-webkit-scrollbar{display:none}
 .lwToolRow>*{flex-shrink:0}
@@ -39,7 +39,7 @@
 #lw.drawer1 .lwDrawer{flex:1 1 0}
 #lw.drawer1 .lwPrev,#lw.drawer2 .lwPrev{display:block}
 #lw.drawer2 .lwSheet,#lw.drawer2 .lwTools{display:none}
-#lw.drawer2 .lwDrawer{flex:1;border-top:0}
+#lw.drawer2 .lwDrawer{flex:1;border-top:0;padding-bottom:env(safe-area-inset-bottom,0px)}
 
 #lwStatus{position:absolute;left:8px;top:8px;background:#fff;border:1px solid #E2E8F0;border-radius:999px;padding:4px 10px;font-size:12px;color:#334155;box-shadow:0 2px 8px rgba(15,23,42,.06)}
 #lwStatus .bad{color:#B91C1C;font-weight:600}
@@ -114,3 +114,6 @@
   .crHead{padding:8px 12px}
 }
 #lwCrop[data-mode=corners] #crReset{margin-right:auto}
+
+/* iPad: the preview handle is the bottom edge of the screen (no price bar below any more) */
+@media (min-width:700px){ .lwDrawer{padding-bottom:env(safe-area-inset-bottom,0px)} }

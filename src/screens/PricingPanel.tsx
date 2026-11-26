@@ -34,6 +34,15 @@ export function PricingPanel({ job, settings, onChange }: { job: Job; settings: 
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
+      {/* The job's numbers live here (not on the drawing screens): client total, margin, profit */}
+      <Card className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <div>
+          <div className="text-xs text-slate-500">Client total</div>
+          <div id="quote-total" className="font-display text-2xl font-semibold tabular-nums">{money(q.totalPrice)}</div>
+        </div>
+        <div className={`rounded-full px-2.5 py-1 text-sm font-semibold tabular-nums ${q.marginPct < 20 ? 'bg-amber-100 text-amber-800' : 'bg-mint-50 text-mint-700'}`}>{q.marginPct.toFixed(0)}% margin</div>
+        <div className="text-sm text-slate-500 tabular-nums">{money(q.profit)} profit</div>
+      </Card>
       {/* 1. Who builds it */}
       <Card className="space-y-2">
         <Label>Who's building it</Label>
