@@ -32,6 +32,57 @@ export const PATCHES: Patch[] = [
     from: 'if(data.units) S.units=data.units;',
     to: 'if(data.units && data.unitsSet){ S.units=data.units; S.unitsSet=true; }' },
 
+  // --- Curves tool (runtime/curves.js): arches replay on every rebuild, like fillets ------
+  { why: 'Edge types (finished, mitered…) survive a rebuild of a piece that has bumps, radii or arches: carry each over by which edge it is, not by position',
+    from: `  const baseEdged = run.pts.map((_,k)=>
+    (oldEdged && oldEdged.length===run.pts.length && oldEdged[k]!==undefined) ? oldEdged[k] : false);`,
+    to: `  const oldLegOf=pc.legOf, newCap=capEndIndexOf(run.legOf);
+  const baseEdged = run.pts.map((_,k)=>{
+    const fe = oldEdged && oldLegOf ? faceForEdge(run.legOf, k, newCap) : null;
+    const j = fe ? findEdgeByFace(oldLegOf, fe.leg, fe.face) : -1;
+    if(j>=0 && oldEdged[j]!==undefined) return oldEdged[j];
+    return (oldEdged && oldEdged.length===run.pts.length && oldEdged[k]!==undefined) ? oldEdged[k] : false;
+  });` },
+  { why: 'Edge arches survive a rebuild (resize, angle change, new bump)',
+    from: `  if(pc.fillets && pc.fillets.length){
+    const filleted=applyFilletsToRun(curPts, curLegOf, curEdged, pc.fillets);
+    curPts=filleted.pts; curLegOf=filleted.legOf; curEdged=filleted.edged;
+  }
+  pc.pts=curPts; pc.legOf=curLegOf; pc.edged=curEdged;`,
+    to: `  if(pc.fillets && pc.fillets.length){
+    const filleted=applyFilletsToRun(curPts, curLegOf, curEdged, pc.fillets);
+    curPts=filleted.pts; curLegOf=filleted.legOf; curEdged=filleted.edged;
+  }
+  if(pc.arches && pc.arches.length && window.DSC_CURVES){
+    const arched=DSC_CURVES.applyArches(curPts, curLegOf, curEdged, pc.arches);
+    curPts=arched.pts; curLegOf=arched.legOf; curEdged=arched.edged;
+  }
+  pc.pts=curPts; pc.legOf=curLegOf; pc.edged=curEdged;` },
+  { why: 'Adding a corner radius keeps the edge arches already on the piece',
+    from: `  cleaned=normalizeRingStart(cleaned.pts, cleaned.legOf, cleaned.edged);
+  pc.fillets=trial;`,
+    to: `  cleaned=normalizeRingStart(cleaned.pts, cleaned.legOf, cleaned.edged);
+  if(pc.arches && pc.arches.length && window.DSC_CURVES) cleaned=DSC_CURVES.applyArches(cleaned.pts, cleaned.legOf, cleaned.edged, pc.arches);
+  pc.fillets=trial;` },
+  { why: 'A rounded corner takes its edges\' type (a radius on a finished edge is finished, for edge pricing)',
+    from: `  newPts.push(TA); newLegOf.push("fillet"); newEdged.push(false);
+  for(let s=1;s<steps;s++){
+    const a=angA+delta*(s/steps);
+    newPts.push({x:center.x+Math.cos(a)*radius, y:center.y+Math.sin(a)*radius});
+    newLegOf.push("fillet"); newEdged.push(false);
+  }`,
+    to: `  const tA=edgeType(edged[eA]), tB=edgeType(edged[eB]);
+  const arcEdge = tA==="finished"||tB==="finished" ? "finished" : (tA===tB && tA!=="unfinished" ? tA : false);
+  newPts.push(TA); newLegOf.push("fillet"); newEdged.push(arcEdge);
+  for(let s=1;s<steps;s++){
+    const a=angA+delta*(s/steps);
+    newPts.push({x:center.x+Math.cos(a)*radius, y:center.y+Math.sin(a)*radius});
+    newLegOf.push("fillet"); newEdged.push(arcEdge);
+  }` },
+  { why: 'Curves is its own tool now; the Bumps tool is just Bumps',
+    from: '<button id="mCurve" title="Add a radius to a corner (coming soon)">Curves</button>',
+    to: '<button id="mCurve" title="Curves moved to its own tool" hidden>Curves</button>' },
+
   // --- dimension editing works in every tool except Bumps -----------------------
   { why: 'Width boxes stay editable outside the Draw tool',
     from: '  const locked = dimsLocked();\n  const u = unitDirs(pc.path);',

@@ -10,6 +10,7 @@
 //   runtime/gestures.js     keeps pan/zoom separate from drawing
 //   runtime/pieceActions.js Delete (and later more) on the selected piece
 //   runtime/cutouts.js      sinks/cooktops/outlets: presets, shapes, centrelines, snapping
+//   runtime/curves.js       Curves tool: corner radii (inside + outside) and arched edges
 //   runtime/dock.js         iPhone: swipeable dock that folds the tools away
 //   runtime/layout/*        Slabs & layout workspace: slabs + photos, nesting, seams, vein preview
 //
@@ -23,6 +24,7 @@ import legacyJs from './runtime/legacy.js?raw';
 import gesturesJs from './runtime/gestures.js?raw';
 import pieceActionsJs from './runtime/pieceActions.js?raw';
 import cutoutsJs from './runtime/cutouts.js?raw';
+import curvesJs from './runtime/curves.js?raw';
 import dockJs from './runtime/dock.js?raw';
 import layoutCss from './runtime/layout/layout.css?raw';
 import layoutGeomJs from './runtime/layout/geom.js?raw';
@@ -89,7 +91,7 @@ const script = (js: string) => `<script>${js.replace(/<\/script/gi, '<\\/script'
 const HEAD = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">'
   + `<style>${themeCss}\n${layoutCss}</style>`;
 // Each runs in order after the tool; one failing must not take down the others.
-const AFTER = [chromeJs, legacyJs, gesturesJs, pieceActionsJs, cutoutsJs, dockJs, layoutGeomJs, layoutModelJs, layoutViewJs, layoutCropJs, layoutSeamJs]
+const AFTER = [chromeJs, legacyJs, gesturesJs, pieceActionsJs, cutoutsJs, curvesJs, dockJs, layoutGeomJs, layoutModelJs, layoutViewJs, layoutCropJs, layoutSeamJs]
   .map(js => script(`try{${js}}catch(e){console.error("DSC module failed", e)}`)).join('');
 
 /** The full document for one job's iframe. */

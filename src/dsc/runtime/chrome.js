@@ -7,7 +7,7 @@
   var stage = $('stage');
 
   // --- labels -----------------------------------------------------------------
-  var labels = { tRect: 'Draw', tBump: 'Bumps & curves', tFillet: 'Fillet', tOffset: 'Offset', tEdge: 'Edges', tCutout: 'Cutouts', tLayout: 'Slab layout' };
+  var labels = { tRect: 'Draw', tBump: 'Bumps', tFillet: 'Fillet', tOffset: 'Offset', tEdge: 'Edges', tCutout: 'Cutouts', tLayout: 'Slab layout' };
   for (var k in labels) if ($(k)) $(k).textContent = labels[k];
   // Label each options row with the tool it belongs to ("Draw ›"), so it reads as a sub-row.
   var SUB_OF = { drawSubBar: 'tRect', bumpSubBar: 'tBump', filletSubBar: 'tFillet', offsetSubBar: 'tOffset', edgeSubBar: 'tEdge' };

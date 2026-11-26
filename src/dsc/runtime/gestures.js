@@ -49,6 +49,8 @@
   function canPanFrom(p) {
     if (S.tool === 'rect') return false;
     var w = toWorld(p);
+    // Curves: anywhere that isn't a corner / edge to curve moves the view, even over a piece
+    if (S.tool === 'curve') return !(window.DSC_CURVES && DSC_CURVES.hits(w, 'touch'));
     if (pieceAt(w)) return false;
     if ((S.tool === 'edge' || S.tool === 'fillet') && edgeAt(w, 100)) return false;
     return S.tool === 'cutout' || S.tool === 'rotate' || S.tool === 'edge' || S.tool === 'fillet';

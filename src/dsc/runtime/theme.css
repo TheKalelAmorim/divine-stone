@@ -208,3 +208,15 @@ html,body{overscroll-behavior:none;-webkit-text-size-adjust:100%}
 *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:text}
 #stage,#cv,#lwCv,#lwPv,#crCv,#dock,#lwHandle{touch-action:none}
+
+/* ---- Curves tool options row (curves.js) ---- */
+#curveSubBar{display:none;align-items:center}
+#curveSubBar.show{display:flex}
+#curveSubBar .crvArch,#curveSubBar .crvApex{display:none}
+#curveSubBar.arch .crvArch{display:flex}
+#curveSubBar.arch .crvCorner{display:none}
+#curveSubBar.apex .crvApex{display:flex}
+#curveSubBar input{min-height:40px;font-size:14px;border-radius:10px;border:1px solid var(--line);padding:4px 8px}
+.toolStack .toolbar:not(:first-child) #mApex{font-size:12px;color:var(--muted)}
+.toolStack .toolbar:not(:first-child) #mApex.on{color:#047857}
+#mCurve,#curveComingSoon{display:none!important}
