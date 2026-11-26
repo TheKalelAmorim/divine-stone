@@ -9,6 +9,8 @@
 //   a tap that barely moves              never creates a shape; on empty space it deselects
 //   double-tap, hold and drag            one-handed zoom (like Maps): drag up zooms in, down
 //                                        zooms out, around the tapped spot. Never draws.
+//   tools folded away (iPhone dock down) MOVE MODE: one finger only pans; nothing is drawn,
+//                                        selected or edited (pinch / double-tap zoom still work)
 //   trackpad pinch (ctrl + wheel)        zoom.  Two-finger trackpad scroll: pan.
 //   mouse wheel                          zoom toward the pointer
 (function () {
@@ -73,6 +75,10 @@
       }
     }
     if (e.button !== 0) return;
+    if (window.DSC_DOCK && DSC_DOCK.moveOnly()) {   // move mode: this finger just moves the view
+      mode = 'pan'; down = { id: e.pointerId, x: p.x, y: p.y, lx: p.x, ly: p.y, moved: false, moveOnly: true };
+      e.preventDefault(); e.stopImmediatePropagation(); return;
+    }
     mode = null;
     snapshot = JSON.stringify(S.pieces);
     var w = toWorld(p);
@@ -117,7 +123,12 @@
       return;
     }
     if (mode === 'dzoom') { swallow(e); if (touches.size === 0) { mode = null; dz = null; draw(); } return; }   // a view change: nothing to undo
-    if (mode === 'pan') { swallow(e); mode = null; down = null; cv.style.cursor = ''; lastTap = null; return; }
+    if (mode === 'pan') {
+      swallow(e);
+      // in move mode a still tap can start a double-tap-and-drag zoom
+      lastTap = down && down.moveOnly && !down.moved && wasTouch ? { t: Date.now(), x: down.x, y: down.y } : null;
+      mode = null; down = null; cv.style.cursor = ''; return;
+    }
     if (e.type === 'pointercancel') { abandonToolGesture(); down = null; draw(); swallow(e); return; }
     if (down && e.pointerId === down.id) {
       lastTap = wasTouch && !down.moved && e.type === 'pointerup' ? { t: Date.now(), x: down.x, y: down.y } : null;
@@ -135,7 +146,8 @@
     stage.addEventListener(type, function (e) {
       if (e.target !== cv) return;
       e.stopPropagation();
-      if (type === 'touchmove' && e.touches.length > 1 && e.cancelable) e.preventDefault();
+      // no page scroll, bounce or zoom from the canvas, ever
+      if (type === 'touchmove' && e.cancelable) e.preventDefault();
       // Typing a dimension: give the box focus inside the tap so iPhone shows the keyboard.
       if (type === 'touchend') {
         var de = document.getElementById('dimEdit');
@@ -144,6 +156,10 @@
     }, { capture: true, passive: false });
   });
 
+  // Move mode: no clicks reach the tool either (nothing gets selected or opened).
+  ['click', 'dblclick', 'contextmenu'].forEach(function (t) {
+    stage.addEventListener(t, function (e) { if (e.target === cv && window.DSC_DOCK && DSC_DOCK.moveOnly()) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+  });
   // A tap on the canvas must not steal focus from an open dimension box.
   stage.addEventListener('mousedown', function (e) { if (e.target === cv) e.preventDefault(); }, true);
 

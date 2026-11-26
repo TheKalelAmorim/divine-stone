@@ -16,6 +16,20 @@
     var tag = document.createElement('span'); tag.className = 'subOf'; tag.textContent = main.textContent + ' ›';
     el.insertBefore(tag, el.firstChild);
   });
+  // The Pieces & details panel is gone (pieces are on the canvas; totals are on Price).
+  // Its few settings move into the tool rows they belong to:
+  //   Draw ›   Depth (counter width for new runs)      Edges ›  Profile, Splash ft, Splash ht
+  function moveField(id, bar, label, width) {
+    var f = $(id), b = $(bar); if (!f || !b) return;
+    var l = document.createElement('label'); l.className = 'subField';
+    l.innerHTML = '<span class="dimLabel">' + label + '</span>';
+    if (width) f.style.width = width;
+    l.appendChild(f); b.appendChild(l);
+  }
+  moveField('depth', 'drawSubBar', 'Depth (in)', '64px');
+  moveField('edgeSel', 'edgeSubBar', 'Profile');
+  moveField('bsLf', 'edgeSubBar', 'Splash ft', '60px');
+  moveField('bsH', 'edgeSubBar', 'Splash ht (in)', '56px');
   var done = $('layoutClose'); done.textContent = 'Done'; done.classList.remove('danger'); done.classList.add('primary');
 
   // --- on-canvas controls: Fit (bottom left), Undo / Redo (bottom right) -----------
@@ -78,6 +92,9 @@
   function onBox() { resize(); if (autoFit && cv.clientWidth > 50 && cv.clientHeight > 50) fitToPieces(); }
   if (window.ResizeObserver) new ResizeObserver(onBox).observe(stage);
   requestAnimationFrame(onBox);
+
+  // --- iOS: no page zoom / text loupe from the drawing (see theme.css for the CSS side) --
+  ['gesturestart', 'gesturechange'].forEach(function (t) { document.addEventListener(t, function (e) { e.preventDefault(); }, { passive: false }); });
 
   // --- one-time gesture tip on touch screens ------------------------------------
   if (matchMedia('(pointer:coarse)').matches) {

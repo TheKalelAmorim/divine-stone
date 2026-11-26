@@ -29,3 +29,13 @@ body { background: #F8FAFC; color: #0F172A; font-family: Inter, system-ui, sans-
 }
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* Touch locks: no text selection, copy callout or iOS loupe when tapping / holding / dragging.
+   Typing fields stay selectable. */
+html, body { overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+* { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, select, [contenteditable] { -webkit-user-select: text; user-select: text; }
+/* On Draw and Layout the page itself never scrolls or bounces (that bounce showed as a gray
+   bar under the step bar): only the canvas moves. */
+html.canvas-lock, html.canvas-lock body { overflow: hidden; height: 100%; overscroll-behavior: none; }
+html.canvas-lock iframe { touch-action: none; }

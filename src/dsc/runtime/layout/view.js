@@ -271,7 +271,7 @@
 
   // ---------- view controls ----------
   function fit() {
-    arrange();
+    arrange(); seatUnplaced(M.parts());   // tray pieces need a spot before they can be framed
     var pts = [];
     M.data.slabs.forEach(function (s) { var o = origins[s.id]; pts.push(o, { x: o.x + s.w, y: o.y + s.h }); });
     M.parts().forEach(function (p) { var P = sheetPts(p); if (P) pts = pts.concat(P); });

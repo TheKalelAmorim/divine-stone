@@ -25,6 +25,16 @@ export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) 
     document.body.dataset.immersive = '1';
     return () => { delete document.body.dataset.immersive; };
   }, []);
+  // Draw / Layout: lock the page so only the canvas moves (no rubber-band bounce or scroll
+  // that would slide the canvas under the step bar and show a gray gap).
+  useEffect(() => {
+    if (!onCanvas(tab)) return;
+    const html = document.documentElement;
+    html.classList.add('canvas-lock'); window.scrollTo(0, 0);
+    const stop = (e: TouchEvent) => { if (e.cancelable && !(e.target as Element).closest?.('.overflow-x-auto')) e.preventDefault(); };
+    document.addEventListener('touchmove', stop, { passive: false });
+    return () => { html.classList.remove('canvas-lock'); document.removeEventListener('touchmove', stop); };
+  }, [tab]);
   const job = jobs.find(j => j.id === jobId);
   if (!job) return <p className="p-6">This job no longer exists. <button className="text-mint-700" onClick={back}>Back to jobs</button></p>;
   const client = clients.find(c => c.id === job.clientId);
