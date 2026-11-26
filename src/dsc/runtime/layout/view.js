@@ -13,6 +13,11 @@
 //                        handle above the tools: swipe up once for a 50/50 split, again for full
 //                        screen; swipe down to step back. Pinch to look closer; it snaps back.
 //   Tools:               where the Draw tools are (bottom bar on iPhone, left rail on iPad).
+//                        On iPhone they fold away like the Draw tools: one handle is a ladder —
+//                        swipe down folds the tools (MOVE MODE: one finger only moves around, no
+//                        piece or seam can be dragged by accident); swipe up brings them back,
+//                        again opens the preview half way, again full screen. The tools follow
+//                        the finger while dragging and snap open / shut on release.
 //
 // Cutouts (sinks, cooktops…) show as holes in the parts, so seams can run through them.
 // Gestures: one finger on a part moves it, on empty space pans; two fingers pan + zoom;
@@ -43,7 +48,7 @@
         '<div class="lwPrev" id="lwPrev"><canvas id="lwPv"></canvas></div>' +
       '</div>' +
     '</div>' +
-    '<div class="lwTools" id="lwTools">' +
+    '<div id="lwToolWrap"><div class="lwTools" id="lwTools">' +
       '<div class="lwToolRow" role="group" aria-label="Layout tools">' +
         '<button type="button" data-mode="move" class="on">Move</button><button type="button" data-mode="seam">Seam</button>' +
         '<button type="button" id="lwAddSlab">+ Slab</button><button type="button" id="lwNest">Auto-nest</button>' +
@@ -51,7 +56,7 @@
       '</div>' +
       '<div class="lwSubRow lwSeamSeg" role="group" aria-label="Seam type">' +
         '<button type="button" data-sub="square" class="on">90° / corner</button><button type="button" data-sub="free">Free</button></div>' +
-    '</div>' +
+    '</div></div>' +
     '<input type="file" id="lwFile" accept="image/*" hidden>';
   document.body.appendChild(root);
   // Fit button: same icon as the drawing's; Undo / Redo from chrome.js (shared with the drawing)
@@ -465,19 +470,88 @@
     if (tapped) return setDrawer(drawer === 0 ? 1 : drawer === 1 ? 0 : 1);
     if (dy < -28) setDrawer(drawer + 1); else if (dy > 28) setDrawer(drawer - 1);
   }
+
+  // ---------- tool drawer (iPhone): fold the tools away, like the Draw tools ----------
+  var phoneMQ = matchMedia('(max-width:699px)');
+  var KEY_TOOLS = 'dsc-lw-tools-min', EASE = 'cubic-bezier(.22,1,.36,1)';
+  var toolsMin = false; try { toolsMin = localStorage.getItem(KEY_TOOLS) === '1'; } catch (_) {}
+  var twrap = $('lwToolWrap'), toolsEl = $('lwTools'), tAnim = 0;
+  root.classList.toggle('tools-min', toolsMin);
+  /** Tools folded on iPhone: one finger only moves around the sheet. */
+  function moveOnly() { return phoneMQ.matches && toolsMin; }
+  function setToolsMin(on, quiet) {
+    var was = toolsMin; toolsMin = on; root.classList.toggle('tools-min', on);
+    try { localStorage.setItem(KEY_TOOLS, on ? '1' : '0'); } catch (_) {}
+    if (on) { if (seamTool()) seamTool().cancel(); selPart = null; hidePanel(); }
+    if (!quiet && was !== on && isOpen) toast(on ? 'Move mode · swipe up to edit' : 'Edit mode');
+  }
+  function toolsFull() { return toolsEl.offsetHeight; }
+  /** Slide the tools open or shut from their current (or given) height. */
+  function slideTools(open, fromH, ms) {
+    if (!phoneMQ.matches) { setToolsMin(!open); return; }
+    clearTimeout(tAnim);
+    var from = fromH != null ? fromH : twrap.getBoundingClientRect().height;
+    setToolsMin(!open);
+    var to = open ? toolsFull() : 0;
+    twrap.style.transition = 'none'; twrap.style.height = from + 'px'; void twrap.offsetHeight;
+    var d = ms || Math.round(Math.max(140, Math.min(240, Math.abs(to - from) * 1.6)));
+    twrap.style.transition = 'height ' + d + 'ms ' + EASE; twrap.style.height = to + 'px';
+    tAnim = setTimeout(function () { twrap.style.transition = ''; twrap.style.height = ''; render(); }, d + 30);
+  }
+  // A drag that moves the tools: follows the finger, then snaps (a flick is enough).
+  function followStart(y) { clearTimeout(tAnim); twrap.style.transition = 'none'; return { h0: twrap.getBoundingClientRect().height, samples: [{ y: y, t: performance.now() }] }; }
+  function followMove(f, y, dy) {
+    var max = toolsFull(), h = f.h0 - dy;
+    if (h > max) h = max + (h - max) * 0.25; if (h < 0) h = 0;
+    twrap.style.height = h + 'px';
+    f.samples.push({ y: y, t: performance.now() }); if (f.samples.length > 5) f.samples.shift();
+    render();
+  }
+  function followEnd(f) {
+    var s0 = f.samples[0], s1 = f.samples[f.samples.length - 1], v = (s1.y - s0.y) / Math.max(1, s1.t - s0.t);
+    var h = twrap.getBoundingClientRect().height, open = v < -0.35 ? true : v > 0.35 ? false : h > toolsFull() / 2;
+    slideTools(open, h, Math.abs(v) > 0.35 ? 160 : null);
+  }
+
+  // The handle: a ladder. Down from the plain view folds the tools (following the finger);
+  // up from folded brings them back; otherwise up / down steps the preview as before.
   var hs = null;
-  $('lwHandle').addEventListener('pointerdown', function (e) { hs = { y: e.clientY, x: e.clientX }; try { this.setPointerCapture(e.pointerId); } catch (_) {} });
-  $('lwHandle').addEventListener('pointerup', function (e) {
-    if (!hs) return; var dy = e.clientY - hs.y, dx = e.clientX - hs.x; hs = null;
-    swipeStep(dy, Math.abs(dy) < 10 && Math.abs(dx) < 10);
+  $('lwHandle').addEventListener('pointerdown', function (e) { hs = { y: e.clientY, x: e.clientX, follow: null }; try { this.setPointerCapture(e.pointerId); } catch (_) {} });
+  $('lwHandle').addEventListener('pointermove', function (e) {
+    if (!hs) return;
+    var dy = e.clientY - hs.y;
+    if (!hs.follow && phoneMQ.matches && drawer === 0 && ((dy > 6 && !toolsMin) || (dy < -6 && toolsMin))) hs.follow = followStart(hs.y);
+    if (hs.follow) followMove(hs.follow, e.clientY, dy);
   });
-  $('lwHandle').addEventListener('pointercancel', function () { hs = null; });
+  $('lwHandle').addEventListener('pointerup', function (e) {
+    if (!hs) return; var dy = e.clientY - hs.y, dx = e.clientX - hs.x, h = hs; hs = null;
+    if (h.follow) return followEnd(h.follow);
+    if (Math.abs(dy) < 10 && Math.abs(dx) < 10) { if (toolsMin && phoneMQ.matches) return slideTools(true); return swipeStep(0, true); }
+    swipeStep(dy, false);
+  });
+  $('lwHandle').addEventListener('pointercancel', function () { if (hs && hs.follow) followEnd(hs.follow); hs = null; });
   $('lwHandle').addEventListener('keydown', function (e) {
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); swipeStep(0, true); }
-    if (e.key === 'ArrowUp') { e.preventDefault(); setDrawer(drawer + 1); }
-    if (e.key === 'ArrowDown') { e.preventDefault(); setDrawer(drawer - 1); }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (toolsMin && phoneMQ.matches) slideTools(true); else swipeStep(0, true); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); if (toolsMin && phoneMQ.matches) slideTools(true); else setDrawer(drawer + 1); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); if (drawer === 0 && phoneMQ.matches) slideTools(false); else setDrawer(drawer - 1); }
   });
   ['touchstart', 'touchmove'].forEach(function (t) { $('lwHandle').addEventListener(t, function (e) { if (e.cancelable) e.preventDefault(); }, { passive: false }); });
+  // Dragging the tool rows up / down moves them too (sideways still scrolls the row).
+  var tg = null;
+  twrap.addEventListener('touchstart', function (e) {
+    if (!phoneMQ.matches || e.touches.length !== 1) { tg = null; return; }
+    var t = e.touches[0]; tg = { x0: t.clientX, y0: t.clientY, lock: null };
+  }, { passive: true });
+  twrap.addEventListener('touchmove', function (e) {
+    if (!tg) return;
+    var t = e.touches[0], dx = t.clientX - tg.x0, dy = t.clientY - tg.y0;
+    if (!tg.lock) { if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return; tg.lock = Math.abs(dy) > Math.abs(dx) ? 'v' : 'h'; if (tg.lock === 'v') tg.f = followStart(tg.y0); }
+    if (tg.lock !== 'v') return;
+    if (e.cancelable) e.preventDefault();
+    followMove(tg.f, t.clientY, dy);
+  }, { passive: false });
+  twrap.addEventListener('touchend', function () { if (tg && tg.lock === 'v') followEnd(tg.f); tg = null; });
+  twrap.addEventListener('touchcancel', function () { if (tg && tg.lock === 'v') followEnd(tg.f); tg = null; });
 
   // ---------- removing a seam: tap it in Seam mode ----------
   function placeSeamChip() {
@@ -560,6 +634,10 @@
     }
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     try { cvs.setPointerCapture(e.pointerId); } catch (_) {}
+    if (moveOnly()) {   // tools folded: this finger only moves around the sheet
+      drag = { kind: 'pan', from: s, px: view.px, py: view.py, moved: false, id: e.pointerId, sx: s.x, sy: s.y, slab: null, moveOnly: true };
+      return;
+    }
     var sp = selectedPart();
     if (sp && mode === 'move') {
       var hp = handlePos(sheetPts(sp));
@@ -621,6 +699,7 @@
     // a quick one-finger tap may be the first half of a double-tap-and-drag zoom
     lastTap = e.pointerType === 'touch' && !dr.moved && (dr.kind === 'pan' || dr.kind === 'move') ? { t: Date.now(), x: dr.sx, y: dr.sy } : null;
     if (dr.kind === 'pan') {
+      if (dr.moveOnly) return render();   // move mode: taps don't select or open anything
       if (!dr.moved && onAddCard(dr.from)) { lastTap = null; $('lwAddSlab').onclick(); return; }
       if (!dr.moved) { selPart = null; selSlab = dr.slab ? dr.slab.id : null; if (selSlab) slabPanel(); else hidePanel(); }
       return render();
@@ -718,7 +797,7 @@
   }, true);
   $('tLayout').onclick = open;
   window.addEventListener('resize', function () { if (isOpen) render(); });
-  if (window.ResizeObserver) new ResizeObserver(function () { if (isOpen) render(); }).observe(root);
+  if (window.ResizeObserver) { var ro = new ResizeObserver(function () { if (isOpen) render(); }); ro.observe(root); ro.observe(sheet); }
   M.onChange(function () {
     if (!isOpen) return;
     if (selPart && !M.parts().some(function (x) { return x.key === selPart; })) selPart = null; // undone away
@@ -739,7 +818,8 @@
 
   window.DSC_LAYOUT_VIEW = {
     open: open, close: close, render: render, fit: fit, isOpen: function () { return isOpen; },
-    drawer: function () { return drawer; }, setDrawer: setDrawer, previewZoom: function () { return pvz.k; },
+    drawer: function () { return drawer; }, setDrawer: setDrawer,
+    toolsFolded: function () { return toolsMin; }, slideTools: slideTools, moveOnly: moveOnly, previewZoom: function () { return pvz.k; },
     /** Sheet inches -> canvas px, and a part's outline on the sheet (for tests / later modules). */
     toScreen: function (p) { return toS(p); },
     slabOrigin: function (id) { arrange(); return origins[id]; },

@@ -38,7 +38,7 @@
 #lwPv{display:block;width:100%;height:100%;touch-action:none}
 #lw.drawer1 .lwDrawer{flex:1 1 0}
 #lw.drawer1 .lwPrev,#lw.drawer2 .lwPrev{display:block}
-#lw.drawer2 .lwSheet,#lw.drawer2 .lwTools{display:none}
+#lw.drawer2 .lwSheet,#lw.drawer2 #lwToolWrap{display:none}
 #lw.drawer2 .lwDrawer{flex:1;border-top:0;padding-bottom:env(safe-area-inset-bottom,0px)}
 
 #lwStatus{position:absolute;left:8px;top:8px;background:#fff;border:1px solid #E2E8F0;border-radius:999px;padding:4px 10px;font-size:12px;color:#334155;box-shadow:0 2px 8px rgba(15,23,42,.06)}
@@ -117,3 +117,12 @@
 
 /* iPad: the preview handle is the bottom edge of the screen (no price bar below any more) */
 @media (min-width:700px){ .lwDrawer{padding-bottom:env(safe-area-inset-bottom,0px)} }
+
+/* Tool drawer (view.js): on iPhone the tools fold away like the Draw tools; iPad keeps its rail */
+#lwToolWrap{display:contents}
+@media (max-width:699px){
+  #lwToolWrap{display:block;overflow:hidden;flex-shrink:0;background:#fff;will-change:height}
+  #lw.tools-min #lwToolWrap{height:0}
+  #lw.tools-min .lwDrawer{padding-bottom:env(safe-area-inset-bottom,0px)}
+  #lw.tools-min .lwGrip{background:#94A3B8}
+}
