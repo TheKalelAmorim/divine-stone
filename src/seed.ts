@@ -52,7 +52,7 @@ export function toDsc(pieces: Piece[], edgeIdx: number, fields: Record<string, s
   const bs = (+(fields.bsLf ?? 0)) * (+(fields.bsH ?? 4) / 12);
   const t = takeoff(pieces);
   return {
-    state: { pieces: dscPieces, nextId: pieces.length + 1, units: 'ftin', magnetMode: 'both', matIdx: 1, edgeIdx, fields: { matRate: '55', edgeRate: '0', ...fields } },
+    state: { pieces: dscPieces, nextId: pieces.length + 1, units: 'in', magnetMode: 'both', matIdx: 1, edgeIdx, fields: { matRate: '55', edgeRate: '0', ...fields } },
     takeoff: { ...t, splashSqFt: bs, totalSqFt: t.counterSqFt + bs },
     packedSlabs: 0, slabSize: [126, 63], clientTotal: 0, profile: DSC_EDGES[edgeIdx],
   };

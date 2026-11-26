@@ -15,6 +15,23 @@ export const PATCHES: Patch[] = [
     from: 'try{ const raw=localStorage.getItem(KEY); if(raw) load(JSON.parse(raw)); }catch(e){}',
     to: 'try{ if(window.DSC_INIT) load(window.DSC_INIT); }catch(e){}' },
 
+  // --- units: inches by default (shop standard); the ft + in toggle stays -------------
+  { why: 'New drawings show plain inches',
+    from: 'units: "ftin",       // "ftin" | "in"',
+    to: 'units: "in",         // "ftin" | "in" (inches by default)' },
+  { why: 'The units button names what is showing (inches) before any job loads',
+    from: '<button id="tUnits" title="Toggle units">ft + in</button>',
+    to: '<button id="tUnits" title="Toggle units">inches</button>' },
+  { why: 'Remember when the units were picked on purpose',
+    from: 'S.units = S.units==="ftin" ? "in" : "ftin";',
+    to: 'S.units = S.units==="ftin" ? "in" : "ftin"; S.unitsSet = true;' },
+  { why: 'Save that choice with the job',
+    from: 'units:S.units, magnetMode',
+    to: 'units:S.units, unitsSet:!!S.unitsSet, magnetMode' },
+  { why: 'Older jobs saved ft + in only because it was the old default: open them in inches too',
+    from: 'if(data.units) S.units=data.units;',
+    to: 'if(data.units && data.unitsSet){ S.units=data.units; S.unitsSet=true; }' },
+
   // --- dimension editing works in every tool except Bumps -----------------------
   { why: 'Width boxes stay editable outside the Draw tool',
     from: '  const locked = dimsLocked();\n  const u = unitDirs(pc.path);',
