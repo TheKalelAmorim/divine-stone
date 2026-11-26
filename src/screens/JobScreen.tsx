@@ -43,9 +43,11 @@ export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) 
 
   return (
     <div className={onCanvas(tab) ? '' : 'space-y-3 pb-20'}>
-      {/* One compact bar on every step: back · steps (job title alongside on iPad).
+      {/* One compact bar on every step, at the very top of the screen (under the iPhone status
+          bar, never below a gap): back · steps (job title alongside on iPad).
           Undo / Redo float on the canvas itself, on Draw and Layout. */}
-      <div className="sticky top-[env(safe-area-inset-top,0px)] z-10 -mx-3 flex min-h-[52px] items-center gap-0.5 bg-canvas/95 px-0.5 py-1 backdrop-blur sm:mx-0 sm:gap-3 sm:px-0">
+      <div className="bleed sticky top-0 z-10 border-b border-line bg-white/95 backdrop-blur" style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
+        <div className="mx-auto flex min-h-[52px] max-w-7xl items-center gap-0.5 px-1 py-1 sm:gap-3 sm:px-4">
         <button onClick={back} aria-label="Back to jobs" className="grid shrink-0 place-items-center rounded-xl text-xl text-mint-700 sm:hidden">←</button>
         <div className="hidden min-w-0 shrink sm:block">
           <button onClick={back} className="text-sm font-medium text-mint-700" style={{ minHeight: 0 }}>← Jobs</button>
@@ -53,6 +55,7 @@ export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) 
           <div className="truncate text-xs text-slate-500">{client?.name}</div>
         </div>
         <div className="no-scrollbar min-w-0 flex-1 overflow-x-auto sm:ml-auto sm:max-w-xl"><Segmented compact value={tab} onChange={setTab} options={STEPS.map(s => ({ v: s.v, label: s.short }))} /></div>
+      </div>
       </div>
 
       {/* straight under the step bar: no gap, so the canvas gets the full height */}

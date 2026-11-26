@@ -50,5 +50,5 @@ export function DscQuoting({ job, view, onSave, onUi, cmdRef }: {
     return () => window.removeEventListener('message', onMsg);
   }, [job.id, cmdRef]);
 
-  return <iframe ref={frame} title="Countertop drawing" srcDoc={doc} onLoad={showView} style={{ height }} className="bleed block border-t border-line bg-canvas" />;
+  return <iframe ref={frame} title="Countertop drawing" srcDoc={doc} onLoad={showView} style={{ height }} className="bleed block bg-canvas" />;
 }

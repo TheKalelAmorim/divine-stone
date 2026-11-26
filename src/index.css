@@ -21,9 +21,11 @@ body { background: #F8FAFC; color: #0F172A; font-family: Inter, system-ui, sans-
 /* Full-screen drawing on iPhone: the app header steps aside while on Draw. */
 /* "Compact" = iPhone in either orientation (narrow, or short in landscape). */
 .compact-only { display: none !important; }
+/* Inside a job (every device): the app header steps aside, so the job's step bar is the very
+   top of the screen and Draw / Layout get all the height. ← goes back to Jobs. */
+body[data-immersive] .app-header { display: none; }
+body[data-immersive] .app-main { padding-top: 0; padding-bottom: 0; }
 @media (max-width: 639px), (max-height: 500px) {
-  body[data-immersive] .app-header { display: none; }
-  body[data-immersive] .app-main { padding-top: 0; padding-bottom: 0; }
   .compact-only { display: flex !important; }
   .wide-only { display: none !important; }
 }
