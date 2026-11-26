@@ -6,8 +6,10 @@ export interface DscUi { canUndo: boolean; canRedo: boolean }
 export type DscCmd = 'undo' | 'redo';
 
 /** Your DSC Quoting tool, running edge to edge as this job's drawing surface. */
-export function DscQuoting({ job, view, onSave, onUi, cmdRef }: {
+export function DscQuoting({ job, view, material = '', onSave, onUi, cmdRef }: {
   job: Job; view: 'draw' | 'layout'; onSave: (d: DscSave) => void;
+  /** The job's material and thickness, shown on the slab cards in Layout. */
+  material?: string;
   /** Optional: undo/redo state out, and a way to send undo/redo in (the tool also has its own buttons). */
   onUi?: (ui: DscUi) => void; cmdRef?: MutableRefObject<(cmd: DscCmd) => void>;
 }) {
@@ -15,8 +17,14 @@ export function DscQuoting({ job, view, onSave, onUi, cmdRef }: {
   // Which screen of the tool to show: the drawing (Draw tab) or Slabs & layout (Layout tab).
   const viewRef = useRef(view);
   viewRef.current = view;
-  const showView = () => frame.current?.contentWindow?.postMessage({ type: 'dsc-cmd', cmd: 'view', view: viewRef.current }, '*');
-  useEffect(showView, [view]);
+  const matRef = useRef(material);
+  matRef.current = material;
+  const showView = () => {
+    const w = frame.current?.contentWindow; if (!w) return;
+    w.postMessage({ type: 'dsc-cmd', cmd: 'material', label: matRef.current }, '*');
+    w.postMessage({ type: 'dsc-cmd', cmd: 'view', view: viewRef.current }, '*');
+  };
+  useEffect(showView, [view, material]);
   const cb = useRef({ onSave, onUi });
   cb.current = { onSave, onUi };
   // Built once per job: rebuilding would reload the tool and drop undo history.

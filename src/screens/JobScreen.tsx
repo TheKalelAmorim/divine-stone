@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Job, JobStatus, REFERRALS, Referral } from '../types';
+import { Job, JobStatus, REFERRALS, Referral, THICKNESS_LABEL, jobThickness } from '../types';
 import { useStore } from '../store';
 import { quoteFor } from '../lib/pricingEngine';
 import { DscQuoting } from './DscQuoting';
@@ -39,6 +39,8 @@ export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) 
   if (!job) return <p className="p-6">This job no longer exists. <button className="text-mint-700" onClick={back}>Back to jobs</button></p>;
   const client = clients.find(c => c.id === job.clientId);
   const q = quoteFor(job, settings);
+  const mat = settings.materials.find(m => m.id === job.pricing.materialId) ?? settings.materials[0];
+  const materialLabel = mat ? `${mat.name} · ${THICKNESS_LABEL[jobThickness(mat, job.pricing.thicknessMm)]}` : '';
   const save = (patch: Partial<Job>) => saveJob({ ...job, ...patch });
 
   return (
@@ -59,7 +61,7 @@ export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) 
       </div>
 
       {/* straight under the step bar: no gap, so the canvas gets the full height */}
-      {onCanvas(tab) && <DscQuoting job={job} view={tab === 'slabs' ? 'layout' : 'draw'} onSave={dsc => save({ dsc })} />}
+      {onCanvas(tab) && <DscQuoting job={job} view={tab === 'slabs' ? 'layout' : 'draw'} material={materialLabel} onSave={dsc => save({ dsc })} />}
       {tab === 'send' && (
         <div className="mx-auto max-w-2xl space-y-4">
           <Card className="space-y-3">

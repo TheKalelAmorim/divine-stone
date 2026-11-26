@@ -1,6 +1,10 @@
 // Slab & Layout workspace (replaces the tool's old Slab Layout view).
 //
-//   Sheet (left / top):  slabs stacked top to bottom with their photos, an "Unplaced" tray, and every part.
+//   Sheet:               a bounded page anchored at its top-left corner (it can't be dragged
+//                        past it; zoomed out, everything fits the width). At the top, the
+//                        "Unplaced" tray: pieces in rows that wrap. Under it, a feed of slab
+//                        cards, one per slab, ending in a "+ Add slab" card. Drag a piece
+//                        from the tray down onto a slab (near the bottom edge the feed scrolls).
 //                        Drag parts onto slabs (edges snap flush to slab sides and other
 //                        parts), turn them with the ↻ handle (snaps square), seam them (seamTool.js).
 // Slab sizes are in inches only. Slab photos are framed with crop.js.
@@ -17,7 +21,11 @@
 (function () {
   var M = DSC_LAYOUT, G = DSC_GEOM;
   var $ = function (id) { return document.getElementById(id); };
-  var GAP = 14;                    // inches between slabs on the sheet
+  var GAP = 24;                    // inches between slab cards (room for each card's title)
+  var TRAY_TOP = 10, TRAY_PAD = 3, TRAY_GAP = 3;   // tray box: top, inner padding, gap between pieces
+  var EDGE_M = 14, TOP_M = 40, BOTTOM_M = 66;   // screen px kept clear around the page (top: status pill; bottom: Fit / Undo)
+  var ext = { w: 120, h: 100 };    // the page's size in inches (set by arrange)
+  var tray = { x: 0, y: TRAY_TOP, w: 120, h: 16, n: 0 }, addCard = null;
   var SNAP_PX = 12, ROT_SNAP = 4 * Math.PI / 180;
 
   // ---------- DOM ----------
@@ -76,19 +84,55 @@
   function pos(e, el) { var r = (el || cvs).getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
 
   // ---------- arrangement on the sheet ----------
-  /** Slabs stack top to bottom, one under the other (room above each for its name). */
-  function arrange() {
+  /**
+   * Lay out the page from its top-left corner: the tray (unplaced pieces in rows that wrap),
+   * then the slab cards top to bottom, then the "+ Add slab" card. Tray pieces are re-seated
+   * every time (a piece dropped anywhere off the slabs goes back into the tray's rows).
+   */
+  function arrange(list) {
+    list = list || M.parts();
     origins = {};
-    var y = 0;
-    M.data.slabs.forEach(function (s) { origins[s.id] = { x: 0, y: y }; y += s.h + GAP; });
+    var widest = M.data.slabs.reduce(function (m, s) { return Math.max(m, s.w); }, 0) || 126;
+    var dragKey = drag && drag.part && drag.kind !== 'pan' ? drag.part.key : null;
+    var inTray = list.filter(function (p) { var pl = M.placement(p); return !pl || !pl.slab || !M.slab(pl.slab); });
+    var shapes = inTray.map(function (p) {
+      var pl = M.placement(p), ang = pl && !pl.slab ? pl.ang : -G.mainAngle(p.pts);
+      return { p: p, ang: ang, bb: G.bbox(p.pts.map(function (q) { return G.place(q, p.c, ang, { x: 0, y: 0 }); })) };
+    });
+    var TW = Math.max(widest, 96, shapes.reduce(function (m, t) { return Math.max(m, t.bb.w + TRAY_PAD * 2); }, 0));
+    // spacing is set in screen px at the zoomed-out view, so cards sit the same distance apart on
+    // iPhone and iPad (in inches it would grow with the zoom)
+    var z0 = Math.max(0.3, (cvs.clientWidth - EDGE_M * 2) / TW);
+    GAP = Math.min(40, Math.max(8, 60 / z0)); TRAY_TOP = Math.min(14, Math.max(4, 22 / z0));
+    var x = TRAY_PAD, y = TRAY_TOP + TRAY_PAD, rowH = 0;
+    shapes.forEach(function (t) {
+      if (x > TRAY_PAD && x + t.bb.w > TW - TRAY_PAD) { x = TRAY_PAD; y += rowH + TRAY_GAP; rowH = 0; }   // wrap
+      if (t.p.key !== dragKey) M.data.place[t.p.key] = { slab: null, x: x - t.bb.x0, y: y - t.bb.y0, ang: t.ang };
+      x += t.bb.w + TRAY_GAP; rowH = Math.max(rowH, t.bb.h);
+    });   // saved with the next change; no re-render needed
+    tray = { x: 0, y: TRAY_TOP, w: TW, h: shapes.length ? (y + rowH + TRAY_PAD) - TRAY_TOP : 16, n: shapes.length };
+    var sy = tray.y + tray.h + GAP, last = null;
+    M.data.slabs.forEach(function (s) { origins[s.id] = { x: 0, y: sy }; sy += s.h + GAP; last = s; });
+    addCard = { x: 0, y: last ? sy - GAP + Math.min(16, 20 / z0) : sy, w: last ? last.w : TW, h: 18 };
+    ext = { w: Math.max(TW, widest), h: addCard.y + Math.max(addCard.h, 44 / z0) + 60 / z0 };   // clear of Fit / Undo at the end
   }
+  /** Keep the page anchored: never past its top-left corner, never scrolled beyond its end. */
+  function clampView() {
+    var W = cvs.clientWidth, H = cvs.clientHeight;
+    view.z = Math.max(minZoom(), Math.min(14, view.z));
+    var cw = ext.w * view.z, ch = ext.h * view.z;
+    view.px = cw + EDGE_M * 2 <= W ? EDGE_M : Math.min(EDGE_M, Math.max(W - EDGE_M - cw, view.px));
+    view.py = ch + TOP_M + BOTTOM_M <= H ? TOP_M : Math.min(TOP_M, Math.max(H - BOTTOM_M - ch, view.py));
+  }
+  /** Zoomed all the way out = the page's width fills the screen. */
+  function minZoom() { return Math.max(0.3, Math.min(14, (cvs.clientWidth - EDGE_M * 2) / Math.max(ext.w, 1))); }
   /** Tap target for a slab's name label above it, so a slab covered in pieces can still be edited. */
   function slabLabel(s) { return s.name + ' · ' + inches(s.w) + ' × ' + inches(s.h) + '  ✎'; }
   function slabLabelAt(sp) {
     c2.font = '600 12px Inter, system-ui, sans-serif';
     return M.data.slabs.find(function (s) {   // just the label text, so strokes near a slab edge still work
       var a = toS(origins[s.id]), w = c2.measureText(slabLabel(s)).width + 10;
-      return sp.x >= a.x - 6 && sp.x <= a.x + w && sp.y >= a.y - 22 && sp.y <= a.y - 1;
+      return sp.x >= a.x - 8 && sp.x <= a.x + w && sp.y >= a.y - 30 && sp.y <= a.y - 1;
     }) || null;
   }
   /** Part outline on the sheet (absolute), from its placement. */
@@ -97,21 +141,6 @@
     var pts = M.placedPts(part, pl); if (!pts) return null;
     var o = pl.slab && origins[pl.slab];
     return o ? pts.map(function (p) { return { x: p.x + o.x, y: p.y + o.y }; }) : pts;
-  }
-  /** Give tray parts a spot above the slabs the first time they're seen. */
-  function seatUnplaced(list) {
-    var x = 0;
-    list.forEach(function (p) {
-      var pl = M.placement(p);
-      if (pl && (!pl.slab || M.slab(pl.slab))) { if (!pl.slab) { var b = G.bbox(sheetPts(p)); x = Math.max(x, b.x1 + 4); } return; }
-    });
-    list.forEach(function (p) {
-      var pl = M.placement(p);
-      if (pl && (!pl.slab || M.slab(pl.slab))) return;
-      var ang = -G.mainAngle(p.pts), shape = p.pts.map(function (q) { return G.place(q, p.c, ang, { x: 0, y: 0 }); }), bb = G.bbox(shape);
-      M.data.place[p.key] = { slab: null, x: x - bb.x0, y: -GAP - bb.y1, ang: ang };
-      x += bb.w + 4;
-    });   // saved with the next change; no re-render needed
   }
   function slabAt(w) {
     return M.data.slabs.find(function (s) { var o = origins[s.id]; return w.x >= o.x && w.y >= o.y && w.x <= o.x + s.w && w.y <= o.y + s.h; }) || null;
@@ -132,29 +161,40 @@
     if (!isOpen) return;
     var size = sizeCanvas(cvs, c2);
     c2.fillStyle = '#F1F5F9'; c2.fillRect(0, 0, size.w, size.h);
-    arrange();
-    var list = M.parts(); seatUnplaced(list);
+    var list = M.parts(); arrange(list); clampView();
     var bad = M.problems(list);
 
-    // tray
-    var tray = list.filter(function (p) { var pl = M.placement(p); return pl && !pl.slab; });
-    if (tray.length) {
-      var tb = G.bbox([].concat.apply([], tray.map(function (p) { return sheetPts(p); })));
-      var a = toS({ x: tb.x0 - 3, y: tb.y0 - 3 }), b = toS({ x: tb.x1 + 3, y: tb.y1 + 3 });
-      c2.setLineDash([6, 5]); c2.strokeStyle = '#94A3B8'; c2.lineWidth = 1; c2.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y); c2.setLineDash([]);
-      label(c2, 'Unplaced — drag onto a slab', a.x, a.y - 8, '#64748B', 'left');
-    }
-    // slabs
+    // tray: unplaced pieces, in rows
+    var ta = toS({ x: tray.x, y: tray.y }), tbp = toS({ x: tray.x + tray.w, y: tray.y + tray.h });
+    c2.save(); c2.setLineDash([6, 5]); c2.strokeStyle = '#94A3B8'; c2.lineWidth = 1; c2.fillStyle = 'rgba(255,255,255,.55)';
+    roundRect(c2, ta.x, ta.y, tbp.x - ta.x, tbp.y - ta.y, 10); c2.fill(); c2.stroke(); c2.restore();
+    label(c2, tray.n ? 'Unplaced · ' + tray.n + (tray.n === 1 ? ' piece' : ' pieces') + ' · drag onto a slab' : 'Unplaced', ta.x, ta.y - 9, '#64748B', 'left');
+    if (!tray.n) label(c2, 'All pieces are on slabs — drag one here to take it off', (ta.x + tbp.x) / 2, (ta.y + tbp.y) / 2, '#94A3B8', 'center');
+    // slabs: a feed of cards
+    var matLabel = window.DSC_MATERIAL || '';
     M.data.slabs.forEach(function (s) {
-      var o = origins[s.id], a = toS(o), w = s.w * view.z, h = s.h * view.z, im = img(s.img);
+      var o = origins[s.id], a = toS(o), w = s.w * view.z, h = s.h * view.z, im = img(s.img), on = selSlab === s.id;
+      c2.save();   // the card behind the slab, with its title
+      c2.shadowColor = 'rgba(15,23,42,.10)'; c2.shadowBlur = 12; c2.shadowOffsetY = 2; c2.fillStyle = '#fff';
+      roundRect(c2, a.x - 8, a.y - 30, w + 16, h + 38, 12); c2.fill(); c2.restore();
       c2.save();
+      if (on) { c2.strokeStyle = '#10B981'; c2.lineWidth = 2; roundRect(c2, a.x - 8, a.y - 30, w + 16, h + 38, 12); c2.stroke(); }
       if (im) { c2.globalAlpha = 0.42; drawSlabImg(c2, im, s, a.x, a.y, w, h); c2.globalAlpha = 1; }
       else { c2.fillStyle = '#E2E8F0'; c2.fillRect(a.x, a.y, w, h); }
-      c2.lineWidth = selSlab === s.id ? 3 : 1.5; c2.strokeStyle = selSlab === s.id ? '#059669' : '#64748B'; c2.strokeRect(a.x, a.y, w, h);
+      c2.lineWidth = on ? 2.5 : 1.25; c2.strokeStyle = on ? '#059669' : '#64748B'; c2.strokeRect(a.x, a.y, w, h);
       c2.restore();
-      var n = M.slabParts(s.id, list).length;
-      label(c2, slabLabel(s), a.x, a.y - 9, selSlab === s.id ? '#047857' : '#0F172A', 'left');
+      label(c2, slabLabel(s), a.x, a.y - 14, on ? '#047857' : '#0F172A', 'left');
+      if (matLabel) { c2.font = '500 11px Inter, system-ui, sans-serif'; var lw = c2.measureText(slabLabel(s)).width;
+        c2.font = '500 11px Inter, system-ui, sans-serif'; c2.textAlign = 'right'; c2.fillStyle = '#64748B'; c2.textBaseline = 'middle';
+        if (w - lw > c2.measureText(matLabel).width + 24) c2.fillText(matLabel, a.x + w, a.y - 14); }
     });
+    // "+ Add slab" card at the end of the feed
+    if (addCard) {
+      var ca = toS(addCard), cw2 = addCard.w * view.z, ch2 = addCard.h * view.z;
+      c2.save(); c2.setLineDash([6, 5]); c2.strokeStyle = '#10B981'; c2.lineWidth = 1.5; c2.fillStyle = 'rgba(236,253,245,.7)';
+      roundRect(c2, ca.x - 8, ca.y, cw2 + 16, Math.max(44, ch2), 12); c2.fill(); c2.stroke(); c2.restore();
+      label(c2, '+ Add slab', ca.x + cw2 / 2, ca.y + Math.max(44, ch2) / 2, '#047857', 'center');
+    }
     // parts
     list.forEach(function (p) {
       var pl = (drag && drag.part && drag.part.key === p.key) ? drag.temp : M.placement(p);
@@ -211,6 +251,15 @@
       }
       ctx.restore();
     });
+  }
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+  function onAddCard(sp) {
+    if (!addCard) return false;
+    var a = toS(addCard), w = addCard.w * view.z, h = Math.max(44, addCard.h * view.z);
+    return sp.x >= a.x - 8 && sp.x <= a.x + w + 8 && sp.y >= a.y && sp.y <= a.y + h;
   }
   /** The framed part of a slab photo (slab.crop) drawn into a rectangle. */
   function drawSlabImg(ctx, im, slab, x, y, w, h) { var r = M.srcRect(slab, im); ctx.drawImage(im, r[0], r[1], r[2], r[3], x, y, w, h); }
@@ -270,19 +319,37 @@
   }
 
   // ---------- view controls ----------
+  /** Back to the start of the page: zoomed out so its width fills the screen, top-left in view. */
   function fit() {
-    arrange(); seatUnplaced(M.parts());   // tray pieces need a spot before they can be framed
-    var pts = [];
-    M.data.slabs.forEach(function (s) { var o = origins[s.id]; pts.push(o, { x: o.x + s.w, y: o.y + s.h }); });
-    M.parts().forEach(function (p) { var P = sheetPts(p); if (P) pts = pts.concat(P); });
-    if (!pts.length) { view = { z: 3, px: 40, py: 60 }; return render(); }
-    // margins shrink on short sheets (iPhone sideways, half-open preview) so the slabs stay readable
-    var bb = G.bbox(pts), W = cvs.clientWidth, H = cvs.clientHeight, pad = Math.min(36, H * 0.08), top = Math.min(40, H * 0.12);
-    view.z = Math.max(0.3, Math.min(14, Math.min((W - pad * 2) / Math.max(bb.w, 1), (H - pad * 2 - top) / Math.max(bb.h, 1))));
-    view.px = W / 2 - (bb.x0 + bb.x1) / 2 * view.z; view.py = (H - top) / 2 - (bb.y0 + bb.y1) / 2 * view.z + top * 0.75;
+    arrange();
+    view.z = minZoom(); view.px = EDGE_M; view.py = TOP_M;
     render();
   }
-  function zoomAtS(s, f) { var w = toW(s); view.z = Math.max(0.3, Math.min(14, view.z * f)); view.px = s.x - w.x * view.z; view.py = s.y - w.y * view.z; render(); }
+  function zoomAtS(s, f) { var w = toW(s); view.z = Math.max(minZoom(), Math.min(14, view.z * f)); view.px = s.x - w.x * view.z; view.py = s.y - w.y * view.z; render(); }
+  /** Scroll the page so a sheet point (inches) is in view (e.g. a slab just added). */
+  function scrollToY(yIn, h) {
+    var H = cvs.clientHeight, top = yIn * view.z + view.py, bottom = (yIn + h) * view.z + view.py;
+    if (bottom > H - BOTTOM_M) view.py -= bottom - (H - BOTTOM_M);
+    if (top < TOP_M) view.py += TOP_M - top;
+    render();
+  }
+
+  // ---------- auto-scroll while dragging a piece near the top / bottom edge ----------
+  var scrollAnim = 0;
+  function autoScroll() {
+    scrollAnim = 0;
+    if (!drag || drag.kind !== 'move' || !drag.last) return;
+    var sp = drag.last, H = cvs.clientHeight, ZONE = 64, d = 0;
+    if (sp.y > H - ZONE) d = -Math.min(18, (sp.y - (H - ZONE)) * 0.35 + 2);
+    else if (sp.y < ZONE) d = Math.min(18, (ZONE - sp.y) * 0.35 + 2);
+    if (!d) return;
+    var before = view.py; view.py += d; clampView();
+    if (view.py === before) return;
+    var w = toW(sp);
+    drag.temp = snapMove(drag.part, { slab: null, x: drag.base.x + w.x - drag.start.x, y: drag.base.y + w.y - drag.start.y, ang: drag.base.ang });
+    render();
+    scrollAnim = requestAnimationFrame(autoScroll);
+  }
 
   // ---------- panels ----------
   var panel = $('lwPanel');
@@ -369,7 +436,11 @@
     toast(b.dataset.sub === 'free' ? 'Free seam: drag a line at any angle across a piece' : '90° seams, with corner-to-corner on L shapes');
     render();
   });
-  $('lwAddSlab').onclick = function () { var s = M.addSlab(); selSlab = s.id; selPart = null; slabPanel(); fit(); toast('Slab added — tap it to set size or add a photo'); };
+  $('lwAddSlab').onclick = function () {
+    var s = M.addSlab(); selSlab = s.id; selPart = null; slabPanel();
+    arrange(); scrollToY(origins[s.id].y - 12, s.h + 40);   // bring the new card into view
+    toast('Slab added — tap it to set size or add a photo');
+  };
   $('lwNest').onclick = function () {
     if (!M.parts().length) return toast('Draw some pieces first');
     if (!M.data.slabs.length) M.addSlab();
@@ -516,7 +587,7 @@
     if (pinch && touches.size >= 2) {
       var t = Array.from(touches.values()), d = Math.hypot(t[1].x - t[0].x, t[1].y - t[0].y), m = { x: (t[0].x + t[1].x) / 2, y: (t[0].y + t[1].y) / 2 };
       if (pinch.d > 0) zoomAtS(m, d / pinch.d);
-      view.px += m.x - pinch.m.x; view.py += m.y - pinch.m.y; pinch = { d: d, m: m }; render(); return;
+      view.px += m.x - pinch.m.x; view.py += m.y - pinch.m.y; pinch = { d: d, m: m }; clampView(); render(); return;
     }
     var w = toW(s);
     if (seamPointer === e.pointerId) { seamTool().move(api, w, s); return; }
@@ -525,10 +596,14 @@
     if (drag.kind === 'zoom') { zoomAtS(drag.anchor, Math.exp(-(s.y - drag.ly) * 0.012)); drag.ly = s.y; return; }
     if (!drag.moved && drag.sx != null && Math.hypot(s.x - drag.sx, s.y - drag.sy) < 6) return;
     drag.moved = true;
-    if (drag.kind === 'pan') { view.px = drag.px + s.x - drag.from.x; view.py = drag.py + s.y - drag.from.y; render(); return; }
+    if (drag.kind === 'pan') {   // step by step, so pushing past the page's edge never builds up slack
+      var lp = drag.lp || drag.from; view.px += s.x - lp.x; view.py += s.y - lp.y; drag.lp = s; render(); return;
+    }
     if (drag.kind === 'move') {
       var t2 = { slab: null, x: drag.base.x + w.x - drag.start.x, y: drag.base.y + w.y - drag.start.y, ang: drag.base.ang };
-      drag.temp = snapMove(drag.part, t2); render(); return;
+      drag.temp = snapMove(drag.part, t2); drag.last = s; render();
+      if (!scrollAnim) scrollAnim = requestAnimationFrame(autoScroll);
+      return;
     }
     if (drag.kind === 'rotate') {
       var a = Math.atan2(w.y - drag.temp.y, w.x - drag.temp.x);
@@ -546,6 +621,7 @@
     // a quick one-finger tap may be the first half of a double-tap-and-drag zoom
     lastTap = e.pointerType === 'touch' && !dr.moved && (dr.kind === 'pan' || dr.kind === 'move') ? { t: Date.now(), x: dr.sx, y: dr.sy } : null;
     if (dr.kind === 'pan') {
+      if (!dr.moved && onAddCard(dr.from)) { lastTap = null; $('lwAddSlab').onclick(); return; }
       if (!dr.moved) { selPart = null; selSlab = dr.slab ? dr.slab.id : null; if (selSlab) slabPanel(); else hidePanel(); }
       return render();
     }
@@ -666,6 +742,8 @@
     drawer: function () { return drawer; }, setDrawer: setDrawer, previewZoom: function () { return pvz.k; },
     /** Sheet inches -> canvas px, and a part's outline on the sheet (for tests / later modules). */
     toScreen: function (p) { return toS(p); },
+    slabOrigin: function (id) { arrange(); return origins[id]; },
+    scrollTo: function (yIn, h) { arrange(); scrollToY(yIn, h || 0); },
     partOnSheet: function (key) { arrange(); var p = M.parts().find(function (x) { return x.key === key; }); return p && sheetPts(p); },
   };
 })();

@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Job, Settings, Pricing, AncillaryLine, Markup } from '../types';
+import { Job, Settings, Pricing, AncillaryLine, Markup, THICKNESS_LABEL, ThicknessMm, thicknessOptions, jobThickness } from '../types';
 import { quoteFor } from '../lib/pricingEngine';
 import { uid } from '../seed';
-import { Card, Label, Toggle, NumInput, MarkupInput, Btn, money } from '../ui';
+import { Card, Label, Toggle, NumInput, MarkupInput, Btn, Segmented, money } from '../ui';
 
 const PRESETS = ['Bar-to-Peninsula Cutdown', 'Drywall Repair', 'Electrical Rerouting', 'Plumbing Disconnect/Reconnect', 'Custom Misc'];
 const sameMarkup = (a: Markup, b: Markup) => a.mode === b.mode && a.value === b.value;
@@ -110,6 +110,7 @@ export function PricingPanel({ job, settings, onChange }: { job: Job; settings: 
         <div className="flex items-center justify-between gap-2 border-t border-line pt-3 text-sm">
           <span className="min-w-0">
             <span className="font-medium">{mat.name}</span>
+            <span className="text-slate-500"> · {THICKNESS_LABEL[jobThickness(mat, pr.thicknessMm)]}</span>
             <span className="text-slate-500"> · {q.slabs} slab{q.slabs === 1 ? '' : 's'}{pr.slabOverride == null ? '' : ' (set)'} · {q.takeoff.totalSqFt.toFixed(1)} sq ft</span>
           </span>
           <button className="shrink-0 font-medium text-mint-700" onClick={() => setEditMaterial(!editMaterial)}>{editMaterial ? 'Done' : 'Edit'}</button>
@@ -120,6 +121,13 @@ export function PricingPanel({ job, settings, onChange }: { job: Job; settings: 
               className="w-full rounded-xl border border-line bg-white px-3 py-2.5">
               {settings.materials.map(m => <option key={m.id} value={m.id}>{m.name} · {m.type} · {money(m.slabCost)}/slab</option>)}
             </select>
+            {/* thickness: what this stone type comes in (kept for a 3D view later; doesn't change price) */}
+            <div>
+              <div className="mb-1 text-xs text-slate-500">Thickness · {mat.type}</div>
+              <Segmented value={String(jobThickness(mat, pr.thicknessMm))}
+                options={thicknessOptions(mat.type).map(t => ({ v: String(t), label: THICKNESS_LABEL[t] }))}
+                onChange={v => set({ thicknessMm: +v as ThicknessMm })} />
+            </div>
             <div className="flex items-end gap-2">
               <NumInput id="slabs" className="flex-1" value={q.slabs} suffix="slabs" onChange={n => set({ slabOverride: Math.round(n) })} />
               {pr.slabOverride != null && <Btn onClick={() => set({ slabOverride: null })}>Auto</Btn>}

@@ -37,6 +37,24 @@ export const STONE_TYPES: StoneType[] = STONE_GROUPS.flat();
 export interface Material {
   id: string; name: string; type: StoneType;
   slabCost: number; slabW: number; slabH: number; // slab cost to you
+  /** Usual thickness for this material (a job can pick another, see Pricing.thicknessMm). */
+  thicknessMm?: ThicknessMm;
+}
+
+// Slab thickness, kept in millimetres (what a 3D view needs). Natural / engineered stone comes
+// in 2 cm and 3 cm; porcelain-type (sintered) slabs also come thin: 1/4" (6 mm) and 1/2" (12 mm).
+export type ThicknessMm = 6 | 12 | 20 | 30;
+export const THICKNESS_LABEL: Record<ThicknessMm, string> = { 6: '1/4"', 12: '1/2"', 20: '2 cm', 30: '3 cm' };
+const SINTERED: StoneType[] = ['Porcelain', 'Neolith', 'Dekton'];
+/** The thicknesses a stone type comes in, thinnest first. */
+export const thicknessOptions = (t: StoneType): ThicknessMm[] => SINTERED.includes(t) ? [6, 12, 20] : [20, 30];
+/** Thickness for a job: its own pick if that type comes in it, else the material's usual one,
+ *  else the most common for the type (3 cm stone, 1/2" porcelain). */
+export function jobThickness(m: Pick<Material, 'type' | 'thicknessMm'>, picked?: ThicknessMm | null): ThicknessMm {
+  const ok = thicknessOptions(m.type);
+  if (picked && ok.includes(picked)) return picked;
+  if (m.thicknessMm && ok.includes(m.thicknessMm)) return m.thicknessMm;
+  return SINTERED.includes(m.type) ? 12 : 30;
 }
 
 /** Vendor A: cuts and fabricates only (never installs). */
@@ -56,6 +74,8 @@ export interface Pricing {
   vendor: 'A' | 'B';
   fabOnly: boolean;          // true -> route install to independent installer
   materialId: string;
+  /** Slab thickness for this job (null / missing = the material's usual one). */
+  thicknessMm?: ThicknessMm | null;
   slabOverride: number | null;
   includeTearOut: boolean;
   tearOutSqFt: number | null; // null -> same as new sq ft

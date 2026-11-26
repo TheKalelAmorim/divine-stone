@@ -117,6 +117,11 @@
   post();
   window.addEventListener('message', function (e) {
     if (e.source !== parent || !e.data || e.data.type !== 'dsc-cmd') return;
+    if (e.data.cmd === 'material') {   // the job's material + thickness, for the slab cards
+      window.DSC_MATERIAL = String(e.data.label || '');
+      if (window.DSC_LAYOUT_VIEW && DSC_LAYOUT_VIEW.isOpen()) DSC_LAYOUT_VIEW.render();
+      return;
+    }
     if (e.data.cmd === 'view') {   // the app's Draw / Layout tabs
       var lv = window.DSC_LAYOUT_VIEW; if (!lv) return;
       if (e.data.view === 'layout') { if (!lv.isOpen()) lv.open(); } else if (lv.isOpen()) lv.close();

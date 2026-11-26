@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useStore } from '../store';
-import { Settings, EDGE_LABELS, FINISHED_EDGES, Material, StoneType, STONE_GROUPS, STONE_TYPES } from '../types';
+import { Settings, EDGE_LABELS, FINISHED_EDGES, Material, StoneType, STONE_GROUPS, STONE_TYPES, THICKNESS_LABEL, ThicknessMm, thicknessOptions, jobThickness } from '../types';
 import { uid } from '../seed';
 import { Card, Label, NumInput, Btn } from '../ui';
 
@@ -72,8 +72,8 @@ export function SettingsScreen() {
         <div className="mb-2 flex items-center justify-between"><Label>Materials</Label>
           <Btn onClick={() => set({ materials: [...s.materials, { id: uid(), name: 'New material', type: 'Quartz', slabCost: 900, slabW: 126, slabH: 63 }] })}>+ Material</Btn></div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-sm">
-            <thead><tr className="text-left text-xs text-slate-500"><th className="py-2 font-medium">Name</th><th>Stone type</th><th>Slab cost</th><th>Slab W × H (in)</th><th /></tr></thead>
+          <table className="w-full min-w-[720px] text-sm">
+            <thead><tr className="text-left text-xs text-slate-500"><th className="py-2 font-medium">Name</th><th>Stone type</th><th>Thickness</th><th>Slab cost</th><th>Slab W × H (in)</th><th /></tr></thead>
             <tbody className="divide-y divide-line">
               {s.materials.map(m => {
                 const up = (patch: Partial<Material>) => set({ materials: s.materials.map(x => x.id === m.id ? { ...x, ...patch } : x) });
@@ -81,6 +81,7 @@ export function SettingsScreen() {
                   <tr key={m.id}>
                     <td className="py-1.5 pr-2"><input value={m.name} onChange={e => up({ name: e.target.value })} className="w-full rounded-lg border border-line px-2 py-2" /></td>
                     <td className="pr-2"><select value={m.type} onChange={e => up({ type: e.target.value as StoneType })} className="rounded-lg border border-line bg-white px-2 py-2">{STONE_TYPES.map(t => <option key={t}>{t}</option>)}</select></td>
+                    <td className="pr-2"><select aria-label="Usual thickness" value={jobThickness(m)} onChange={e => up({ thicknessMm: +e.target.value as ThicknessMm })} className="rounded-lg border border-line bg-white px-2 py-2">{thicknessOptions(m.type).map(t => <option key={t} value={t}>{THICKNESS_LABEL[t]}</option>)}</select></td>
                     <td className="w-28 pr-2"><NumInput prefix="$" value={m.slabCost} onChange={slabCost => up({ slabCost })} /></td>
                     <td className="pr-2"><div className="flex w-40 gap-1"><NumInput value={m.slabW} onChange={slabW => up({ slabW })} /><NumInput value={m.slabH} onChange={slabH => up({ slabH })} /></div></td>
                     <td>{s.materials.length > 1 && <button aria-label="Remove material" className="px-2 text-red-600" onClick={() => set({ materials: s.materials.filter(x => x.id !== m.id) })}>✕</button>}</td>

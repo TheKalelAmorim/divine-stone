@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { priceJob, applyMarkup, slabsNeeded } from './pricingEngine';
 import { takeoff, rotatePiece } from '../geometry';
 import { defaultSettings, piece, newPricing } from '../seed';
+import { jobThickness, thicknessOptions } from '../types';
 
 const s = defaultSettings();
 const p = () => { const x = piece('A', 0, 0, 144, 24, { bottom: 'flat_polish', right: 'bullnose' }); x.cutouts.push({ id: '1', type: 'undermount', x: 50, y: 12 }); return [x]; };
@@ -75,5 +76,20 @@ describe('pricing', () => {
     expect(q.profit).toBeCloseTo(q.totalPrice - q.totalCost);
     expect(q.marginPct).toBeCloseTo((q.profit / q.totalPrice) * 100);
     expect(q.lines.at(-1)!.price).toBe(300);
+  });
+});
+
+describe('slab thickness', () => {
+  it('offers 2 / 3 cm for stone and thin sizes for porcelain', () => {
+    expect(thicknessOptions('Quartz')).toEqual([20, 30]);
+    expect(thicknessOptions('Porcelain')).toEqual([6, 12, 20]);
+  });
+  it('uses the job pick, then the material default, then the usual one for the type', () => {
+    expect(jobThickness({ type: 'Granite' })).toBe(30);
+    expect(jobThickness({ type: 'Porcelain' })).toBe(12);
+    expect(jobThickness({ type: 'Granite', thicknessMm: 20 })).toBe(20);
+    expect(jobThickness({ type: 'Granite', thicknessMm: 20 }, 30)).toBe(30);
+    // a pick the type doesn't come in (1/4" granite) falls back
+    expect(jobThickness({ type: 'Granite' }, 6)).toBe(30);
   });
 });
