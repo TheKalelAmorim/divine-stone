@@ -15,6 +15,10 @@
 // Arches are stored on the piece as pc.arches [{id, leg, face, h, t}] (h > 0 = out, t = apex
 // 0..1 along the edge) and replayed after bumps and fillets on every rebuild (see patches.ts).
 // Pieces without a run (free polygons) get a one-time edit instead, like the Fillet tool does.
+//
+// Editing: every stored radius and arch shows a small ✎ marker while Curves is on. Tap one to
+// change its size (an arch also its direction and apex) or remove it; the piece is rebuilt
+// from its stored curves, and a change that doesn't fit is refused and rolled back.
 window.DSC_CURVES = (function () {
   var $ = function (id) { return document.getElementById(id); };
   var stage = $('stage');
@@ -183,9 +187,11 @@ window.DSC_CURVES = (function () {
   var prevDraw = draw;
   draw = function () {
     prevDraw.apply(this, arguments);
-    if (S.tool !== 'curve') return;
+    if (S.tool !== 'curve') { if (editing) closeEdit(); return; }
     if (S.curveMode !== 'arch') drawCorners();
+    drawMarkers();
     drawPreview();
+    placeEditPanel();
   };
 
   // ---------- commit ----------
@@ -223,6 +229,130 @@ window.DSC_CURVES = (function () {
     if (p.kind === 'corner') { doFillet(p.pc, p.prev, p.i, p.r); return; }
     commitArch(p);
   }
+
+  // ---------- existing curves: markers + edit panel ----------
+  /** Where each stored radius sits (replays the piece's build to find each fillet's arc). */
+  function filletMarkers(pc) {
+    if (!pc.path || !(pc.fillets || []).some(function (f) { return f.radius > 0; })) return [];
+    var run = buildRun(pc.path, null, pieceHalves(pc), pc.side); if (!run) return [];
+    var e0 = run.pts.map(function () { return false; }), cur = { pts: run.pts, legOf: run.legOf, edged: e0 }, out = [];
+    if (pc.bumps && pc.bumps.length) { var bb = applyBumpsToRun(run.pts, run.legOf, e0, pc.bumps, run.legs, pc.path); cur = { pts: bb.pts, legOf: bb.legOf, edged: bb.edged }; }
+    pc.fillets.forEach(function (f) {
+      var i1 = findEdgeByFace(cur.legOf, f.leg1, f.face1), i2 = findEdgeByFace(cur.legOf, f.leg2, f.face2);
+      if (i1 < 0 || i2 < 0 || i1 === i2) return;
+      var res = f.radius > 0 ? filletRoundCore(cur.pts, cur.legOf, cur.edged, i1, i2, f.radius) : filletSquareCore(cur.pts, cur.legOf, cur.edged, i1, i2);
+      if (!res || res.error) return;
+      var arc = null;
+      if (f.radius > 0) {   // the arc is the run of 'fillet' points spliced in at the end, plus TB
+        var k = res.legOf.length - 1; while (k > 0 && res.legOf[k - 1] === 'fillet') k--;
+        arc = res.pts.slice(k);
+      }
+      var cl = cleanupFlushBump(res.pts, res.legOf, res.edged);
+      if (cl.pts.length < 3 || selfIntersects(cl.pts)) return;
+      cur = normalizeRingStart(cl.pts, cl.legOf, cl.edged);
+      if (arc && arc.length) out.push({ kind: 'corner', pc: pc, id: f.id, r: f.radius, at: arc[Math.floor(arc.length / 2)] });
+    });
+    return out;
+  }
+  /** Where each stored arch sits: its apex (the arch point farthest from the straight edge). */
+  function archMarkers(pc) {
+    var out = [], lg = pc.legOf || [], P = pc.pts;
+    (pc.arches || []).forEach(function (a) {
+      var i = findEdgeByFace(lg, a.leg, a.face); if (i < 0 || !isArched(lg, i)) return;
+      var j = i + 1; while (lg[j % lg.length] === ARCH) j++;
+      var p = P[i], q = P[j % P.length], L = Math.hypot(q.x - p.x, q.y - p.y) || 1, best = null, bd = -1;
+      for (var k = i + 1; k < j; k++) { var r = P[k % P.length], d = Math.abs((q.x - p.x) * (p.y - r.y) - (p.x - r.x) * (q.y - p.y)) / L; if (d > bd) { bd = d; best = r; } }
+      if (best) out.push({ kind: 'arch', pc: pc, id: a.id, h: a.h, t: a.t, at: best });
+    });
+    return out;
+  }
+  function markers() {
+    var out = [];
+    S.pieces.forEach(function (pc) { out = out.concat(filletMarkers(pc), archMarkers(pc)); });
+    return out;
+  }
+  function markerAt(w, pt) {
+    var best = null, bd = tol(pt) * 1.1;
+    markers().forEach(function (m) { var d = Math.hypot(m.at.x - w.x, m.at.y - w.y); if (d < bd) { bd = d; best = m; } });
+    return best;
+  }
+  function drawMarkers() {
+    ctx.save(); ctx.font = '700 11px Inter, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    markers().forEach(function (m) {
+      var s = toScreen(m.at), on = editing && editing.pc === m.pc && editing.id === m.id && editing.kind === m.kind;
+      ctx.beginPath(); ctx.arc(s.x, s.y, on ? 11 : 9, 0, 7); ctx.fillStyle = on ? '#047857' : '#059669'; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.fillText('✎', s.x, s.y + 0.5);
+    });
+    ctx.restore();
+  }
+
+  var panel = document.createElement('div'); panel.id = 'crvPanel'; stage.appendChild(panel);
+  var editing = null;   // {kind, pc, id}
+  function openEdit(m) {
+    editing = { kind: m.kind, pc: m.pc, id: m.id }; pv = null;
+    var f = function (id, label, val) { return '<label class="crvF"><span>' + label + '</span><input id="' + id + '" type="text" inputmode="decimal" autocomplete="off" value="' + val + '"></label>'; };
+    if (m.kind === 'corner') {
+      panel.innerHTML = '<div class="crvHead"><b>Corner radius</b><button type="button" class="crvX" aria-label="Close">✕</button></div>'
+        + f('crvR', 'Radius (in)', +m.r.toFixed(3))
+        + '<p class="crvMsg" id="crvMsg"></p><div class="crvActions"><button type="button" id="crvDel" class="danger">Remove radius</button><button type="button" id="crvSave" class="primary">Save</button></div>';
+    } else {
+      panel.innerHTML = '<div class="crvHead"><b>Arched edge</b><button type="button" class="crvX" aria-label="Close">✕</button></div>'
+        + f('crvH', 'Height (in)', +Math.abs(m.h).toFixed(3))
+        + '<div class="crvSeg" role="group" aria-label="Direction"><button type="button" data-dir="1"' + (m.h > 0 ? ' class="on"' : '') + '>Arch out</button><button type="button" data-dir="-1"' + (m.h < 0 ? ' class="on"' : '') + '>Arch in</button></div>'
+        + f('crvT', 'Apex at % along the edge (50 = centre)', Math.round(m.t * 100))
+        + '<p class="crvMsg" id="crvMsg"></p><div class="crvActions"><button type="button" id="crvDel" class="danger">Remove arch</button><button type="button" id="crvSave" class="primary">Save</button></div>';
+    }
+    panel.classList.add('on'); placeEditPanel(); draw();
+  }
+  function closeEdit() { editing = null; panel.classList.remove('on'); panel.innerHTML = ''; draw(); }
+  function placeEditPanel() {
+    if (!editing || !panel.classList.contains('on') || cv.clientWidth < 700) { panel.style.left = ''; panel.style.top = ''; return; }
+    var m = markers().find(function (x) { return x.pc === editing.pc && x.id === editing.id && x.kind === editing.kind; }); if (!m) return;
+    var s = toScreen(m.at), W = cv.clientWidth, H = cv.clientHeight, pw = panel.offsetWidth, ph = panel.offsetHeight;
+    panel.style.left = Math.max(8, Math.min(W - pw - 8, s.x + 18)) + 'px';
+    panel.style.top = Math.max(8, Math.min(H - ph - 8, s.y - ph / 2)) + 'px';
+  }
+  /** Change a piece's stored curves and rebuild it; roll back (and say why) if it doesn't fit. */
+  function change(pc, mutate, stillThere, why) {
+    var before = { pts: pc.pts, legOf: pc.legOf, edged: pc.edged, fillets: JSON.parse(JSON.stringify(pc.fillets || [])), arches: JSON.parse(JSON.stringify(pc.arches || [])) };
+    mutate();
+    var run = buildRun(pc.path, null, pieceHalves(pc), pc.side);
+    if (run) applyRun(pc, run);
+    if (!run || selfIntersects(pc.pts) || (stillThere && !stillThere())) {
+      pc.pts = before.pts; pc.legOf = before.legOf; pc.edged = before.edged; pc.fillets = before.fillets; pc.arches = before.arches;
+      var msg = $('crvMsg'); if (msg) msg.textContent = why; flashHint(why); draw(); return false;
+    }
+    refresh(); return true;   // refresh records an undo step
+  }
+  panel.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b || !editing) return;
+    var pc = editing.pc, id = editing.id;
+    if (b.classList.contains('crvX')) return closeEdit();
+    if (b.dataset.dir) { panel.querySelectorAll('.crvSeg button').forEach(function (x) { x.classList.toggle('on', x === b); }); return; }
+    if (b.id === 'crvDel') {
+      if (editing.kind === 'corner') change(pc, function () { pc.fillets = pc.fillets.filter(function (f) { return f.id !== id; }); }, null, "Couldn't remove that radius.");
+      else change(pc, function () { pc.arches = pc.arches.filter(function (a) { return a.id !== id; }); }, null, "Couldn't remove that arch.");
+      return closeEdit();
+    }
+    if (b.id === 'crvSave') {
+      var ok;
+      if (editing.kind === 'corner') {
+        var r = parseLen($('crvR').value);
+        if (!(r > 0)) { $('crvMsg').textContent = 'Type a radius above 0 (or tap Remove radius).'; return; }
+        ok = change(pc, function () { pc.fillets.forEach(function (f) { if (f.id === id) f.radius = r; }); },
+          function () { return filletMarkers(pc).some(function (m) { return m.id === id; }); }, "That radius doesn't fit there — try a smaller one.");
+      } else {
+        var h = parseLen($('crvH').value), dir = +(panel.querySelector('.crvSeg button.on') || { dataset: { dir: 1 } }).dataset.dir;
+        var t = Math.max(10, Math.min(90, parseFloat($('crvT').value) || 50)) / 100;
+        if (!(h > 0)) { $('crvMsg').textContent = 'Type a height above 0 (or tap Remove arch).'; return; }
+        ok = change(pc, function () { pc.arches.forEach(function (a) { if (a.id === id) { a.h = h * dir; a.t = t; } }); },
+          function () { return archMarkers(pc).some(function (m) { return m.id === id; }); }, "That arch doesn't fit there — try a smaller height.");
+      }
+      if (ok) closeEdit();
+    }
+  });
+  panel.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter') { var s = $('crvSave'); if (s) s.click(); } if (e.key === 'Escape') closeEdit(); });
 
   // ---------- toolbar button + options row ----------
   var btn = document.createElement('button');
@@ -282,7 +412,10 @@ window.DSC_CURVES = (function () {
     if (!mine(e)) return;
     e.stopPropagation();               // never reaches the drawing tool (it would draw / move)
     if (busy() || e.button !== 0) { pv = null; act = null; draw(); return; }
-    var t = target(toWorld(pos(e)), e.pointerType);
+    var w0 = toWorld(pos(e)), mk = markerAt(w0, e.pointerType);
+    if (mk) { openEdit(mk); return; }                 // tap a ✎ marker: edit / remove that curve
+    if (editing) closeEdit();
+    var t = target(w0, e.pointerType);
     if (!t) { if (e.pointerType !== 'mouse') { pv = null; draw(); } return; }   // empty: gestures.js pans
     act = { id: e.pointerId, type: e.pointerType };
     try { cv.setPointerCapture(e.pointerId); } catch (_) {}
@@ -316,7 +449,8 @@ window.DSC_CURVES = (function () {
   return {
     applyArches: applyArches,
     /** Is there something to curve under this world point? (gestures.js: don't pan from it) */
-    hits: function (w, pointerType) { return !!target(w, pointerType); },
+    hits: function (w, pointerType) { return !!(markerAt(w, pointerType) || target(w, pointerType)); },
+    markers: markers,
     corners: corners, archEdge: archEdge,
   };
 })();

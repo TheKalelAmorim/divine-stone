@@ -223,3 +223,25 @@ input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:tex
 .toolStack .toolbar:not(:first-child) #mApex{font-size:12px;color:var(--muted)}
 .toolStack .toolbar:not(:first-child) #mApex.on{color:#047857}
 #mCurve,#curveComingSoon{display:none!important}
+
+/* Curves: edit / remove an existing radius or arch (curves.js) — same look as the cutout panel */
+#crvPanel{position:absolute;z-index:8;display:none;width:280px;background:#fff;border:1px solid var(--line);border-radius:16px;
+  box-shadow:0 12px 32px rgba(15,23,42,.18);padding:12px}
+#crvPanel.on{display:block}
+#crvPanel .crvHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+#crvPanel .crvHead b{font:600 16px "Space Grotesk",Inter,sans-serif}
+#crvPanel .crvX{min-width:44px;border:0;background:transparent;color:var(--muted);font-size:16px}
+#crvPanel .crvF{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted);margin-bottom:8px}
+#crvPanel .crvF input{font-size:16px;color:var(--ink);padding:8px 10px;width:100%;box-sizing:border-box;border:1px solid var(--line)}
+#crvPanel .crvSeg{display:flex;gap:4px;background:#F1F5F9;border-radius:12px;padding:4px;margin:0 0 8px}
+#crvPanel .crvSeg button{flex:1;border:0;background:transparent;min-height:40px;font-size:14px}
+#crvPanel .crvSeg button.on{background:#fff;color:var(--accent);font-weight:600;box-shadow:0 1px 3px rgba(15,23,42,.12)}
+#crvPanel .crvMsg{min-height:0;margin:0 0 6px;font-size:12px;color:#B91C1C}
+#crvPanel .crvMsg:empty{display:none}
+#crvPanel .crvActions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#crvPanel .crvActions .danger{background:#FEF2F2;border-color:#FECACA;color:#B91C1C}
+#crvPanel .crvActions .primary{background:#059669;border-color:#059669;color:#fff;font-weight:600}
+@media (max-width:699px){
+  #crvPanel{left:0!important;right:0;bottom:0;top:auto!important;width:auto;border-radius:18px 18px 0 0;border-bottom:0;
+    box-shadow:0 -10px 30px rgba(15,23,42,.18);padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+}
