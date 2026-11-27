@@ -11,6 +11,7 @@
 //   runtime/pieceActions.js Delete (and later more) on the selected piece
 //   runtime/cutouts.js      sinks/cooktops/outlets: presets, shapes, centrelines, snapping
 //   runtime/curves.js       Curves tool: corner radii (inside + outside) and arched edges
+//   runtime/toolbar.js      the four top-level tools (Draw · Configurations · Edges · Transform), piece roles
 //   runtime/dock.js         iPhone: swipeable dock that folds the tools away
 //   runtime/layout/*        Slabs & layout workspace: slabs + photos, nesting, seams, vein preview
 //
@@ -25,6 +26,7 @@ import gesturesJs from './runtime/gestures.js?raw';
 import pieceActionsJs from './runtime/pieceActions.js?raw';
 import cutoutsJs from './runtime/cutouts.js?raw';
 import curvesJs from './runtime/curves.js?raw';
+import toolbarJs from './runtime/toolbar.js?raw';
 import dockJs from './runtime/dock.js?raw';
 import layoutCss from './runtime/layout/layout.css?raw';
 import layoutGeomJs from './runtime/layout/geom.js?raw';
@@ -56,17 +58,18 @@ window.DSC_BRIDGE = function(data){
   var MAP = ${JSON.stringify(PROFILE_MAP)};
   var name = (EDGES[$("edgeSel").selectedIndex] || {}).name;
   var prof = MAP[name] || "flat_polish";
-  var counter = 0, lf = {}, total = 0;
+  var counter = 0, drawnSplash = 0, lf = {}, total = 0;
   function add(k, v){ lf[k] = (lf[k] || 0) + v; total += v; }
   S.pieces.forEach(function(pc){
-    counter += areaSqIn(pc.pts) / 144;
+    // drawn backsplash pieces count as backsplash; tops, waterfalls and miter aprons as counter
+    if (pc.role === "backsplash") drawnSplash += areaSqIn(pc.pts) / 144; else counter += areaSqIn(pc.pts) / 144;
     pc.pts.forEach(function(p, i){
       var t = edgeType(pc.edged && pc.edged[i]);
       var L = edgeLen(p, pc.pts[(i + 1) % pc.pts.length]) / 12;
       if (t === "finished") add(prof, L); else if (t === "mitered") add("mitered", L);
     });
   });
-  var bs = (+$("bsLf").value || 0) * ((+$("bsH").value || 0) / 12);
+  var bs = (+$("bsLf").value || 0) * ((+$("bsH").value || 0) / 12) + drawnSplash;
   function r2(n){ return Math.round(n * 100) / 100; }
   for (var k in lf) lf[k] = r2(lf[k]);
   var c = countCutouts();
@@ -91,7 +94,7 @@ const script = (js: string) => `<script>${js.replace(/<\/script/gi, '<\\/script'
 const HEAD = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">'
   + `<style>${themeCss}\n${layoutCss}</style>`;
 // Each runs in order after the tool; one failing must not take down the others.
-const AFTER = [chromeJs, legacyJs, gesturesJs, pieceActionsJs, cutoutsJs, curvesJs, dockJs, layoutGeomJs, layoutModelJs, layoutViewJs, layoutCropJs, layoutSeamJs]
+const AFTER = [chromeJs, legacyJs, gesturesJs, pieceActionsJs, cutoutsJs, curvesJs, toolbarJs, dockJs, layoutGeomJs, layoutModelJs, layoutViewJs, layoutCropJs, layoutSeamJs]
   .map(js => script(`try{${js}}catch(e){console.error("DSC module failed", e)}`)).join('');
 
 /** The full document for one job's iframe. */

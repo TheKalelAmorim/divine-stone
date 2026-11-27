@@ -245,3 +245,19 @@ input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:tex
   #crvPanel{left:0!important;right:0;bottom:0;top:auto!important;width:auto;border-radius:18px 18px 0 0;border-bottom:0;
     box-shadow:0 -10px 30px rgba(15,23,42,.18);padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
 }
+
+/* ---- Toolbar hierarchy (toolbar.js): Draw · Configurations · Edges · Transform ---- */
+.tbHidden,#drawSubBar{display:none!important}
+.toolStack .groupBar{display:none}
+.toolStack .groupBar.show{display:flex}
+#drawGroupBar .splashEst{display:none}
+#drawGroupBar.splash .splashEst{display:flex}
+.toolStack .toolbar.lvl3{margin-left:14px}
+@media (min-width:700px){ .toolStack .toolbar.lvl3{margin-left:8px} }
+/* iPhone: the four top-level tools share the row and all fit */
+@media (max-width:699px){
+  .toolStack .toolbar:first-child{gap:6px}
+  .toolStack .toolbar:first-child button:not(.tbHidden){flex:1 1 auto;font-size:14px;padding:8px 8px}
+}
+/* Run / Poly is a switch, not a selection: plain, with its current method shown */
+.toolStack .toolbar:not(:first-child) #mDrawMode,.toolStack .toolbar:not(:first-child) #mDrawMode.on{background:transparent;box-shadow:none;color:#475569;font-weight:500;border-left:1px solid #CBD5E1!important;border-radius:0}
