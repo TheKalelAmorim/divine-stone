@@ -43,6 +43,15 @@ export const PATCHES: Patch[] = [
     if(j>=0 && oldEdged[j]!==undefined) return oldEdged[j];
     return (oldEdged && oldEdged.length===run.pts.length && oldEdged[k]!==undefined) ? oldEdged[k] : false;
   });` },
+  { why: 'An edge next to a rounded corner is dimensioned full length, to where the square corner would be (curves.js edgeFullLen)',
+    from: '    const t = fmtIn(L);\n    // Rotate/Bumps/Fillet/Offset all lock',
+    to: '    const t = fmtIn((!live && pc && pc.legOf && pts===pc.pts && typeof edgeFullLen==="function") ? edgeFullLen(pts, pc.legOf, i) : L);\n    // Rotate/Bumps/Fillet/Offset all lock' },
+  { why: 'Typing a length edits that same full length',
+    from: '    : edgeLen(pc.pts[ctxObj.k], pc.pts[(ctxObj.k+1)%pc.pts.length]);\n}',
+    to: '    : (typeof edgeFullLen==="function" ? edgeFullLen(pc.pts, pc.legOf, ctxObj.k) : edgeLen(pc.pts[ctxObj.k], pc.pts[(ctxObj.k+1)%pc.pts.length]));\n}' },
+  { why: '...and the resize maths measures it the same way (so 84 typed means 84 overall)',
+    from: '  const curEdge = edgeLen(pc.pts[k], pc.pts[(k+1)%pc.pts.length]);\n  const curLeg  = edgeLen(pc.path[j], pc.path[j+1]);',
+    to: '  const curEdge = typeof edgeFullLen==="function" ? edgeFullLen(pc.pts, pc.legOf, k) : edgeLen(pc.pts[k], pc.pts[(k+1)%pc.pts.length]);\n  const curLeg  = edgeLen(pc.path[j], pc.path[j+1]);' },
   { why: 'Edge arches survive a rebuild (resize, angle change, new bump)',
     from: `  if(pc.fillets && pc.fillets.length){
     const filleted=applyFilletsToRun(curPts, curLegOf, curEdged, pc.fillets);

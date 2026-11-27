@@ -184,9 +184,26 @@ window.DSC_CURVES = (function () {
     });
     ctx.restore();
   }
+  /** "R 3\"" beside every rounded corner, in every tool (the edges themselves show full length). */
+  function drawRadiusNotes() {
+    ctx.save(); ctx.font = DSC_LOD ? DSC_LOD.font(600, 11) : '600 11px Inter, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    S.pieces.forEach(function (pc) {
+      filletMarkers(pc).forEach(function (m) {
+        if (S.tool === 'curve') return;                                   // Curves shows its ✎ markers instead
+        var c = pc.pts.reduce(function (t, q) { return { x: t.x + q.x / pc.pts.length, y: t.y + q.y / pc.pts.length }; }, { x: 0, y: 0 });
+        var dx = m.at.x - c.x, dy = m.at.y - c.y, d = Math.hypot(dx, dy) || 1;
+        var s = toScreen(m.at), tx = s.x + dx / d * 16, ty = s.y + dy / d * 16, txt = 'R ' + fmtIn(m.r);
+        var w = ctx.measureText(txt).width + 8;
+        ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fillRect(tx - w / 2, ty - 8, w, 16);
+        ctx.fillStyle = '#047857'; ctx.fillText(txt, tx, ty);
+      });
+    });
+    ctx.restore();
+  }
   var prevDraw = draw;
   draw = function () {
     prevDraw.apply(this, arguments);
+    drawRadiusNotes();
     if (S.tool !== 'curve') { if (editing) closeEdit(); return; }
     if (S.curveMode !== 'arch') drawCorners();
     drawMarkers();
@@ -230,10 +247,45 @@ window.DSC_CURVES = (function () {
     commitArch(p);
   }
 
+  // ---------- dimensions: full edge length through rounded corners ----------
+  function lineHit(a, u, b, v) {   // intersection of lines a + s·u and b + t·v
+    var d = u.x * v.y - u.y * v.x; if (Math.abs(d) < 1e-9) return null;
+    var s = ((b.x - a.x) * v.y - (b.y - a.y) * v.x) / d;
+    return { x: a.x + u.x * s, y: a.y + u.y * s };
+  }
+  /** Length of edge k measured to where its corners would be if they were square: a rounded
+   *  corner's arc ('fillet' points) is looked through to the edge on its other side. Shop
+   *  drawings give the full edge (84") and note the radius separately. */
+  window.edgeFullLen = function (pts, legOf, k) {
+    var n = pts.length, p = pts[k], q = pts[(k + 1) % n], L = Math.hypot(q.x - p.x, q.y - p.y);
+    if (!legOf || L < 1e-9) return L;
+    var u = { x: (q.x - p.x) / L, y: (q.y - p.y) / L }, a = p, b = q, m, guard;
+    if (legOf[(k - 1 + n) % n] === 'fillet') {             // an arc ends at p: find where it started
+      m = (k - 1 + n) % n; guard = 0;
+      while (legOf[(m - 1 + n) % n] === 'fillet' && guard++ < n) m = (m - 1 + n) % n;
+      var e0 = pts[(m - 1 + n) % n], e1 = pts[m], c0 = lineHit(p, u, e0, { x: e1.x - e0.x, y: e1.y - e0.y });
+      if (c0) a = c0;
+    }
+    if (legOf[(k + 1) % n] === 'fillet') {                 // an arc starts at q: find where it ends
+      m = (k + 1) % n; guard = 0;
+      while (legOf[m] === 'fillet' && guard++ < n) m = (m + 1) % n;
+      var f0 = pts[m], f1 = pts[(m + 1) % n], c1 = lineHit(p, u, f0, { x: f1.x - f0.x, y: f1.y - f0.y });
+      if (c1) b = c1;
+    }
+    return Math.hypot(b.x - a.x, b.y - a.y);
+  };
+
   // ---------- existing curves: markers + edit panel ----------
   /** Where each stored radius sits (replays the piece's build to find each fillet's arc). */
+  var fmCache = {};
   function filletMarkers(pc) {
     if (!pc.path || !(pc.fillets || []).some(function (f) { return f.radius > 0; })) return [];
+    var key = JSON.stringify([pc.path, pc.fillets, pc.bumps, pc.side, pc.widths, pc.hA, pc.hB]);
+    var hit = fmCache[pc.id];
+    if (hit && hit.key === key) return hit.out.map(function (m) { return Object.assign({}, m, { pc: pc }); });
+    var out = filletMarkersRaw(pc); fmCache[pc.id] = { key: key, out: out }; return out;
+  }
+  function filletMarkersRaw(pc) {
     var run = buildRun(pc.path, null, pieceHalves(pc), pc.side); if (!run) return [];
     var e0 = run.pts.map(function () { return false; }), cur = { pts: run.pts, legOf: run.legOf, edged: e0 }, out = [];
     if (pc.bumps && pc.bumps.length) { var bb = applyBumpsToRun(run.pts, run.legOf, e0, pc.bumps, run.legs, pc.path); cur = { pts: bb.pts, legOf: bb.legOf, edged: bb.edged }; }
