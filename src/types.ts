@@ -99,6 +99,8 @@ export interface DscData {
   slabSize: [number, number];
   clientTotal: number;            // the tool's own quote total
   profile: string;                // edge profile chosen in the tool
+  /** Pieces, roles, cutouts, seams and slab placements for the 3D view (refreshed on every save). */
+  render3d?: import('./dsc/bridge').Render3dData;
 }
 export interface Job {
   id: string; title: string; clientId: string; createdAt: string; status: JobStatus;

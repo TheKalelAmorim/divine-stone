@@ -44,7 +44,16 @@ export interface DscSave {
   slabSize: [number, number];
   clientTotal: number;
   profile: string;
+  /** Everything the 3D view needs (see render3d/scene.ts), refreshed on every save. */
+  render3d?: Render3dData;
 }
+
+export interface R3Point { x: number; y: number }
+export interface R3Cutout { type: string; x: number; y: number; w: number; d: number; shape: string; r: number; ang: number }
+export interface R3Piece { id: number; name: string; role?: string; miterOf?: { pieceId: number; edge: number }; pts: R3Point[]; edged: unknown[]; cutouts: R3Cutout[]; seams: [R3Point, R3Point][] }
+/** One part of a piece (a piece, or one side of a seam) and where it sits on its slab in Layout. */
+export interface R3Part { pieceId: number; pts: R3Point[]; c: R3Point; slab: string | null; x: number; y: number; ang: number }
+export interface Render3dData { pieces: R3Piece[]; parts: R3Part[]; profile: string }
 
 const patched = applyPatches(raw);
 
@@ -84,7 +93,15 @@ window.DSC_BRIDGE = function(data){
     packedSlabs: laid || (S.pieces.length ? packPieces(S.pieces, sw, sh, 2).length : 0),
     slabSize: [sw, sh],
     clientTotal: calc().total,
-    profile: name || ""
+    profile: name || "",
+    render3d: {
+      profile: name || "",
+      pieces: S.pieces.map(function(pc){ return { id: pc.id, name: pc.name, role: pc.role, miterOf: pc.miterOf, pts: pc.pts, edged: pc.edged || [],
+        cutouts: (pc.cutouts || []).map(function(co){ return { type: co.type, x: co.x, y: co.y, w: co.w || 30, d: co.d || 18, shape: co.shape || "rect", r: co.r || 0, ang: co.ang || 0 }; }),
+        seams: lay ? lay.seamLines(pc).map(function(l){ return [l.a, l.b]; }) : [] }; }),
+      parts: lay ? lay.parts().map(function(p){ var pl = lay.placement(p) || {};
+        return { pieceId: p.pieceId, pts: p.pts, c: p.c, slab: pl.slab || null, x: pl.x || 0, y: pl.y || 0, ang: pl.ang || 0 }; }) : []
+    }
   }}, "*");
 };`;
 

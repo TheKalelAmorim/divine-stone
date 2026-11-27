@@ -4,13 +4,16 @@ import { useStore } from '../store';
 import { quoteFor } from '../lib/pricingEngine';
 import { DscQuoting } from './DscQuoting';
 import { PricingPanel } from './PricingPanel';
+import { Render3D } from '../render3d/Render3D';
 import { Card, Label, Segmented, Btn, money } from '../ui';
 
-type Tab = 'draw' | 'slabs' | 'pricing' | 'send' | 'details';
+type Tab = 'draw' | 'slabs' | 'render' | 'pricing' | 'send' | 'details';
 // Draw and Layout share one drawing tool (the iframe), so switching keeps its state and undo history.
 const onCanvas = (t: Tab) => t === 'draw' || t === 'slabs';
+// Draw, Layout and 3D fill the screen below the step bar; the page itself never scrolls there.
+const fullScreen = (t: Tab) => onCanvas(t) || t === 'render';
 const STEPS: { v: Tab; short: string }[] = [
-  { v: 'draw', short: 'Draw' }, { v: 'slabs', short: 'Layout' }, { v: 'pricing', short: 'Price' }, { v: 'send', short: 'Send' }, { v: 'details', short: 'Details' },
+  { v: 'draw', short: 'Draw' }, { v: 'slabs', short: 'Layout' }, { v: 'render', short: '3D' }, { v: 'pricing', short: 'Price' }, { v: 'send', short: 'Send' }, { v: 'details', short: 'Details' },
 ];
 const STATUSES: JobStatus[] = ['Draft', 'Sent', 'Approved', 'Deposit Paid', 'Paid in Full', 'Overdue'];
 
@@ -27,7 +30,7 @@ export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) 
   // Draw / Layout: lock the page so only the canvas moves (no rubber-band bounce or scroll
   // that would slide the canvas under the step bar and show a gray gap).
   useEffect(() => {
-    if (!onCanvas(tab)) return;
+    if (!fullScreen(tab)) return;
     const html = document.documentElement;
     html.classList.add('canvas-lock'); window.scrollTo(0, 0);
     const stop = (e: TouchEvent) => { if (e.cancelable && !(e.target as Element).closest?.('.overflow-x-auto')) e.preventDefault(); };
@@ -43,7 +46,7 @@ export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) 
   const save = (patch: Partial<Job>) => saveJob({ ...job, ...patch });
 
   return (
-    <div className={onCanvas(tab) ? '' : 'space-y-3 pb-[calc(2rem+env(safe-area-inset-bottom))]'}>
+    <div className={fullScreen(tab) ? '' : 'space-y-3 pb-[calc(2rem+env(safe-area-inset-bottom))]'}>
       {/* One compact bar on every step, at the very top of the screen (status-bar room only when
           opened from the home screen, see .safe-top): back · steps (job title alongside on iPad).
           Undo / Redo float on the canvas itself, on Draw and Layout. */}
@@ -60,6 +63,8 @@ export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) 
       </div>
 
       {/* straight under the step bar: no gap, so the canvas gets the full height */}
+      {/* client-facing 3D: no prices; the drawing canvas is closed while it shows (battery) */}
+      {tab === 'render' && <Render3D job={job} settings={settings} />}
       {onCanvas(tab) && <DscQuoting job={job} view={tab === 'slabs' ? 'layout' : 'draw'} material={materialLabel} onSave={dsc => save({ dsc })} />}
       {tab === 'send' && (
         <div className="mx-auto max-w-2xl space-y-4">
