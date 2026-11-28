@@ -9,9 +9,16 @@ export function Render3D({ job, settings }: { job: Job; settings: Settings }) {
   const [error, setError] = useState<string | null>(null);
   const [tip, setTip] = useState(true);
   const mat = settings.materials.find(m => m.id === job.pricing.materialId) ?? settings.materials[0];
-  const mm = mat ? jobThickness(mat, job.pricing.thicknessMm) : 30;
   const data = job.dsc?.render3d;
   const layout = (job.dsc?.state as { layout?: SceneInput['layout'] } | undefined)?.layout ?? null;
+  // The slabs in use (set up in Layout's + Slab sheet): when they all agree on thickness or stone
+  // type, the 3D view follows them; otherwise the job's own pick.
+  const used = (layout?.slabs || []).filter(s => data?.parts.some(p => p.slab === s.id));
+  const same = <T,>(xs: (T | undefined)[]) => (xs.length && xs.every(x => x != null && x === xs[0]) ? xs[0] : undefined);
+  const slabMm = same(used.map(s => s.thick));
+  const slabType = same(used.map(s => s.material));
+  const mm = slabMm ?? (mat ? jobThickness(mat, job.pricing.thicknessMm) : 30);
+  const stoneType = slabType ?? mat?.type ?? 'Quartz';
 
   // fill the screen below the step bar (nothing else scrolls)
   const [height, setHeight] = useState(500);
@@ -27,13 +34,13 @@ export function Render3D({ job, settings }: { job: Job; settings: Settings }) {
     import('./scene').then(({ mountScene }) => {
       if (!live || !box.current) return;
       try {
-        handle.current = mountScene(box.current, { data, layout, thicknessIn: mm / 25.4, stoneType: mat?.type ?? 'Quartz' });
+        handle.current = mountScene(box.current, { data, layout, thicknessIn: mm / 25.4, stoneType });
         (window as unknown as { __r3d?: SceneHandle }).__r3d = handle.current;   // for checks
       } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     });
     const t = setTimeout(() => setTip(false), 4500);
     return () => { live = false; clearTimeout(t); handle.current?.dispose(); handle.current = null; };
-  }, [job.id, data, layout, mm, mat?.type]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [job.id, data, layout, mm, stoneType]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="bleed relative select-none" style={{ height, background: 'radial-gradient(120% 90% at 50% 20%, #FFFFFF 0%, #EEF1F5 60%, #E2E7EE 100%)' }}>
@@ -47,7 +54,7 @@ export function Render3D({ job, settings }: { job: Job; settings: Settings }) {
       {data && (
         <>
           <div className="pointer-events-none absolute left-3 top-3 rounded-full border border-line bg-white/90 px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm">
-            {mat?.name} · {mat?.type} · {THICKNESS_LABEL[mm as keyof typeof THICKNESS_LABEL] ?? `${mm} mm`}
+            {mat?.name} · {stoneType} · {THICKNESS_LABEL[mm as keyof typeof THICKNESS_LABEL] ?? `${mm} mm`}
           </div>
           <button onClick={() => handle.current?.reset()} aria-label="Reset view"
             className="absolute bottom-3 left-3 flex items-center gap-1.5 rounded-2xl border border-line bg-white px-3 text-sm font-semibold text-slate-800 shadow-md active:bg-mint-50"

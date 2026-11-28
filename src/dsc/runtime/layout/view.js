@@ -1,17 +1,25 @@
 // Slab & Layout workspace (replaces the tool's old Slab Layout view).
 //
 //   Sheet:               a bounded page anchored at its top-left corner (it can't be dragged
-//                        past it; zoomed out, everything fits the width). At the top, the
-//                        "Unplaced" tray: pieces in rows that wrap. Under it, a feed of slab
-//                        cards, one per slab, ending in a "+ Add slab" card. Drag a piece
-//                        from the tray down onto a slab (near the bottom edge the feed scrolls).
-//                        Drag parts onto slabs (edges snap flush to slab sides and other
-//                        parts), turn them with the ↻ handle (snaps square), seam them (seamTool.js).
+//                        past it; zoomed out, everything fits the width): a feed of slab cards,
+//                        one per slab, ending in a "+ Add slab" card (with no slabs yet, just a
+//                        big "+ Add your first slab" card). + Slab opens a setup sheet first
+//                        (name, size, material, thickness, optional photo).
+//                        Each card's title bar has icon buttons: flip the photo across / up-down
+//                        (bookmatching; only with a photo), take all pieces off (only when it has
+//                        some) and duplicate (a blank slab with the same size, stone and photo).
+//                        Drag parts around and between slabs (edges snap flush to slab sides and
+//                        other parts), turn them with the ↻ handle (snaps square), seam them
+//                        (seamTool.js). A selected part has a Remove chip: off the slab, back to
+//                        unplaced. Dropped off every slab, a part goes back where it was.
 // Slab sizes are in inches only. Slab photos are framed with crop.js.
-//   Preview drawer:      the job assembled as drawn, each part showing the exact patch of slab
-//                        photo it was placed on, for checking vein flow. Tucked away under a
-//                        handle above the tools: swipe up once for a 50/50 split, again for full
-//                        screen; swipe down to step back. Pinch to look closer; it snaps back.
+//   Preview drawer:      the job assembled as drawn — where pieces are picked from. Unplaced parts
+//                        are blank outlines: tap one and it lands on the slab in view (or the
+//                        selected one). Placed parts fill with the exact patch of slab photo they
+//                        sit on (turn, flip and all), for checking vein flow across seams. Tap a
+//                        placed part to find it on its slab. Under a handle above the tools: half
+//                        screen (opens there while pieces are unplaced), swipe up for full screen,
+//                        down to tuck it away. Pinch to look closer; it snaps back.
 //   Tools:               where the Draw tools are (bottom bar on iPhone, left rail on iPad).
 //                        On iPhone they fold away like the Draw tools: one handle is a ladder —
 //                        swipe down folds the tools (MOVE MODE: one finger only moves around, no
@@ -27,10 +35,11 @@
   var M = DSC_LAYOUT, G = DSC_GEOM;
   var $ = function (id) { return document.getElementById(id); };
   var GAP = 24;                    // inches between slab cards (room for each card's title)
-  var TRAY_TOP = 10, TRAY_PAD = 3, TRAY_GAP = 3;   // tray box: top, inner padding, gap between pieces
+  var PAGE_TOP = 10;               // inches above the first card (room for its title bar)
+  var HEAD = 40;                   // card title bar, screen px (name + icon buttons)
   var EDGE_M = 14, TOP_M = 40, BOTTOM_M = 66;   // screen px kept clear around the page (top: status pill; bottom: Fit / Undo)
   var ext = { w: 120, h: 100 };    // the page's size in inches (set by arrange)
-  var tray = { x: 0, y: TRAY_TOP, w: 120, h: 16, n: 0 }, addCard = null;
+  var addCard = null;
   var SNAP_PX = 12, ROT_SNAP = 4 * Math.PI / 180;
 
   // ---------- DOM ----------
@@ -41,6 +50,7 @@
       '<div class="lwSheet" id="lwSheet"><canvas id="lwCv"></canvas>' +
         '<div id="lwStatus"></div><div id="lwToast"></div><div id="lwPanel"></div>' +
         '<button type="button" id="lwSeamDel">Remove seam</button>' +
+        '<button type="button" id="lwPartDel">Remove from slab</button>' +
         '<div class="lwView lwFitCtl"><button type="button" id="lwFit" aria-label="Fit everything on screen"></button></div>' +
       '</div>' +
       '<div class="lwDrawer" id="lwDrawer">' +
@@ -57,7 +67,19 @@
       '<div class="lwSubRow lwSeamSeg" role="group" aria-label="Seam type">' +
         '<button type="button" data-sub="square" class="on">90° / corner</button><button type="button" data-sub="free">Free</button></div>' +
     '</div></div>' +
-    '<input type="file" id="lwFile" accept="image/*" hidden>';
+    '<input type="file" id="lwFile" accept="image/*" hidden>' +
+    '<div id="lwNew" role="dialog" aria-modal="true" aria-labelledby="lwNewTitle"><form class="lwNewCard" novalidate>' +
+      '<div class="lwHead"><b id="lwNewTitle">New slab</b><button type="button" class="lwX" data-act="cancel" aria-label="Cancel">✕</button></div>' +
+      '<label class="lwF"><span>Slab name</span><input id="lwNName" autocomplete="off"></label>' +
+      '<div class="lwRow"><label class="lwF"><span>Width (in)</span><input id="lwNW" inputmode="decimal" autocomplete="off"></label>' +
+        '<label class="lwF"><span>Height (in)</span><input id="lwNH" inputmode="decimal" autocomplete="off"></label></div>' +
+      '<div class="lwF"><span>Material</span><div class="lwSeg" id="lwNMat"></div></div>' +
+      '<div class="lwF"><span>Thickness</span><div class="lwSeg" id="lwNThk"></div></div>' +
+      '<div class="lwF"><span>Slab photo (optional)</span><div class="lwPhotoPick"><div id="lwNThumb"></div>' +
+        '<button type="button" data-act="photo" id="lwNPhoto">Add photo</button><button type="button" data-act="nophoto" id="lwNNoPhoto">Remove</button></div></div>' +
+      '<div class="lwNewBtns"><button type="button" data-act="cancel">Cancel</button><button type="submit" class="primary" id="lwNCreate">Create slab</button></div>' +
+    '</form></div>' +
+    '<input type="file" id="lwNFile" accept="image/*" hidden>';
   document.body.appendChild(root);
   // Fit button: same icon as the drawing's; Undo / Redo from chrome.js (shared with the drawing)
   $('lwFit').innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Fit</span>';
@@ -90,36 +112,22 @@
 
   // ---------- arrangement on the sheet ----------
   /**
-   * Lay out the page from its top-left corner: the tray (unplaced pieces in rows that wrap),
-   * then the slab cards top to bottom, then the "+ Add slab" card. Tray pieces are re-seated
-   * every time (a piece dropped anywhere off the slabs goes back into the tray's rows).
+   * Lay out the page from its top-left corner: the slab cards top to bottom, then the
+   * "+ Add slab" card (a big "+ Add your first slab" card while there are none).
    */
-  function arrange(list) {
-    list = list || M.parts();
+  function arrange() {
     origins = {};
     var widest = M.data.slabs.reduce(function (m, s) { return Math.max(m, s.w); }, 0) || 126;
-    var dragKey = drag && drag.part && drag.kind !== 'pan' ? drag.part.key : null;
-    var inTray = list.filter(function (p) { var pl = M.placement(p); return !pl || !pl.slab || !M.slab(pl.slab); });
-    var shapes = inTray.map(function (p) {
-      var pl = M.placement(p), ang = pl && !pl.slab ? pl.ang : -G.mainAngle(p.pts);
-      return { p: p, ang: ang, bb: G.bbox(p.pts.map(function (q) { return G.place(q, p.c, ang, { x: 0, y: 0 }); })) };
-    });
-    var TW = Math.max(widest, 96, shapes.reduce(function (m, t) { return Math.max(m, t.bb.w + TRAY_PAD * 2); }, 0));
+    var TW = Math.max(widest, 96);
     // spacing is set in screen px at the zoomed-out view, so cards sit the same distance apart on
     // iPhone and iPad (in inches it would grow with the zoom)
     var z0 = Math.max(0.3, (cvs.clientWidth - EDGE_M * 2) / TW);
-    GAP = Math.min(40, Math.max(8, 60 / z0)); TRAY_TOP = Math.min(14, Math.max(4, 22 / z0));
-    var x = TRAY_PAD, y = TRAY_TOP + TRAY_PAD, rowH = 0;
-    shapes.forEach(function (t) {
-      if (x > TRAY_PAD && x + t.bb.w > TW - TRAY_PAD) { x = TRAY_PAD; y += rowH + TRAY_GAP; rowH = 0; }   // wrap
-      if (t.p.key !== dragKey) M.data.place[t.p.key] = { slab: null, x: x - t.bb.x0, y: y - t.bb.y0, ang: t.ang };
-      x += t.bb.w + TRAY_GAP; rowH = Math.max(rowH, t.bb.h);
-    });   // saved with the next change; no re-render needed
-    tray = { x: 0, y: TRAY_TOP, w: TW, h: shapes.length ? (y + rowH + TRAY_PAD) - TRAY_TOP : 16, n: shapes.length };
-    var sy = tray.y + tray.h + GAP, last = null;
+    GAP = Math.min(48, Math.max(10, 76 / z0)); PAGE_TOP = Math.min(20, Math.max(6, (HEAD + 8) / z0));
+    var sy = PAGE_TOP, last = null;
     M.data.slabs.forEach(function (s) { origins[s.id] = { x: 0, y: sy }; sy += s.h + GAP; last = s; });
-    addCard = { x: 0, y: last ? sy - GAP + Math.min(16, 20 / z0) : sy, w: last ? last.w : TW, h: 18 };
-    ext = { w: Math.max(TW, widest), h: addCard.y + Math.max(addCard.h, 44 / z0) + 80 / z0 };   // clear of Fit / Undo at the end
+    addCard = last ? { x: 0, y: sy - GAP + Math.min(16, 20 / z0), w: last.w, h: 18, first: false }
+      : { x: 0, y: PAGE_TOP, w: TW, h: Math.round(TW / 2), first: true };
+    ext = { w: TW, h: addCard.y + Math.max(addCard.h, 44 / z0) + 80 / z0 };   // clear of Fit / Undo at the end
   }
   /** Keep the page anchored: never past its top-left corner, never scrolled beyond its end. */
   function clampView() {
@@ -131,22 +139,62 @@
   }
   /** Zoomed all the way out = the page's width fills the screen. */
   function minZoom() { return Math.max(0.3, Math.min(14, (cvs.clientWidth - EDGE_M * 2) / Math.max(ext.w, 1))); }
-  /** Tap target for a slab's name label above it, so a slab covered in pieces can still be edited. */
-  function slabLabel(s) { return s.name + ' · ' + inches(s.w) + ' × ' + inches(s.h) + '  ✎'; }
+  // ---------- slab cards: title bar (name + icon buttons) ----------
+  var THICK_LABEL = { 6: '1/4"', 12: '1/2"', 20: '2 cm', 30: '3 cm' };
+  function slabLabel(s) { return s.name + ' · ' + inches(s.w) + ' × ' + inches(s.h); }
+  function stoneLabel(s) { return [s.material, THICK_LABEL[s.thick]].filter(Boolean).join(' · '); }
+  /** The card's icon buttons, right to left: duplicate, take pieces off (if any), flips (if a photo). */
+  function cardBtns(s, list) {
+    var b = ['dup'];
+    if (M.slabParts(s.id, list).length) b.push('clear');
+    if (s.img) b.push('flipY', 'flipX');
+    var a = toS(origins[s.id]), w = s.w * view.z, cy = a.y - HEAD / 2 - 2;
+    return b.map(function (act, i) { return { act: act, x: a.x + w - 14 - i * 42, y: cy, slab: s }; });
+  }
+  function cardBtnAt(sp) {
+    var list = M.parts(), hit = null;
+    M.data.slabs.forEach(function (s) { cardBtns(s, list).forEach(function (b) { if (Math.abs(sp.x - b.x) <= 21 && Math.abs(sp.y - b.y) <= 22) hit = b; }); });
+    return hit;
+  }
+  /** Tap target for a slab's name, so a slab covered in pieces can still be edited. */
   function slabLabelAt(sp) {
-    c2.font = '600 12px Inter, system-ui, sans-serif';
-    return M.data.slabs.find(function (s) {   // just the label text, so strokes near a slab edge still work
-      var a = toS(origins[s.id]), w = c2.measureText(slabLabel(s)).width + 10;
-      return sp.x >= a.x - 8 && sp.x <= a.x + w && sp.y >= a.y - 30 && sp.y <= a.y - 1;
+    return M.data.slabs.find(function (s) {
+      var a = toS(origins[s.id]), btns = cardBtns(s), right = btns.length ? btns[btns.length - 1].x - 22 : a.x + s.w * view.z;
+      return sp.x >= a.x - 8 && sp.x <= right && sp.y >= a.y - HEAD - 4 && sp.y <= a.y - 1;
     }) || null;
   }
-  /** Part outline on the sheet (absolute), from its placement. */
+  function icon(ctx, act, x, y, on) {
+    ctx.save();
+    ctx.beginPath(); ctx.arc(x, y, 17, 0, Math.PI * 2);
+    ctx.fillStyle = on ? '#ECFDF5' : '#F8FAFC'; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = on ? '#6EE7B7' : '#E2E8F0'; ctx.stroke();
+    ctx.translate(x, y); ctx.strokeStyle = ctx.fillStyle = on ? '#047857' : act === 'clear' ? '#B45309' : '#334155';
+    ctx.lineWidth = 1.7; ctx.lineCap = ctx.lineJoin = 'round';
+    if (act === 'flipY') ctx.rotate(Math.PI / 2);
+    if (act === 'flipX' || act === 'flipY') {          // ◁ ┊ ▷ : mirror across the dashed line
+      ctx.beginPath(); ctx.moveTo(-3, -6); ctx.lineTo(-9, 5); ctx.lineTo(-3, 5); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(3, -6); ctx.lineTo(9, 5); ctx.lineTo(3, 5); ctx.closePath(); ctx.stroke();
+      ctx.setLineDash([2, 2]); ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(0, 9); ctx.stroke();
+    } else if (act === 'dup') {                        // two overlapping sheets
+      roundRect(ctx, -7, -7, 10, 10, 2); ctx.stroke();
+      roundRect(ctx, -3, -3, 10, 10, 2); ctx.fillStyle = '#F8FAFC'; ctx.fill(); ctx.stroke();
+    } else if (act === 'clear') {                      // arrow down into the drawer below
+      ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(0, 3); ctx.moveTo(-4, -1); ctx.lineTo(0, 3); ctx.lineTo(4, -1);
+      ctx.moveTo(-7, 3); ctx.lineTo(-7, 7); ctx.lineTo(7, 7); ctx.lineTo(7, 3); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  /** Without `pl`: null for a part that isn't on a slab (it only lives in the preview).
+   *  With `pl` (a drag in progress): slab null means sheet coordinates. */
   function sheetPts(part, pl) {
+    var given = !!pl;
     pl = pl || M.placement(part);
-    var pts = M.placedPts(part, pl); if (!pts) return null;
+    if (!pl) return null;
     var o = pl.slab && origins[pl.slab];
+    if (!o && !(given && !pl.slab)) return null;
+    var pts = M.placedPts(part, pl);
     return o ? pts.map(function (p) { return { x: p.x + o.x, y: p.y + o.y }; }) : pts;
   }
+  function isPlaced(part) { var pl = M.placement(part); return !!(pl && pl.slab && M.slab(pl.slab)); }
   function slabAt(w) {
     return M.data.slabs.find(function (s) { var o = origins[s.id]; return w.x >= o.x && w.y >= o.y && w.x <= o.x + s.w && w.y <= o.y + s.h; }) || null;
   }
@@ -166,44 +214,52 @@
     if (!isOpen) return;
     var size = sizeCanvas(cvs, c2);
     c2.fillStyle = '#F1F5F9'; c2.fillRect(0, 0, size.w, size.h);
-    var list = M.parts(); arrange(list); clampView();
+    var list = M.parts(); arrange(); clampView();
     var bad = M.problems(list);
 
-    // tray: unplaced pieces, in rows
-    var ta = toS({ x: tray.x, y: tray.y }), tbp = toS({ x: tray.x + tray.w, y: tray.y + tray.h });
-    c2.save(); c2.setLineDash([6, 5]); c2.strokeStyle = '#94A3B8'; c2.lineWidth = 1; c2.fillStyle = 'rgba(255,255,255,.55)';
-    roundRect(c2, ta.x, ta.y, tbp.x - ta.x, tbp.y - ta.y, 10); c2.fill(); c2.stroke(); c2.restore();
-    label(c2, tray.n ? 'Unplaced · ' + tray.n + (tray.n === 1 ? ' piece' : ' pieces') + ' · drag onto a slab' : 'Unplaced', ta.x, ta.y - 9, '#64748B', 'left');
-    if (!tray.n) label(c2, 'All pieces are on slabs — drag one here to take it off', (ta.x + tbp.x) / 2, (ta.y + tbp.y) / 2, '#94A3B8', 'center');
     // slabs: a feed of cards
-    var matLabel = window.DSC_MATERIAL || '';
     M.data.slabs.forEach(function (s) {
       var o = origins[s.id], a = toS(o), w = s.w * view.z, h = s.h * view.z, im = img(s.img), on = selSlab === s.id;
-      c2.save();   // the card behind the slab, with its title
+      c2.save();   // the card behind the slab, with its title bar
       c2.shadowColor = 'rgba(15,23,42,.10)'; c2.shadowBlur = 12; c2.shadowOffsetY = 2; c2.fillStyle = '#fff';
-      roundRect(c2, a.x - 8, a.y - 30, w + 16, h + 38, 12); c2.fill(); c2.restore();
+      roundRect(c2, a.x - 8, a.y - HEAD - 4, w + 16, h + HEAD + 12, 12); c2.fill(); c2.restore();
       c2.save();
-      if (on) { c2.strokeStyle = '#10B981'; c2.lineWidth = 2; roundRect(c2, a.x - 8, a.y - 30, w + 16, h + 38, 12); c2.stroke(); }
+      if (on) { c2.strokeStyle = '#10B981'; c2.lineWidth = 2; roundRect(c2, a.x - 8, a.y - HEAD - 4, w + 16, h + HEAD + 12, 12); c2.stroke(); }
       if (im) { c2.globalAlpha = 0.42; drawSlabImg(c2, im, s, a.x, a.y, w, h); c2.globalAlpha = 1; }
       else { c2.fillStyle = '#E2E8F0'; c2.fillRect(a.x, a.y, w, h); }
       c2.lineWidth = on ? 2.5 : 1.25; c2.strokeStyle = on ? '#059669' : '#64748B'; c2.strokeRect(a.x, a.y, w, h);
       c2.restore();
-      label(c2, slabLabel(s), a.x, a.y - 14, on ? '#047857' : '#0F172A', 'left');
-      if (matLabel) { c2.font = '500 11px Inter, system-ui, sans-serif'; var lw = c2.measureText(slabLabel(s)).width;
-        c2.font = '500 11px Inter, system-ui, sans-serif'; c2.textAlign = 'right'; c2.fillStyle = '#64748B'; c2.textBaseline = 'middle';
-        if (w - lw > c2.measureText(matLabel).width + 24) c2.fillText(matLabel, a.x + w, a.y - 14); }
+      var btns = cardBtns(s, list), room = (btns.length ? btns[btns.length - 1].x - 24 : a.x + w) - a.x;
+      c2.font = '600 12px Inter, system-ui, sans-serif';
+      var t = slabLabel(s); if (c2.measureText(t + '  ✎').width > room) t = s.name;
+      while (t.length > 3 && c2.measureText(t + '…  ✎').width > room) t = t.slice(0, -1);
+      if (t !== slabLabel(s) && t !== s.name) t += '…';
+      label(c2, t + '  ✎', a.x, a.y - HEAD / 2 - 2, on ? '#047857' : '#0F172A', 'left');
+      btns.forEach(function (b) { icon(c2, b.act, b.x, b.y, (b.act === 'flipX' && s.flipX) || (b.act === 'flipY' && s.flipY)); });
+      var st = stoneLabel(s);   // material · thickness, a chip in the slab's top-right corner (under any pieces)
+      c2.font = '600 11px Inter, system-ui, sans-serif';
+      var sw = c2.measureText(st).width + 14;
+      if (st && w > sw + 12 && h > 30) {
+        c2.save(); c2.fillStyle = 'rgba(255,255,255,.9)'; roundRect(c2, a.x + w - sw - 6, a.y + 6, sw, 20, 10); c2.fill();
+        c2.fillStyle = '#334155'; c2.textAlign = 'left'; c2.textBaseline = 'middle'; c2.fillText(st, a.x + w - sw + 1, a.y + 16); c2.restore();
+      }
     });
-    // "+ Add slab" card at the end of the feed
+    // "+ Add slab" card at the end of the feed (or the only thing there, to start)
     if (addCard) {
-      var ca = toS(addCard), cw2 = addCard.w * view.z, ch2 = addCard.h * view.z;
+      var ca = toS(addCard), cw2 = addCard.w * view.z, ch2 = Math.max(44, addCard.h * view.z);
       c2.save(); c2.setLineDash([6, 5]); c2.strokeStyle = '#10B981'; c2.lineWidth = 1.5; c2.fillStyle = 'rgba(236,253,245,.7)';
-      roundRect(c2, ca.x - 8, ca.y, cw2 + 16, Math.max(44, ch2), 12); c2.fill(); c2.stroke(); c2.restore();
-      label(c2, '+ Add slab', ca.x + cw2 / 2, ca.y + Math.max(44, ch2) / 2, '#047857', 'center');
+      roundRect(c2, ca.x - 8, ca.y, cw2 + 16, ch2, 12); c2.fill(); c2.stroke(); c2.restore();
+      if (addCard.first) {
+        c2.font = '600 16px Inter, system-ui, sans-serif'; c2.textAlign = 'center'; c2.textBaseline = 'middle'; c2.fillStyle = '#047857';
+        c2.fillText('+ Add your first slab', ca.x + cw2 / 2, ca.y + ch2 / 2 - 10);
+        c2.font = '500 12px Inter, system-ui, sans-serif'; c2.fillStyle = '#64748B';
+        c2.fillText('Then tap pieces in the drawing below to place them', ca.x + cw2 / 2, ca.y + ch2 / 2 + 14);
+      } else label(c2, '+ Add slab', ca.x + cw2 / 2, ca.y + ch2 / 2, '#047857', 'center');
     }
     // parts
     list.forEach(function (p) {
-      var pl = (drag && drag.part && drag.part.key === p.key) ? drag.temp : M.placement(p);
-      var P = sheetPts(p, pl); if (!P) return;
+      var dragging = drag && drag.part && drag.part.key === p.key, pl = dragging ? drag.temp : M.placement(p);
+      var P = sheetPts(p, dragging ? pl : null); if (!P) return;   // not on a slab: only in the preview
       var s = pl.slab && M.slab(pl.slab), im = s && img(s.img), o = s && origins[s.id];
       var abs = o ? { x: pl.x + o.x, y: pl.y + o.y, ang: pl.ang } : pl;
       var onSheet = function () { c2.translate(view.px, view.py); c2.scale(view.z, view.z); c2.translate(abs.x, abs.y); c2.rotate(abs.ang); c2.translate(-p.c.x, -p.c.y); };
@@ -226,7 +282,7 @@
     if (seamTool()) seamTool().draw(c2, api, mode === 'seam');
     status(list, bad);
     renderPreview(list);
-    placePanel(); placeSeamChip();
+    placePanel(); placeSeamChip(); placePartChip();
   }
   // ---------- cutouts as holes ----------
   function cutoutsOf(part) { var pc = S.pieces.find(function (x) { return x.id === part.pieceId; }); return (pc && pc.cutouts) || []; }
@@ -263,11 +319,18 @@
   }
   function onAddCard(sp) {
     if (!addCard) return false;
-    var a = toS(addCard), w = addCard.w * view.z, h = Math.max(44, addCard.h * view.z);
+    var a = toS(addCard), w = addCard.w * view.z, h = Math.max(44, addCard.h * view.z);   // same box as drawn
     return sp.x >= a.x - 8 && sp.x <= a.x + w + 8 && sp.y >= a.y && sp.y <= a.y + h;
   }
   /** The framed part of a slab photo (slab.crop) drawn into a rectangle. */
-  function drawSlabImg(ctx, im, slab, x, y, w, h) { var r = M.srcRect(slab, im); ctx.drawImage(im, r[0], r[1], r[2], r[3], x, y, w, h); }
+  function drawSlabImg(ctx, im, slab, x, y, w, h) {
+    var r = M.srcRect(slab, im);
+    if (!slab.flipX && !slab.flipY) return ctx.drawImage(im, r[0], r[1], r[2], r[3], x, y, w, h);
+    ctx.save();   // mirrored (bookmatch): flip inside the slab's own rectangle
+    ctx.translate(slab.flipX ? x * 2 + w : 0, slab.flipY ? y * 2 + h : 0); ctx.scale(slab.flipX ? -1 : 1, slab.flipY ? -1 : 1);
+    ctx.drawImage(im, r[0], r[1], r[2], r[3], x, y, w, h);
+    ctx.restore();
+  }
   function label(ctx, t, x, y, color, align, halo) {
     ctx.font = '600 12px Inter, system-ui, sans-serif'; ctx.textAlign = align || 'left'; ctx.textBaseline = 'middle';
     if (halo) { ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(15,23,42,.55)'; ctx.strokeText(t, x, y); }
@@ -310,17 +373,71 @@
         // slab coords -> drawing coords: undo the placement (centre, turn, move)
         p2.translate(p.c.x, p.c.y); p2.rotate(-pl.ang); p2.translate(-pl.x, -pl.y);
         drawSlabImg(p2, im, slab, 0, 0, slab.w, slab.h);
-      } else { p2.fillStyle = slab ? '#E2E8F0' : '#FEF3C7'; p2.fill(); }
+      } else { p2.fillStyle = slab ? '#CBD5E1' : '#fff'; p2.fill(); }   // placed on a slab with no photo: plain stone grey
       p2.restore();
       inDrawing(); p2.save(); polyPath(p2, p.pts); p2.clip(); holeLines(p2, p, inDrawing, s, false); p2.restore();
-      inDrawing(); polyPath(p2, p.pts); p2.lineWidth = (selPart === p.key ? 2.5 : 1) / s; p2.strokeStyle = selPart === p.key ? '#059669' : '#0F172A'; p2.stroke();
+      inDrawing(); polyPath(p2, p.pts);
+      if (slab) { p2.lineWidth = (selPart === p.key ? 2.5 : 1) / s; p2.strokeStyle = selPart === p.key ? '#059669' : '#0F172A'; p2.stroke(); }
+      else { p2.save(); p2.setLineDash([6 / s, 4 / s]); p2.lineWidth = 1.5 / s; p2.strokeStyle = '#059669'; p2.stroke(); p2.restore(); }   // unplaced: a blank outline, ready to pick
+      if (!slab && f.k * Math.min(G.bbox(p.pts).w, G.bbox(p.pts).h) > 26) {   // a small "+" in the middle says "tap to place"
+        var cc = plusSpot(p); p2.setTransform(dpr, 0, 0, dpr, 0, 0);
+        var sx = cc.x * s + f.ox, sy = cc.y * s + f.oy;
+        p2.beginPath(); p2.arc(sx, sy, 10, 0, Math.PI * 2); p2.fillStyle = '#ECFDF5'; p2.fill(); p2.strokeStyle = '#6EE7B7'; p2.lineWidth = 1; p2.stroke();
+        p2.strokeStyle = '#047857'; p2.lineWidth = 2; p2.beginPath(); p2.moveTo(sx - 4.5, sy); p2.lineTo(sx + 4.5, sy); p2.moveTo(sx, sy - 4.5); p2.lineTo(sx, sy + 4.5); p2.stroke();
+      }
     });
     // seams
     inDrawing(); p2.strokeStyle = '#B91C1C'; p2.lineWidth = 2.5 / s;
     S.pieces.forEach(function (pc) { M.seamLines(pc).forEach(function (l) { p2.beginPath(); p2.moveTo(l.a.x, l.a.y); p2.lineTo(l.b.x, l.b.y); p2.stroke(); }); });
     p2.setTransform(dpr, 0, 0, dpr, 0, 0);
-    var unplaced = list.filter(function (p) { var pl = M.placement(p); return !pl || !pl.slab; }).length;
-    if (unplaced) label(p2, unplaced + ' not on a slab yet (yellow)', 10, size.h - 12, '#92400E');
+    var unplaced = list.filter(function (p) { return !isPlaced(p); }).length;
+    label(p2, unplaced ? 'Tap a piece to place it · ' + unplaced + ' to go' : 'All pieces placed · tap one to find it', 10, size.h - 12, unplaced ? '#047857' : '#64748B');
+  }
+
+  /** Where a part's "+" goes: its centre, unless that's off the part (an L) or in a sink; then
+   *  the roomiest spot clear of edges and cutouts. */
+  function plusSpot(p) {
+    var cos = cutoutsOf(p).map(function (co) { var w = co.w || 30, d = co.shape === 'round' ? w : (co.d || 18), r = Math.max(w, d) / 2 + 1; return { x: co.x, y: co.y, r: r }; });
+    var clear = function (q) { return G.pointIn(q, p.pts) && cos.every(function (c) { return Math.hypot(q.x - c.x, q.y - c.y) > c.r; }); };
+    var c = G.centroid(p.pts); if (clear(c)) return c;
+    var bb = G.bbox(p.pts), E = G.edges(p.pts), best = c, room = -1;
+    for (var i = 1; i < 16; i++) for (var j = 1; j < 16; j++) {
+      var q = { x: bb.x0 + bb.w * i / 16, y: bb.y0 + bb.h * j / 16 }; if (!clear(q)) continue;
+      var m = Math.min.apply(null, E.map(function (e) { return segDist(q, e.a, e.b); }).concat(cos.map(function (k) { return Math.hypot(q.x - k.x, q.y - k.y) - k.r; })));
+      if (m > room) { room = m; best = q; }
+    }
+    return best;
+  }
+  function segDist(q, a, b) {
+    var dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy, t = L ? Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / L)) : 0;
+    return Math.hypot(q.x - a.x - dx * t, q.y - a.y - dy * t);
+  }
+
+  // ---------- picking pieces from the preview ----------
+  /** The slab new pieces go on: the selected one (or the selected part's), else the one most in view. */
+  function activeSlab() {
+    if (selSlab && M.slab(selSlab)) return M.slab(selSlab);
+    var sp = selectedPart(), pl = sp && M.placement(sp);
+    if (pl && pl.slab && M.slab(pl.slab)) return M.slab(pl.slab);
+    var H = cvs.clientHeight, best = null, most = -1;
+    M.data.slabs.forEach(function (s) {
+      var top = toS(origins[s.id]).y, bottom = top + s.h * view.z, seen = Math.min(H, bottom) - Math.max(0, top);
+      if (seen > most) { most = seen; best = s; }
+    });
+    return best;
+  }
+  /** Put an unplaced part on the slab in view, select it and bring it on screen. */
+  function pick(part) {
+    if (!M.data.slabs.length) { openNewSlab(part.key); return; }
+    arrange();
+    var s = activeSlab();
+    if (!M.canFit(part, s.id)) s = M.data.slabs.find(function (o) { return M.canFit(part, o.id); }) || s;   // no room here: a slab with room
+    var r = M.placeOn(part, s.id);
+    var np = M.parts().find(function (x) { return x.key === part.key; });
+    selPart = part.key; selSlab = null; hidePanel();
+    if (np) { var bb = G.bbox(sheetPts(np)); scrollToY(bb.y0 - 34 / view.z, bb.h + 60 / view.z); }
+    toast(r && r.fits ? part.name + ' → ' + s.name : part.name + " doesn't fit the free space on " + s.name + ' — move it, seam it or try another slab');
+    render();
   }
 
   // ---------- view controls ----------
@@ -362,15 +479,21 @@
   function showPanel(html) { panel.innerHTML = html; panel.classList.add('on'); placePanel(); }
   function hidePanel() { panel.classList.remove('on'); panel.innerHTML = ''; }
   function round2(v) { return Math.round(v * 100) / 100; }
+  var THICKS = [20, 30, 12, 6];
+  function selectHtml(id, lbl, opts, val) {
+    return '<label class="lwF"><span>' + lbl + '</span><select id="' + id + '">' + opts.map(function (o) {
+      return '<option value="' + o[0] + '"' + (String(o[0]) === String(val) ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>';
+  }
   function fieldHtml(id, lbl, val) { return '<label class="lwF"><span>' + lbl + '</span><input id="' + id + '" inputmode="decimal" autocomplete="off" value="' + val + '"></label>'; }
   function slabPanel() {
     var s = M.slab(selSlab); if (!s) return hidePanel();
     showPanel('<div class="lwHead"><input id="lwName" class="lwName" value="' + s.name.replace(/"/g, '&quot;') + '"><button type="button" class="lwX" aria-label="Close">✕</button></div>'
-      + '<div class="lwRow">' + fieldHtml('lwW', 'Width (in)', round2(s.w)) + fieldHtml('lwH', 'Length (in)', round2(s.h)) + '</div>'
+      + '<div class="lwRow">' + fieldHtml('lwW', 'Width (in)', round2(s.w)) + fieldHtml('lwH', 'Height (in)', round2(s.h)) + '</div>'
+      + '<div class="lwRow">' + selectHtml('lwMat', 'Material', M.MATERIALS.map(function (m) { return [m, m]; }), s.material)
+      + selectHtml('lwThk', 'Thickness', THICKS.map(function (t) { return [t, THICK_LABEL[t]]; }), s.thick) + '</div>'
       + '<div class="lwBtns">' + (s.img ? '<button type="button" id="lwFrame" class="primary">Straighten &amp; frame</button>' : '')
       + '<button type="button" id="lwPhoto">' + (s.img ? 'Replace photo' : 'Add slab photo') + '</button>'
       + (s.img ? '<button type="button" id="lwNoPhoto">Remove photo</button>' : '')
-      + '<button type="button" id="lwDup">Duplicate slab</button><button type="button" id="lwClear">Send pieces to tray</button>'
       + '<button type="button" id="lwDelSlab" class="danger">Delete slab</button></div>');
   }
   function placePanel() {
@@ -383,10 +506,8 @@
     var s = M.slab(selSlab);
     if (b.classList.contains('lwX')) { selSlab = selPart = null; hidePanel(); return render(); }
     if (b.id === 'lwPhoto') { $('lwFile').click(); return; }
-    if (b.id === 'lwNoPhoto' && s) { M.updateSlab(s.id, { img: null, crop: null, src: null, quad: null }); slabPanel(); return; }
+    if (b.id === 'lwNoPhoto' && s) { M.updateSlab(s.id, { img: null, crop: null, src: null, quad: null, flipX: false, flipY: false }); slabPanel(); return; }
     if (b.id === 'lwFrame' && s) { DSC_CROP.open(s, function () { slabPanel(); render(); }); return; }
-    if (b.id === 'lwDup' && s) { var c = M.duplicateSlab(s.id); selSlab = c.id; slabPanel(); toast('Duplicated — same size and photo'); return fit(); }
-    if (b.id === 'lwClear' && s) { M.slabParts(s.id).forEach(function (x) { delete M.data.place[x.key]; }); M.changed(); return render(); }
     if (b.id === 'lwDelSlab' && s) {
       if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again to delete'; return; }
       M.removeSlab(s.id); selSlab = null; hidePanel(); return fit();
@@ -395,6 +516,8 @@
   panel.addEventListener('change', function (e) {
     var s = M.slab(selSlab), v = parseFloat(String(e.target.value).replace(/["”]|in(ches)?/gi, ''));
     if (e.target.id === 'lwName' && s) { M.updateSlab(s.id, { name: e.target.value.trim() || s.name }); return render(); }
+    if (e.target.id === 'lwMat' && s) { M.updateSlab(s.id, { material: e.target.value }); return render(); }
+    if (e.target.id === 'lwThk' && s) { M.updateSlab(s.id, { thick: +e.target.value }); return render(); }
     if (e.target.id === 'lwW' || e.target.id === 'lwH') {
       if (s && isFinite(v) && v >= 6 && v <= 240) { var patch = {}; patch[e.target.id === 'lwW' ? 'w' : 'h'] = v; M.updateSlab(s.id, patch); slabPanel(); return fit(); }
       toast('Enter the size in inches, between 6 and 240'); return slabPanel();
@@ -403,9 +526,7 @@
   panel.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter') e.target.blur && e.target.blur(); });
 
   // Slab photos: shrink to ≤1600px JPEG before storing (they're saved with the job).
-  $('lwFile').addEventListener('change', function () {
-    var f = this.files && this.files[0], s = M.slab(selSlab); this.value = '';
-    if (!f || !s) return;
+  function readPhoto(f, done) {
     var rd = new FileReader();
     rd.onload = function () {
       var im = new Image();
@@ -413,16 +534,112 @@
         var k = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
         c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
         c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
-        var key = M.addImage(c.toDataURL('image/jpeg', 0.8));
-        M.updateSlab(s.id, { img: key, crop: M.coverCrop(c.width, c.height, s.w / s.h), src: null, quad: null });
-        slabPanel(); render();
-        DSC_CROP.open(M.slab(s.id), function () { slabPanel(); render(); toast('Pieces on this slab now show its veining'); });
+        done({ url: c.toDataURL('image/jpeg', 0.8), w: c.width, h: c.height });
       };
       im.onerror = function () { toast("Couldn't read that image"); };
       im.src = rd.result;
     };
     rd.readAsDataURL(f);
+  }
+  /** Give slab s a photo, then open the straighten / frame editor on it. */
+  function setPhoto(s, ph, after) {
+    var key = M.addImage(ph.url);
+    M.updateSlab(s.id, { img: key, crop: M.coverCrop(ph.w, ph.h, s.w / s.h), src: null, quad: null, flipX: false, flipY: false });
+    render();
+    DSC_CROP.open(M.slab(s.id), function () { if (after) after(); render(); toast('Pieces on this slab now show its veining'); });
+  }
+  $('lwFile').addEventListener('change', function () {
+    var f = this.files && this.files[0], s = M.slab(selSlab); this.value = '';
+    if (!f || !s) return;
+    readPhoto(f, function (ph) { setPhoto(s, ph, slabPanel); slabPanel(); });
   });
+
+  // ---------- + Slab: set it up before it's created ----------
+  var nw = { el: $('lwNew'), mat: 'Quartz', thick: 30, photo: null, pending: null };
+  function segHtml(opts, val) { return opts.map(function (o) { return '<button type="button" data-v="' + o[0] + '" aria-pressed="' + (String(o[0]) === String(val)) + '"' + (String(o[0]) === String(val) ? ' class="on"' : '') + '>' + o[1] + '</button>'; }).join(''); }
+  function newSlabUi() {
+    $('lwNMat').innerHTML = segHtml(M.MATERIALS.map(function (m) { return [m, m]; }), nw.mat);
+    $('lwNThk').innerHTML = segHtml([20, 30, 12, 6].map(function (t) { return [t, THICK_LABEL[t]]; }), nw.thick);
+    $('lwNThumb').style.backgroundImage = nw.photo ? 'url(' + nw.photo.url + ')' : '';
+    $('lwNThumb').classList.toggle('has', !!nw.photo);
+    $('lwNPhoto').textContent = nw.photo ? 'Change photo' : 'Add photo';
+    $('lwNNoPhoto').style.display = nw.photo ? '' : 'none';
+  }
+  /** Open the setup sheet; `pendingKey` = a part to put on the new slab once it exists. */
+  function openNewSlab(pendingKey) {
+    var last = M.data.slabs[M.data.slabs.length - 1], st = window.DSC_STONE || {};
+    var d = { w: +($('slabW') && $('slabW').value) || 126, h: +($('slabH') && $('slabH').value) || 63 };
+    $('lwNName').value = 'Slab ' + (M.data.slabs.length + 1);
+    $('lwNW').value = round2(last ? last.w : d.w); $('lwNH').value = round2(last ? last.h : d.h);
+    nw.mat = last && last.material || (M.MATERIALS.indexOf(st.type) >= 0 ? st.type : (st.type === 'Neolith' || st.type === 'Dekton') ? 'Porcelain' : 'Quartz');
+    nw.thick = last && last.thick || ([6, 12, 20, 30].indexOf(+st.mm) >= 0 ? +st.mm : nw.mat === 'Porcelain' ? 12 : 30);
+    nw.photo = null; nw.pending = pendingKey || null;
+    newSlabUi(); hidePanel();
+    nw.el.classList.add('on');
+    if (pendingKey) toast('Add a slab first — the piece goes on it');
+  }
+  function closeNewSlab() { nw.el.classList.remove('on'); nw.pending = null; nw.photo = null; }
+  nw.el.addEventListener('click', function (e) {
+    if (e.target === nw.el) return closeNewSlab();          // tap outside the card
+    var seg = e.target.closest('.lwSeg button');
+    if (seg) { if (seg.parentNode.id === 'lwNMat') nw.mat = seg.dataset.v; else nw.thick = +seg.dataset.v; return newSlabUi(); }
+    var b = e.target.closest('button[data-act]'); if (!b) return;
+    if (b.dataset.act === 'cancel') closeNewSlab();
+    if (b.dataset.act === 'photo') $('lwNFile').click();
+    if (b.dataset.act === 'nophoto') { nw.photo = null; newSlabUi(); }
+  });
+  nw.el.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Escape') closeNewSlab(); });
+  $('lwNFile').addEventListener('change', function () {
+    var f = this.files && this.files[0]; this.value = '';
+    if (f) readPhoto(f, function (ph) { nw.photo = ph; newSlabUi(); });
+  });
+  nw.el.querySelector('form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var num = function (id) { return parseFloat(String($(id).value).replace(/["”]|in(ches)?/gi, '')); };
+    var w = num('lwNW'), h = num('lwNH');
+    if (!(w >= 6 && w <= 240) || !(h >= 6 && h <= 240)) { toast('Enter the width and height in inches, between 6 and 240'); return; }
+    var s = M.addSlab({ name: $('lwNName').value.trim() || 'Slab ' + (M.data.slabs.length + 1), w: w, h: h, material: nw.mat, thick: nw.thick });
+    var ph = nw.photo, pending = nw.pending && M.parts().find(function (x) { return x.key === nw.pending; });
+    closeNewSlab();
+    selSlab = s.id; selPart = null;
+    arrange(); scrollToY(origins[s.id].y - HEAD / view.z, s.h + 60 / view.z);   // bring the new card into view
+    if (pending) pick(pending); else toast(s.name + ' added — tap pieces in the drawing below to place them');
+    if (ph) setPhoto(s, ph);
+  });
+
+  // ---------- card buttons: flip, take pieces off, duplicate ----------
+  function cardAction(b) {
+    var s = b.slab;
+    if (b.act === 'dup') {
+      var c = M.duplicateSlab(s.id); selSlab = c.id; selPart = null; hidePanel();
+      arrange(); scrollToY(origins[c.id].y - HEAD / view.z, c.h + 60 / view.z);
+      return toast('New blank slab — same size, stone' + (s.img ? ' and photo' : ''));
+    }
+    if (b.act === 'clear') {
+      var n = M.clearSlab(s.id); selPart = null;
+      return toast(n + (n === 1 ? ' piece' : ' pieces') + ' taken off ' + s.name + ' · Undo brings them back');
+    }
+    if (b.act === 'flipX' || b.act === 'flipY') {
+      var patch = {}; patch[b.act] = !s[b.act]; M.updateSlab(s.id, patch);
+      return toast((b.act === 'flipX' ? 'Mirrored left ↔ right' : 'Mirrored top ↕ bottom') + (patch[b.act] ? '' : ' (back to normal)'));
+    }
+  }
+
+  // ---------- Remove: tap a placed part, take it off its slab ----------
+  function placePartChip() {
+    var chip = $('lwPartDel'), sp = selectedPart(), P = sp && !drag && mode === 'move' && !moveOnly() && sheetPts(sp);
+    if (!P) { chip.classList.remove('on'); return; }
+    var bb = G.bbox(P.map(toS)), W = cvs.clientWidth, H = cvs.clientHeight;
+    chip.classList.add('on');
+    var x = (bb.x0 + bb.x1) / 2 - chip.offsetWidth / 2, y = bb.y1 + 10;
+    if (y + chip.offsetHeight > H - BOTTOM_M) y = Math.max(TOP_M, bb.y0 - chip.offsetHeight - 46);   // no room under it: above (clear of the ↻ handle)
+    chip.style.left = Math.max(8, Math.min(W - chip.offsetWidth - 8, x)) + 'px'; chip.style.top = Math.max(8, Math.min(H - chip.offsetHeight - 8, y)) + 'px';
+  }
+  $('lwPartDel').onclick = function () {
+    var sp = selectedPart(); if (!sp) return;
+    selPart = null; M.unplace(sp.key);
+    toast(sp.name + ' is back in the drawing below — tap it there to place it again');
+  };
 
   // ---------- top bar ----------
   root.querySelector('.lwToolRow').addEventListener('click', function (e) {
@@ -441,15 +658,11 @@
     toast(b.dataset.sub === 'free' ? 'Free seam: drag a line at any angle across a piece' : '90° seams, with corner-to-corner on L shapes');
     render();
   });
-  $('lwAddSlab').onclick = function () {
-    var s = M.addSlab(); selSlab = s.id; selPart = null; slabPanel();
-    arrange(); scrollToY(origins[s.id].y - 12, s.h + 40);   // bring the new card into view
-    toast('Slab added — tap it to set size or add a photo');
-  };
+  $('lwAddSlab').onclick = function () { openNewSlab(null); };
   $('lwNest').onclick = function () {
     if (!M.parts().length) return toast('Draw some pieces first');
     if (!M.data.slabs.length) M.addSlab();
-    var r = M.autoNest(0.5); fit();
+    var r = M.autoNest(0.5); selPart = null; fit();
     toast(r.left ? r.placed + ' placed · ' + r.left + " didn't fit (too big for these slabs — try a seam)" : r.placed ? 'Nested ' + r.placed + (r.placed === 1 ? ' piece' : ' pieces') : 'Everything is already on a slab');
   };
 
@@ -463,7 +676,7 @@
     $('lwHandle').setAttribute('aria-label', n ? 'Preview open. Tap to ' + (n === 2 ? 'go back to half screen' : 'hide it') : 'Show the assembled preview');
     if (n < 2) try { localStorage.setItem(KEY_DRAWER, String(n)); } catch (_) {}
     pvz = { k: 1, x: 0, y: 0 };
-    if (was !== n && isOpen) setTimeout(function () { if (n < 2) fit(); else render(); }, 0);
+    if (was !== n && isOpen) setTimeout(render, 0);   // the sheet keeps its scroll (a piece just picked stays in view)
   }
   /** A vertical swipe (or a tap) on the handle or the preview steps the drawer up or down. */
   function swipeStep(dy, tapped) {
@@ -597,15 +810,16 @@
     var base = -G.mainAngle(part.pts), k = Math.round((ang - base) / (Math.PI / 2)), sq = base + k * Math.PI / 2;
     return Math.abs(ang - sq) < ROT_SNAP ? sq : ang;
   }
-  /** Absolute (tray-style) placement for a part, wherever it currently is. */
+  /** Absolute (sheet) placement for a part, wherever it currently is. */
   function absPlacement(part) {
     var pl = M.placement(part), o = pl.slab && origins[pl.slab];
     return { slab: null, x: pl.x + (o ? o.x : 0), y: pl.y + (o ? o.y : 0), ang: pl.ang };
   }
+  /** Drop on whichever slab is under the part's centre; off every slab it goes back where it was. */
   function commitDrop(part, temp) {
     var s = slabAt({ x: temp.x, y: temp.y });
-    var pl = s ? { slab: s.id, x: temp.x - origins[s.id].x, y: temp.y - origins[s.id].y, ang: temp.ang } : temp;
-    M.setPlacement(part.key, pl);
+    if (!s) { toast('Drop it on a slab — or use Remove to take it off'); return; }
+    M.setPlacement(part.key, { slab: s.id, x: temp.x - origins[s.id].x, y: temp.y - origins[s.id].y, ang: temp.ang });
   }
   /** What the seam tool may use from the workspace. */
   var api = {
@@ -649,6 +863,8 @@
     }
     // while seaming, the seam tool goes first (a stroke may start near a slab's name)
     if (mode === 'seam' && seamTool().down(api, w, s)) { seamPointer = e.pointerId; return; }
+    var cb = cardBtnAt(s);   // a card's icon button: acts on lift (so a scroll starting there still scrolls)
+    if (cb) { drag = { kind: 'pan', from: s, px: view.px, py: view.py, moved: false, id: e.pointerId, sx: s.x, sy: s.y, slab: null, btn: cb }; return; }
     var lab = slabLabelAt(s);
     if (lab) { selSlab = lab.id; selPart = null; slabPanel(); return render(); }
     var part = mode === 'move' ? hitPart(w) : null;
@@ -700,6 +916,7 @@
     lastTap = e.pointerType === 'touch' && !dr.moved && (dr.kind === 'pan' || dr.kind === 'move') ? { t: Date.now(), x: dr.sx, y: dr.sy } : null;
     if (dr.kind === 'pan') {
       if (dr.moveOnly) return render();   // move mode: taps don't select or open anything
+      if (!dr.moved && dr.btn) { lastTap = null; cardAction(dr.btn); return render(); }
       if (!dr.moved && onAddCard(dr.from)) { lastTap = null; $('lwAddSlab').onclick(); return; }
       if (!dr.moved) { selPart = null; selSlab = dr.slab ? dr.slab.id : null; if (selSlab) slabPanel(); else hidePanel(); }
       return render();
@@ -761,7 +978,11 @@
     if (Math.abs(dx) < 10 && Math.abs(dy) < 10) {         // tap: select that part on the sheet
       var f = previewFit(pv.clientWidth, pv.clientHeight), w = { x: (s.x - f.ox) / f.k, y: (s.y - f.oy) / f.k };
       var p = M.parts().find(function (x) { return G.pointIn(w, x.pts); });
-      if (p) { selPart = p.key; selSlab = null; hidePanel(); render(); }
+      if (!p) return;
+      if (drawer === 2) setDrawer(1);                                            // show the sheet again
+      if (!isPlaced(p)) { pick(p); return; }                                     // blank outline: place it
+      selPart = p.key; selSlab = null; hidePanel();                              // already placed: find it
+      arrange(); var bb = G.bbox(sheetPts(p)); scrollToY(bb.y0 - 34 / view.z, bb.h + 60 / view.z);
       return;
     }
     if (Math.abs(dy) > Math.abs(dx) * 1.5) swipeStep(dy, false);
@@ -780,11 +1001,13 @@
   // ---------- open / close ----------
   function open() {
     isOpen = true; root.classList.add('on');
+    // pieces are picked from the preview, so it opens half way while any are left to place
     var d = 0; try { d = +localStorage.getItem(KEY_DRAWER) === 1 ? 1 : 0; } catch (_) {}
+    if (M.parts().some(function (p) { return !isPlaced(p); })) d = 1;
     setDrawer(d);
     requestAnimationFrame(fit); postUi();
   }
-  function close() { isOpen = false; root.classList.remove('on'); selPart = selSlab = null; hidePanel(); resize(); postUi(); }
+  function close() { isOpen = false; root.classList.remove('on'); selPart = selSlab = null; hidePanel(); closeNewSlab(); resize(); postUi(); }
   function postUi() { if (window.DSC_UI_POST) DSC_UI_POST(); }
   // Ctrl/Cmd+Z (and Shift+Z / Ctrl+Y) undo layout steps while the workspace is open.
   window.addEventListener('keydown', function (e) {
@@ -823,6 +1046,13 @@
     /** Sheet inches -> canvas px, and a part's outline on the sheet (for tests / later modules). */
     toScreen: function (p) { return toS(p); },
     slabOrigin: function (id) { arrange(); return origins[id]; },
+    cardButtons: function (id) { arrange(); var s = M.slab(id); return s ? cardBtns(s).map(function (b) { return { act: b.act, x: b.x, y: b.y }; }) : []; },
+    pick: function (key) { var p = M.parts().find(function (x) { return x.key === key; }); if (p) pick(p); },
+    newSlab: openNewSlab, activeSlab: function () { var s = activeSlab(); return s && s.id; },
+    previewPoint: function (key) {   // where a part's centre is in the preview (px), for tests
+      var p = M.parts().find(function (x) { return x.key === key; }); if (!p) return null;
+      var f = previewFit(pv.clientWidth, pv.clientHeight), c = G.centroid(p.pts); return { x: c.x * f.k + f.ox, y: c.y * f.k + f.oy };
+    },
     scrollTo: function (yIn, h) { arrange(); scrollToY(yIn, h || 0); },
     partOnSheet: function (key) { arrange(); var p = M.parts().find(function (x) { return x.key === key; }); return p && sheetPts(p); },
   };

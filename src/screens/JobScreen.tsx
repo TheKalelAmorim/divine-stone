@@ -65,7 +65,7 @@ export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) 
       {/* straight under the step bar: no gap, so the canvas gets the full height */}
       {/* client-facing 3D: no prices; the drawing canvas is closed while it shows (battery) */}
       {tab === 'render' && <Render3D job={job} settings={settings} />}
-      {onCanvas(tab) && <DscQuoting job={job} view={tab === 'slabs' ? 'layout' : 'draw'} material={materialLabel} onSave={dsc => save({ dsc })} />}
+      {onCanvas(tab) && <DscQuoting job={job} view={tab === 'slabs' ? 'layout' : 'draw'} material={materialLabel} stoneType={mat?.type} thicknessMm={mat ? jobThickness(mat, job.pricing.thicknessMm) : undefined} onSave={dsc => save({ dsc })} />}
       {tab === 'send' && (
         <div className="mx-auto max-w-2xl space-y-4">
           <Card className="space-y-3">

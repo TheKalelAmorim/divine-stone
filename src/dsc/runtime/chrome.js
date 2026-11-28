@@ -113,6 +113,7 @@
     if (e.source !== parent || !e.data || e.data.type !== 'dsc-cmd') return;
     if (e.data.cmd === 'material') {   // the job's material + thickness, for the slab cards
       window.DSC_MATERIAL = String(e.data.label || '');
+      window.DSC_STONE = { type: String(e.data.stoneType || ''), mm: +e.data.mm || 0 };
       if (window.DSC_LAYOUT_VIEW && DSC_LAYOUT_VIEW.isOpen()) DSC_LAYOUT_VIEW.render();
       return;
     }

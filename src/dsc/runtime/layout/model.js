@@ -1,13 +1,16 @@
 // Slab & Layout data. Saved inside the job's drawing (data.layout, see DSC_BRIDGE).
 //
-//   slabs   [{id, name, w, h, img, crop, src, quad}]
-//                                          inches; img = key into images (shared by duplicates).
+//   slabs   [{id, name, w, h, material, thick, img, crop, src, quad, flipX, flipY}]
+//                                          inches; material = Quartz / Quartzite / Marble / Granite /
+//                                          Porcelain; thick = thickness in mm (6, 12, 20, 30);
+//                                          img = key into images (shared by duplicates);
+//                                          flipX / flipY mirror the photo (for bookmatching).
 //                                          A straightened photo keeps its original as src and the
 //                                          slab's four corners on it as quad (see crop.js); img is
 //                                          then the flattened, straight-on copy.
 //   images  {key: dataURL}                slab photos, shrunk to ≤1600px before storing
 //   seams   {pieceId: [{a, b}]}            seam strokes in the piece's own frame (see frame())
-//   place   {partKey: {slab, x, y, ang}}  where each part sits: slab id (null = tray), centre, angle
+//   place   {partKey: {slab, x, y, ang}}  where each part sits: slab id (missing / null = not placed yet), centre, angle
 //
 // A "part" is a piece, or one side of a seam. Seams live here, in the layout: the drawing
 // and its square footage are unchanged; seamed pieces are simply nested as separate parts.
@@ -84,7 +87,7 @@ window.DSC_LAYOUT = (function () {
   function slab(id) { return L.slabs.find(function (s) { return s.id === id; }) || null; }
   function placement(part) { return L.place[part.key] || null; }
   function setPlacement(key, pl) { L.place[key] = pl; changed(); }
-  /** The part's outline in slab coordinates (or tray coordinates when unplaced). */
+  /** The part's outline in slab coordinates (or sheet coordinates while being dragged). */
   function placedPts(part, pl) {
     pl = pl || placement(part);
     if (!pl) return null;
@@ -96,16 +99,54 @@ window.DSC_LAYOUT = (function () {
 
   // --- slabs ---------------------------------------------------------------------------
   function defaultSize() { return { w: +($('slabW') && $('slabW').value) || 126, h: +($('slabH') && $('slabH').value) || 63 }; }
+  var MATERIALS = ['Quartz', 'Quartzite', 'Marble', 'Granite', 'Porcelain'];
+  /** New slabs start with the job's material and thickness (sent by the app, see chrome.js). */
+  function defaultStone() {
+    var j = window.DSC_STONE || {}, t = MATERIALS.indexOf(j.type) >= 0 ? j.type : j.type === 'Neolith' || j.type === 'Dekton' ? 'Porcelain' : 'Quartz';
+    return { material: t, thick: [6, 12, 20, 30].indexOf(+j.mm) >= 0 ? +j.mm : t === 'Porcelain' ? 12 : 30 };
+  }
   function addSlab(o) {
-    var d = defaultSize();
-    var s = { id: id('s'), name: (o && o.name) || 'Slab ' + (L.slabs.length + 1), w: (o && o.w) || d.w, h: (o && o.h) || d.h, img: (o && o.img) || null };
+    o = o || {};
+    var d = defaultSize(), st = defaultStone();
+    var s = { id: id('s'), name: o.name || 'Slab ' + (L.slabs.length + 1), w: o.w || d.w, h: o.h || d.h,
+      material: o.material || st.material, thick: o.thick || st.thick, img: o.img || null };
     L.slabs.push(s); changed(); return s;
   }
+  /** Same as slab s (size, material, thickness, photo and how it's framed / flipped), but empty. */
+  function likeSlab(s) {
+    if (!s) return addSlabData({});
+    return { id: id('s'), name: 'Slab ' + (L.slabs.length + 1), w: s.w, h: s.h, material: s.material, thick: s.thick, img: s.img || null,
+      crop: s.crop ? Object.assign({}, s.crop) : null, src: s.src || null, quad: s.quad ? s.quad.map(function (p) { return { x: p.x, y: p.y }; }) : null,
+      flipX: !!s.flipX, flipY: !!s.flipY };   // same photo, stored once
+  }
+  function addSlabData() { var d = defaultSize(), st = defaultStone(); return { id: id('s'), name: 'Slab ' + (L.slabs.length + 1), w: d.w, h: d.h, material: st.material, thick: st.thick, img: null }; }
   function duplicateSlab(sid) {
     var s = slab(sid); if (!s) return null;
-    var copy = { id: id('s'), name: 'Slab ' + (L.slabs.length + 1), w: s.w, h: s.h, img: s.img, crop: s.crop ? Object.assign({}, s.crop) : null,
-      src: s.src || null, quad: s.quad ? s.quad.map(function (p) { return { x: p.x, y: p.y }; }) : null }; // same photo, stored once
+    var copy = likeSlab(s);   // a new, blank slab: no pieces come with it
     L.slabs.splice(L.slabs.indexOf(s) + 1, 0, copy); changed(); return copy;
+  }
+  /** Take every part off a slab (they go back to unplaced). Returns how many. */
+  function clearSlab(sid) {
+    var n = 0;
+    Object.keys(L.place).forEach(function (k) { if (L.place[k] && L.place[k].slab === sid) { delete L.place[k]; n++; } });
+    if (n) changed();
+    return n;
+  }
+  function unplace(key) { if (L.place[key]) { delete L.place[key]; changed(); } }
+  /** Whether a part has a free spot on a slab (nothing changes). */
+  function canFit(part, sid) {
+    var s = slab(sid); if (!s) return false;
+    var base = -G.mainAngle(part.pts);
+    return !!findSpot(part, s, [base, base + Math.PI / 2], 0.5, parts());
+  }
+  /** Put one part on a slab: the first free spot (square to the slab), else the middle (shown red). */
+  function placeOn(part, sid) {
+    var s = slab(sid); if (!s) return null;
+    var base = -G.mainAngle(part.pts), spot = findSpot(part, s, [base, base + Math.PI / 2], 0.5, parts());
+    var fits = !!spot;
+    if (!spot) spot = { x: s.w / 2, y: s.h / 2, ang: base };
+    L.place[part.key] = { slab: s.id, x: spot.x, y: spot.y, ang: spot.ang }; changed();
+    return { fits: fits };
   }
   function updateSlab(sid, patch) {
     var s = slab(sid); if (!s) return;
@@ -142,7 +183,7 @@ window.DSC_LAYOUT = (function () {
   }
   function removeSlab(sid) {
     L.slabs = L.slabs.filter(function (s) { return s.id !== sid; });
-    Object.keys(L.place).forEach(function (k) { if (L.place[k].slab === sid) delete L.place[k]; }); // its parts go back to the tray
+    Object.keys(L.place).forEach(function (k) { if (L.place[k].slab === sid) delete L.place[k]; }); // its parts go back to unplaced
     changed();
   }
   function addImage(dataUrl) { var k = id('img'); L.images[k] = dataUrl; return k; }
@@ -188,7 +229,7 @@ window.DSC_LAYOUT = (function () {
 
   // --- auto-nest -----------------------------------------------------------------------
   /**
-   * Place every tray part onto the slabs: square each part up (0° or 90°), then scan each
+   * Place every unplaced part onto the slabs: square each part up (0° or 90°), then scan each
    * slab bottom-left for the first spot that fits without overlapping. Adds slabs if needed.
    */
   function autoNest(gap) {
@@ -204,9 +245,7 @@ window.DSC_LAYOUT = (function () {
           if (spot) { L.place[part.key] = { slab: s.id, x: spot.x, y: spot.y, ang: spot.ang }; placedCount++; return; }
         }
         if (attempt === 0 && L.slabs.length < 12) {      // nowhere fits: add a slab like the last one
-          var last = L.slabs[L.slabs.length - 1];
-          L.slabs.push({ id: id('s'), name: 'Slab ' + (L.slabs.length + 1), w: last ? last.w : defaultSize().w, h: last ? last.h : defaultSize().h, img: last ? last.img : null,
-            crop: last && last.crop ? Object.assign({}, last.crop) : null, src: last ? last.src || null : null, quad: last ? last.quad || null : null });
+          L.slabs.push(likeSlab(L.slabs[L.slabs.length - 1]));
         }
       }
     });
@@ -269,7 +308,7 @@ window.DSC_LAYOUT = (function () {
 
   return {
     data: L, parts: parts, placement: placement, setPlacement: setPlacement, placedPts: placedPts, slab: slab, slabParts: slabParts,
-    addSlab: addSlab, duplicateSlab: duplicateSlab, updateSlab: updateSlab, removeSlab: removeSlab, addImage: addImage,
+    addSlab: addSlab, duplicateSlab: duplicateSlab, clearSlab: clearSlab, unplace: unplace, placeOn: placeOn, canFit: canFit, MATERIALS: MATERIALS, updateSlab: updateSlab, removeSlab: removeSlab, addImage: addImage,
     addSeam: addSeam, removeSeam: removeSeam, seamLines: seamLines, autoNest: autoNest, problems: problems, stats: stats,
     serialize: serialize, onChange: function (f) { listeners.push(f); }, changed: changed,
     undo: undo, redo: redo, canUndo: function () { return past.length > 0; }, canRedo: function () { return future.length > 0; },

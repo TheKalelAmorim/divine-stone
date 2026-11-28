@@ -22,7 +22,11 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { Render3dData, R3Piece, R3Part, R3Point, R3Cutout } from '../dsc/bridge';
 
-export interface LayoutSlab { id: string; w: number; h: number; img?: string | null; crop?: { x: number; y: number; w: number; h: number } | null }
+export interface LayoutSlab {
+  id: string; w: number; h: number; img?: string | null; crop?: { x: number; y: number; w: number; h: number } | null;
+  /** Stone type and thickness (mm) set on the slab in Layout; flips mirror its photo (bookmatching). */
+  material?: string; thick?: number; flipX?: boolean; flipY?: boolean;
+}
 export interface SceneInput {
   data: Render3dData;
   layout: { slabs?: LayoutSlab[]; images?: Record<string, string> } | null;
@@ -161,17 +165,27 @@ export function mountScene(el: HTMLElement, input: SceneInput): SceneHandle {
     }
     return slabMats[slab.img];
   }
-  const stoneTex = new THREE.CanvasTexture(stoneCanvas(input.stoneType));
-  stoneTex.colorSpace = THREE.SRGBColorSpace; stoneTex.wrapS = stoneTex.wrapT = THREE.RepeatWrapping; stoneTex.anisotropy = maxAniso;
-  const stoneMat = new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.35, metalness: 0, side: THREE.DoubleSide });
-  disposables.push(stoneTex, stoneMat);
+  // generated stone, one look per stone type (a slab's own material in Layout, else the job's)
+  const stoneMats: Record<string, THREE.MeshStandardMaterial> = {};
+  function stoneFor(type: string): THREE.MeshStandardMaterial {
+    if (!stoneMats[type]) {
+      const tex = new THREE.CanvasTexture(stoneCanvas(type));
+      tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = maxAniso;
+      stoneMats[type] = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35, metalness: 0, side: THREE.DoubleSide });
+      disposables.push(tex, stoneMats[type]);
+    }
+    return stoneMats[type];
+  }
+  const isStone = (m: THREE.Material) => Object.values(stoneMats).includes(m as THREE.MeshStandardMaterial);
 
   /** Texture coordinate of a drawing point on a part: its spot on the slab photo, or tiled stone. */
   function uvOf(q: P, part: R3Part | null): [number, number] {
     const slab = part && part.slab ? slabs[part.slab] : null;
     if (part && slab && slab.img && images[slab.img]) {
       const c = Math.cos(part.ang), s = Math.sin(part.ang), dx = q.x - part.c.x, dy = q.y - part.c.y;
-      const sx = dx * c - dy * s + part.x, sy = dx * s + dy * c + part.y;
+      let sx = dx * c - dy * s + part.x, sy = dx * s + dy * c + part.y;
+      if (slab.flipX) sx = slab.w - sx;   // mirrored photo, as on the Layout slab
+      if (slab.flipY) sy = slab.h - sy;
       const cr = slab.crop || { x: 0, y: 0, w: 1, h: 1 };
       return [cr.x + (sx / slab.w) * cr.w, 1 - (cr.y + (sy / slab.h) * cr.h)];
     }
@@ -234,7 +248,7 @@ export function mountScene(el: HTMLElement, input: SceneInput): SceneHandle {
     const byMat = new Map<THREE.Material, { part: R3Part | null; t: V3[] }[]>();
     tris.forEach(t => {
       const part = partOf(t), slab = part && part.slab ? slabs[part.slab] : null;
-      const m = (slab && slabMaterial(slab)) || stoneMat;
+      const m = (slab && slabMaterial(slab)) || stoneFor((slab && slab.material) || input.stoneType);
       if (!byMat.has(m)) byMat.set(m, []);
       byMat.get(m)!.push({ part, t });
     });
@@ -244,7 +258,7 @@ export function mountScene(el: HTMLElement, input: SceneInput): SceneHandle {
       const start = pos.length / 3;
       list.forEach(({ part, t }) => t.forEach(v => { pos.push(v[0], v[1], v[2]); const w = uvOf(toPlan({ x: v[0], y: v[1] }), part); uv.push(w[0], w[1]); }));
       geo.addGroup(start, pos.length / 3 - start, mats.length); mats.push(m);
-      if (m === stoneMat) stats.procedural++; else stats.textured++;
+      if (isStone(m)) stats.procedural++; else stats.textured++;
     });
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
