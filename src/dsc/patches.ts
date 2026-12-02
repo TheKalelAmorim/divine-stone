@@ -15,6 +15,11 @@ export const PATCHES: Patch[] = [
     from: 'try{ const raw=localStorage.getItem(KEY); if(raw) load(JSON.parse(raw)); }catch(e){}',
     to: 'try{ if(window.DSC_INIT) load(window.DSC_INIT); }catch(e){}' },
 
+  // --- backsplash / waterfall from an edge (toolbar.js): an inch off the counter --------------
+  { why: 'A return piece (miter, waterfall, backsplash) appears 1" off its edge, not 2"',
+    from: 'const MITER_GAP=2;',
+    to: 'const MITER_GAP=1;' },
+
   // --- units: inches by default (shop standard); the ft + in toggle stays -------------
   { why: 'New drawings show plain inches',
     from: 'units: "ftin",       // "ftin" | "in"',

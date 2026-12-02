@@ -251,7 +251,13 @@ input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:tex
 .toolStack .groupBar{display:none}
 .toolStack .groupBar.show{display:flex}
 #drawGroupBar .splashEst{display:none}
-#drawGroupBar.splash .splashEst{display:flex}
+#drawGroupBar.legacySplash .splashEst{display:flex}
+/* Backsplash / Waterfall: a Height field and "Draw by hand"; Run/Poly only when drawing runs */
+#drawGroupBar .roleH,#drawGroupBar .roleHand{display:none}
+#drawGroupBar.role .roleH,#drawGroupBar.role .roleHand{display:flex;align-items:center}
+#drawGroupBar.role:not(.hand) #mDrawMode{display:none}
+#drawGroupBar .roleH input{width:64px}
+body.attachMode #edgeSubBar{display:none!important}
 .toolStack .toolbar.lvl3{margin-left:14px}
 @media (min-width:700px){ .toolStack .toolbar.lvl3{margin-left:8px} }
 /* iPhone: the four top-level tools share the row and all fit */
@@ -261,3 +267,4 @@ input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:tex
 }
 /* Run / Poly is a switch, not a selection: plain, with its current method shown */
 .toolStack .toolbar:not(:first-child) #mDrawMode,.toolStack .toolbar:not(:first-child) #mDrawMode.on{background:transparent;box-shadow:none;color:#475569;font-weight:500;border-left:1px solid #CBD5E1!important;border-radius:0}
+#drawGroupBar .roleH input{min-height:40px;font-size:16px;border:1px solid var(--border,#E2E8F0);border-radius:10px;padding:4px 8px;background:#fff;color:#0F172A}

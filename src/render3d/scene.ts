@@ -316,6 +316,18 @@ export function mountScene(el: HTMLElement, input: SceneInput): SceneHandle {
     let longest = { L: 0, e: { x: 1, y: 0 } };
     for (let i = 0; i < v.pts.length; i++) { const d = sub(v.pts[(i + 1) % v.pts.length], v.pts[i]), L = len(d); if (L > longest.L) longest = { L, e: { x: d.x / L, y: d.y / L } }; }
     const c = centroid(v.pts);
+    // made from an edge (Mitered, or Draw › Waterfall / Backsplash): that exact edge, whatever
+    // the piece's shape (a 35" waterfall off a 25.5" end is longer than the edge it hangs from)
+    const parent = v.miterOf ? tops.find(t => t.id === v.miterOf!.pieceId) : null;
+    if (parent && v.miterOf!.edge < parent.pts.length) {
+      const P = parent.pts, i = v.miterOf!.edge, a = P[i], b = P[(i + 1) % P.length], L = len(sub(b, a));
+      if (L > 0.01) {
+        const e = { x: (b.x - a.x) / L, y: (b.y - a.y) / L }; let n = { x: -e.y, y: e.x };
+        const m = { x: (a.x + b.x) / 2 + n.x * 0.3, y: (a.y + b.y) / 2 + n.y * 0.3 };
+        if (pointIn(m, P)) n = { x: -n.x, y: -n.y };
+        return { a, e, n, L, pc: parent };
+      }
+    }
     const pool = v.miterOf ? tops.filter(t => t.id === v.miterOf!.pieceId) : tops;
     let best: Edge | null = null, bd = Infinity;
     pool.forEach(t => edgesOf(t).forEach(ed => {
