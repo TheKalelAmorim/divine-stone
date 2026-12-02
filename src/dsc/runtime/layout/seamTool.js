@@ -109,6 +109,7 @@ window.DSC_SEAM_TOOL = (function () {
   function seamAt(api, s) {
     var best = null, bd = 14;
     seamsOnSheet(api).forEach(function (sm) {
+      if (sm.i < 0) return;   // carried down from its top: move or remove it there
       var d = distSeg(s, api.toS(sm.A), api.toS(sm.B)); if (d < bd) { bd = d; best = sm; }
     });
     return best;

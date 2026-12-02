@@ -54,11 +54,37 @@ window.DSC_LAYOUT = (function () {
   function toPiece(pc, p) { var f = frame(pc); return G.rot({ x: p.x - f.c.x, y: p.y - f.c.y }, -f.rot); }
   function fromPiece(pc, p) { var f = frame(pc), r = G.rot(p, f.rot); return { x: r.x + f.c.x, y: r.y + f.c.y }; }
 
-  /** Split a piece by its seams. Returns polygons (drawing coords) + seam segments. */
+  /**
+   * Seams a mitered piece (an apron, or a waterfall) gets from its top: where a seam on the top
+   * crosses the edge the piece hangs from, the piece is cut at that same spot, straight across
+   * (perpendicular to the edge), so the seam runs on down its face. Worked out every time, so
+   * they follow the top's seams as they're moved or removed. Backsplashes aren't mitered: none.
+   */
+  function inheritedSeams(pc) {
+    var mo = pc.miterOf; if (!mo || pc.role === 'backsplash') return [];
+    var top = S.pieces.find(function (p) { return p.id === mo.pieceId; }); if (!top || !top.pts[mo.edge]) return [];
+    var A = top.pts[mo.edge], B = top.pts[(mo.edge + 1) % top.pts.length], ex = B.x - A.x, ey = B.y - A.y, EL = Math.hypot(ex, ey);
+    if (EL < 0.01) return [];
+    var out = [];
+    cut(top).lines.forEach(function (l) {
+      // where the seam's line meets the edge (within the edge, not at its very ends)
+      var dx = l.b.x - l.a.x, dy = l.b.y - l.a.y, den = ex * dy - ey * dx;
+      if (Math.abs(den) < 1e-9) return;
+      var t = ((l.a.x - A.x) * dy - (l.a.y - A.y) * dx) / den, u = ((l.a.x - A.x) * ey - (l.a.y - A.y) * ex) / den;
+      if (t <= 0.01 || t >= 0.99 || u < -0.02 || u > 1.02) return;
+      var X = { x: A.x + ex * t, y: A.y + ey * t }, n = { x: -ey / EL, y: ex / EL }, FAR = 400;
+      out.push({ a: { x: X.x - n.x * FAR, y: X.y - n.y * FAR }, b: { x: X.x + n.x * FAR, y: X.y + n.y * FAR } });
+    });
+    return out;
+  }
+  /** Split a piece by its seams (its own, then any it gets from its top). Returns polygons
+   *  (drawing coords) + seam segments; inherited ones have i < 0 (they can't be moved here). */
   function cut(pc) {
     var polys = [pc.pts.map(function (p) { return { x: p.x, y: p.y }; })], lines = [];
-    (L.seams[pc.id] || []).forEach(function (sm, idx) {
-      var a = fromPiece(pc, sm.a), b = fromPiece(pc, sm.b), m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    var own = (L.seams[pc.id] || []).map(function (sm, idx) { return { a: fromPiece(pc, sm.a), b: fromPiece(pc, sm.b), i: idx }; });
+    var got = inheritedSeams(pc).map(function (sm, k) { return { a: sm.a, b: sm.b, i: -1 - k }; });
+    own.concat(got).forEach(function (sm) {
+      var idx = sm.i, a = sm.a, b = sm.b, m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
       var i = polys.findIndex(function (P) { return G.pointIn(m, P); });
       if (i < 0) i = 0;
       var r = G.splitByLine(polys[i], a, b);
@@ -204,27 +230,31 @@ window.DSC_LAYOUT = (function () {
     });
   }
   function snapshot(pieceId) { return pieceParts(pieceId).map(function (p) { return { pts: p.pts, c: p.c, pl: placement(p) }; }); }
+  /** Mitered pieces hanging from a top: their parts change when the top's seams do. */
+  function mitered(pieceId) { return S.pieces.filter(function (p) { return p.miterOf && p.miterOf.pieceId === pieceId && p.role !== 'backsplash'; }); }
+  function kidsBefore(pieceId) { return mitered(pieceId).map(function (k) { return { id: k.id, snap: snapshot(k.id) }; }); }
+  function carryKids(list) { list.forEach(function (k) { carryPlacements(k.id, k.snap); }); }
   /** a, b in drawing coords (the seam line runs through both). False if it doesn't cut the piece. */
   function addSeam(pc, a, b) {
-    var before = snapshot(pc.id), count = before.length;
+    var before = snapshot(pc.id), count = before.length, kids = kidsBefore(pc.id);
     (L.seams[pc.id] = L.seams[pc.id] || []).push({ a: toPiece(pc, a), b: toPiece(pc, b) });
     if (cut(pc).polys.length === count) { L.seams[pc.id].pop(); if (!L.seams[pc.id].length) delete L.seams[pc.id]; return false; }
-    carryPlacements(pc.id, before); changed(); return true;
+    carryPlacements(pc.id, before); carryKids(kids); changed(); return true;
   }
   function removeSeam(pieceId, i) {
     var list = L.seams[pieceId]; if (!list) return;
-    var before = snapshot(pieceId);
+    var before = snapshot(pieceId), kids = kidsBefore(pieceId);
     list.splice(i, 1); if (!list.length) delete L.seams[pieceId];
-    carryPlacements(pieceId, before); changed();
+    carryPlacements(pieceId, before); carryKids(kids); changed();
   }
   function seamLines(pc) { return cut(pc).lines; }
   /** Replace seam i with a new stroke (drawing coords), keeping parts where they sit. */
   function moveSeam(pc, i, a, b, before) {
     var list = L.seams[pc.id]; if (!list || !list[i]) return false;
-    var old = list[i], count = (before || snapshot(pc.id)).length;
+    var old = list[i], count = (before || snapshot(pc.id)).length, kids = kidsBefore(pc.id);
     list[i] = { a: toPiece(pc, a), b: toPiece(pc, b) };
     if (cut(pc).polys.length !== count) { list[i] = old; return false; }
-    carryPlacements(pc.id, before || snapshot(pc.id)); changed(false); return true;
+    carryPlacements(pc.id, before || snapshot(pc.id)); carryKids(kids); changed(false); return true;
   }
 
   // --- auto-nest -----------------------------------------------------------------------

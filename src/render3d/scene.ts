@@ -35,7 +35,7 @@ export interface SceneInput {
 }
 export interface SceneHandle {
   reset(): void; dispose(): void;
-  stats(): { meshes: number; textured: number; procedural: number; vertical: number; attached: string[] };
+  stats(): { meshes: number; textured: number; procedural: number; vertical: number; mitered: number; attached: string[] };
   /** Look from a direction (x, y, z), at a fraction of the reset distance (for checks / presets). */
   look(dir: [number, number, number], zoom?: number, at?: [number, number, number]): void;
 }
@@ -144,7 +144,7 @@ export function mountScene(el: HTMLElement, input: SceneInput): SceneHandle {
 
   const root = new THREE.Group(); scene.add(root);
   const disposables: { dispose(): void }[] = [];
-  const stats = { meshes: 0, textured: 0, procedural: 0, vertical: 0, attached: [] as string[] };
+  const stats = { meshes: 0, textured: 0, procedural: 0, vertical: 0, mitered: 0, attached: [] as string[] };
   const T = Math.max(0.2, input.thicknessIn);
   const { data } = input;
   const slabs: Record<string, LayoutSlab> = {};
@@ -216,7 +216,7 @@ export function mountScene(el: HTMLElement, input: SceneInput): SceneHandle {
    * shows each side's own slab). `toShape` / `toPlan` go between drawing inches and the piece's
    * own 2D frame; `place` puts the body in the world.
    */
-  function buildPiece(pc: R3Piece, toShape: (p: P) => P, toPlan: (p: P) => P, place: THREE.Matrix4, cutouts: R3Cutout[]) {
+  function buildPiece(pc: R3Piece, toShape: (p: P) => P, toPlan: (p: P) => P, place: THREE.Matrix4, cutouts: R3Cutout[], deform?: (v: V3) => V3) {
     const parts = data.parts.filter(p => p.pieceId === pc.id);
     const fitsPiece = (h: P[]) => h.every(q => pointIn(q, pc.pts));
     const holes = cutouts.filter(co => co.type !== 'coCook').map(cutoutOutline).filter(fitsPiece);
@@ -256,7 +256,7 @@ export function mountScene(el: HTMLElement, input: SceneInput): SceneHandle {
     const geo = new THREE.BufferGeometry();
     byMat.forEach((list, m) => {
       const start = pos.length / 3;
-      list.forEach(({ part, t }) => t.forEach(v => { pos.push(v[0], v[1], v[2]); const w = uvOf(toPlan({ x: v[0], y: v[1] }), part); uv.push(w[0], w[1]); }));
+      list.forEach(({ part, t }) => t.forEach(v0 => { const v = deform ? deform(v0) : v0; pos.push(v[0], v[1], v[2]); const w = uvOf(toPlan({ x: v[0], y: v[1] }), part); uv.push(w[0], w[1]); }));
       geo.addGroup(start, pos.length / 3 - start, mats.length); mats.push(m);
       if (isStone(m)) stats.procedural++; else stats.textured++;
     });
@@ -273,16 +273,53 @@ export function mountScene(el: HTMLElement, input: SceneInput): SceneHandle {
   // drawing (x, y) -> world (x, y=height, z=y): shape lies flat, extruded downward from the top
   const flat = new THREE.Matrix4().makeBasis(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -1, 0)).setPosition(0, TOP, 0);
   const id = (p: P) => p;
-  tops.forEach(pc => buildPiece(pc, id, id, flat, pc.cutouts));
 
-  // seam grooves: a hairline on the surface
+  // ---------- miter joints ----------
+  // A waterfall or apron on a Mitered edge meets the top in a 45° miter, the way it's fabricated:
+  // the top grows out by T at its surface and is cut back to the edge at its underside; the
+  // waterfall reaches up to the surface on its outer face and is cut back by T on its inner face.
+  // Where two mitered pieces meet at a corner, their ends are cut too (half the corner's angle in
+  // plan), so the corner is one vertical miter line. Done by moving the vertices on those faces
+  // (the extruded shapes have vertices exactly on them). Backsplashes sit on top (a butt joint).
+  const att = new Map<number, Edge | null>();
+  data.pieces.filter(isVertical).forEach(v => att.set(v.id, attachEdge(v)));
+  const isJoint = (v: R3Piece) => {
+    const ed = att.get(v.id); if (!ed || v.role === 'backsplash') return false;
+    return v.role === 'waterfall' || !!v.miterOf || (ed.pc.edged as unknown[])[ed.i] === 'mitered';
+  };
+  const joints = data.pieces.filter(v => isVertical(v) && isJoint(v)).map(v => ({ v, ed: att.get(v.id)! }));
+  const BAND = bevel + 0.02;
+  function topDeform(pc: R3Piece): ((q: V3) => V3) | undefined {
+    const mine = joints.filter(j => j.ed.pc.id === pc.id).map(j => j.ed);
+    if (!mine.length) return undefined;
+    return q => {
+      let x = q[0], y = q[1];
+      const k = Math.max(0, T - q[2]);   // z = 0 at the surface, T underneath
+      mine.forEach(ed => {
+        const dx = q[0] - ed.a.x, dy = q[1] - ed.a.y, d = dx * ed.n.x + dy * ed.n.y, t = dx * ed.e.x + dy * ed.e.y;
+        if (Math.abs(d) <= BAND && t >= -BAND && t <= ed.L + BAND) { x += ed.n.x * k; y += ed.n.y * k; }
+      });
+      return [x, y, q[2]];
+    };
+  }
+  /** How far a mitered piece's end reaches past the corner per inch of thickness, when the next
+   *  edge round that corner is mitered too (1 for a square corner); 0 = a plain end. */
+  function cornerK(ed: Edge, atEnd: boolean): number {
+    const P = ed.pc.pts, n = P.length, vi = atEnd ? (ed.i + 1) % n : ed.i, other = atEnd ? (ed.i + 1) % n : (ed.i - 1 + n) % n;
+    if (!joints.some(j => j.ed.pc.id === ed.pc.id && j.ed.i === other)) return 0;
+    const prev = P[(vi - 1 + n) % n], cur = P[vi], next = P[(vi + 1) % n];
+    const u = sub(prev, cur), w = sub(next, cur), ang = Math.acos(Math.max(-1, Math.min(1, dot(u, w) / (len(u) * len(w) || 1))));
+    if (ang < 0.2 || ang > Math.PI - 0.05) return 0;
+    const mid = { x: cur.x + (u.x / len(u) + w.x / len(w)) * 0.3, y: cur.y + (u.y / len(u) + w.y / len(w)) * 0.3 };
+    if (!pointIn(mid, P)) return 0;   // an inside corner: the pieces don't meet there
+    return 1 / Math.tan(ang / 2);
+  }
+
+  tops.forEach(pc => buildPiece(pc, id, id, flat, pc.cutouts, topDeform(pc)));
+
+  // seam grooves: a hairline on the surface (lines are added below, once the vertical pieces are up)
   const seamPts: number[] = [];
   data.pieces.forEach(pc => (pc.seams || []).forEach(([a, b]) => { if (!isVertical(pc)) seamPts.push(a.x, TOP + PAD, a.y, b.x, TOP + PAD, b.y); }));
-  if (seamPts.length) {
-    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(seamPts, 3));
-    const sm = new THREE.LineBasicMaterial({ color: 0x3f3f46, transparent: true, opacity: 0.75 });
-    root.add(new THREE.LineSegments(sg, sm)); disposables.push(sg, sm);
-  }
 
   // cooktops: black glass, slightly raised
   const cookMat = new THREE.MeshStandardMaterial({ color: 0x0b0b0c, roughness: 0.12, metalness: 0.2 });
@@ -299,7 +336,7 @@ export function mountScene(el: HTMLElement, input: SceneInput): SceneHandle {
   }));
 
   // ---------- backsplash, waterfall, miter aprons: stand them on their top's edge ----------
-  interface Edge { a: P; e: P; n: P; L: number; pc: R3Piece }
+  interface Edge { a: P; e: P; n: P; L: number; pc: R3Piece; i: number }
   function edgesOf(pc: R3Piece): Edge[] {
     const out: Edge[] = [], P = pc.pts;
     for (let i = 0; i < P.length; i++) {
@@ -307,7 +344,7 @@ export function mountScene(el: HTMLElement, input: SceneInput): SceneHandle {
       const e = { x: (b.x - a.x) / L, y: (b.y - a.y) / L }; let n = { x: -e.y, y: e.x };
       const m = { x: (a.x + b.x) / 2 + n.x * 0.3, y: (a.y + b.y) / 2 + n.y * 0.3 };
       if (pointIn(m, P)) n = { x: -n.x, y: -n.y };            // n points out of the top
-      out.push({ a, e, n, L, pc });
+      out.push({ a, e, n, L, pc, i });
     }
     return out;
   }
@@ -325,7 +362,7 @@ export function mountScene(el: HTMLElement, input: SceneInput): SceneHandle {
         const e = { x: (b.x - a.x) / L, y: (b.y - a.y) / L }; let n = { x: -e.y, y: e.x };
         const m = { x: (a.x + b.x) / 2 + n.x * 0.3, y: (a.y + b.y) / 2 + n.y * 0.3 };
         if (pointIn(m, P)) n = { x: -n.x, y: -n.y };
-        return { a, e, n, L, pc: parent };
+        return { a, e, n, L, pc: parent, i };
       }
     }
     const pool = v.miterOf ? tops.filter(t => t.id === v.miterOf!.pieceId) : tops;
@@ -340,7 +377,7 @@ export function mountScene(el: HTMLElement, input: SceneInput): SceneHandle {
     return best;
   }
   data.pieces.filter(isVertical).forEach(v => {
-    const ed = attachEdge(v);
+    const ed = att.get(v.id) ?? null;
     if (!ed) { buildPiece(v, id, id, flat, v.cutouts); return; }   // nothing to stand on: lay it flat
     const ws = v.pts.map(q => dot(sub(q, ed.a), ed.n));
     const sign = ws.reduce((s, w) => s + w, 0) >= 0 ? 1 : -1;      // drawn outside (+) or inside (−) the top
@@ -354,11 +391,39 @@ export function mountScene(el: HTMLElement, input: SceneInput): SceneHandle {
     const ex = new THREE.Vector3(ed.e.x, 0, ed.e.y), ey = new THREE.Vector3(0, 1, 0);
     const ez = up ? new THREE.Vector3(-ed.n.x, 0, -ed.n.y) : new THREE.Vector3(ed.n.x, 0, ed.n.y);
     const place = new THREE.Matrix4().makeBasis(ex, ey, ez).setPosition(ed.a.x, TOP + (up ? PAD : 0), ed.a.y);
-    buildPiece(v, toShape, toPlan, place, v.cutouts);
+    // mitered: reach up to the surface on the outer face, cut back by T on the inner face; ends
+    // meeting another mitered piece at a corner run on past it on the outer face (vertical miter)
+    let deform: ((q: V3) => V3) | undefined;
+    const xs = v.pts.map(q => toShape(q).x), x0 = Math.min(...xs), x1 = Math.max(...xs);
+    const drop = Math.max(...v.pts.map(q => -toShape(q).y));
+    const jo = !up && joints.some(j => j.v.id === v.id);
+    const kS = jo && Math.abs(x0) < 0.6 ? cornerK(ed, false) : 0, kE = jo && Math.abs(x1 - ed.L) < 0.6 ? cornerK(ed, true) : 0;
+    if (jo) deform = q => {
+      let x = q[0], y = q[1]; const z = q[2];
+      if (y >= -BAND) y -= T - z;
+      if (kS && x <= x0 + BAND) x -= z * kS;
+      if (kE && x >= x1 - BAND) x += z * kE;
+      return [x, y, z];
+    };
+    buildPiece(v, toShape, toPlan, place, v.cutouts, deform);
     stats.vertical++;
+    if (jo) {
+      stats.mitered++;
+      // hairlines: along the miter at the surface, down a mitered corner, down any seam on its face
+      const W = (x: number, h: number, out: number): number[] => [ed.a.x + ed.e.x * x + ed.n.x * out, TOP + h, ed.a.y + ed.e.y * x + ed.n.y * out];
+      seamPts.push(...W(x0 - T * kS, PAD, T + PAD), ...W(x1 + T * kE, PAD, T + PAD));
+      if (kE) seamPts.push(...W(x1 + T * kE, 0, T + PAD), ...W(x1 + T * kE, -drop, T + PAD));
+      (v.seams || []).forEach(([a]) => { const x = toShape(a).x; if (x > x0 + 0.5 && x < x1 - 0.5) seamPts.push(...W(x, 0, T + PAD), ...W(x, -drop, T + PAD)); });
+    }
     const hs = v.pts.map(q => dot(sub(q, ed.a), ed.n) * sign - gap);
     stats.attached.push(`${v.name} → ${ed.pc.name}, ${up ? 'up' : 'down'} ${Math.round(Math.max(...hs) * 100) / 100}"`);
   });
+
+  if (seamPts.length) {
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(seamPts, 3));
+    const sm = new THREE.LineBasicMaterial({ color: 0x3f3f46, transparent: true, opacity: 0.75 });
+    root.add(new THREE.LineSegments(sg, sm)); disposables.push(sg, sm);
+  }
 
   // ---------- floor shadow, light, camera ----------
   const box = new THREE.Box3().setFromObject(root);
