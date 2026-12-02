@@ -887,7 +887,7 @@
     if (seamPointer === e.pointerId) { seamTool().move(api, w, s); return; }
     if (mode === 'seam' && !drag && e.pointerType === 'mouse' && !e.buttons) { seamTool().hover(api, w); return; }
     if (!drag || e.pointerId !== drag.id) return;
-    if (drag.kind === 'zoom') { zoomAtS(drag.anchor, Math.exp(-(s.y - drag.ly) * 0.012)); drag.ly = s.y; return; }
+    if (drag.kind === 'zoom') { zoomAtS(drag.anchor, Math.exp(-(s.y - drag.ly) * (window.DSC_DZ_RATE || 0.005))); drag.ly = s.y; return; }
     if (!drag.moved && drag.sx != null && Math.hypot(s.x - drag.sx, s.y - drag.sy) < 6) return;
     drag.moved = true;
     if (drag.kind === 'pan') {   // step by step, so pushing past the page's edge never builds up slack

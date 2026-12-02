@@ -26,7 +26,8 @@
   var quietUntil = 0;
   var lastTap = null;        // {t, x, y}: the last quick one-finger tap, for double-tap-and-drag zoom
   var dz = null;             // the double-tap zoom in progress {id, anchor, ly}
-  var DTAP_MS = 320, DTAP_PX = 40, DZ_RATE = 0.012;
+  var DTAP_MS = 320, DTAP_PX = 40, DZ_RATE = 0.005;   // zoom per px of drag: 100px ≈ 1.65× (shared with Layout)
+  window.DSC_DZ_RATE = DZ_RATE;
 
   /** Other modules check this so a pinch never moves or places anything. */
   window.DSC_GESTURE = { busy: function () { return mode === 'pinch' || mode === 'ignore' || mode === 'pan' || mode === 'dzoom'; } };
@@ -174,4 +175,23 @@
     else if (mouseWheel) zoomAt(p, Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015)));
     else panBy(-e.deltaX, -e.deltaY);                                  // trackpad scroll
   }, { capture: true, passive: false });
+})();
+
+// A finger on a thin piece (a 4" backsplash is only ~8 px wide zoomed out) used to land within the
+// edge-grab distance of its long sides, so it resized the piece instead of moving it — and the drag
+// followed the grid, never the magnet. Inside a piece, an edge is only grabbed when the finger is
+// clearly nearer that side than the middle (within 35% of the piece's width there). From outside
+// a piece, edges grab as before.
+(function () {
+  var prev = hoverEdgeAt;
+  hoverEdgeAt = function (scr) {
+    var hv = prev.apply(this, arguments);
+    if (!hv) return hv;
+    var pc = S.pieces.find(function (p) { return p.id === hv.pieceId; });
+    var w = toWorld(scr);
+    if (!pc || !pointIn(w, pc.pts)) return hv;
+    var d = pc.pts.map(function (a, i) { return distToSeg(w, a, pc.pts[(i + 1) % pc.pts.length]); }).sort(function (a, b) { return a - b; });
+    var mine = distToSeg(w, pc.pts[hv.edge], pc.pts[(hv.edge + 1) % pc.pts.length]);
+    return mine <= 0.35 * (d[0] + d[1]) ? hv : null;
+  };
 })();
