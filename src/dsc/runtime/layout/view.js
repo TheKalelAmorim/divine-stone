@@ -731,8 +731,11 @@
   function drawerEnd(f) {
     var st = f.st || stops(), s0 = f.samples[0], s1 = f.samples[f.samples.length - 1];
     var v = (s1.y - s0.y) / Math.max(1, s1.t - s0.t), h = drEl.getBoundingClientRect().height + (phoneMQ.matches ? Math.max(0, st.T - twrap.getBoundingClientRect().height) : 0);
-    var k = 0; st.h.forEach(function (x, i) { if (Math.abs(x - h) < Math.abs(st.h[k] - h)) k = i; });
+    var near = function (y) { var k = 0; st.h.forEach(function (x, i) { if (Math.abs(x - y) < Math.abs(st.h[k] - y)) k = i; }); return k; };
+    var k = near(h), k0 = near(f.h0), moved = h - f.h0;   // + = pulled up
     if (v < -0.35 && st.h[k] <= h + 1) k++; else if (v > 0.35 && st.h[k] >= h - 1) k--;   // a flick
+    // a deliberate swipe (40px+, still moving that way when let go) goes at least one stop on
+    else if (moved > 40 && v < -0.05) k = Math.max(k, k0 + 1); else if (moved < -40 && v > 0.05) k = Math.min(k, k0 - 1);
     glideTo(Math.max(0, Math.min(2, k)), Math.abs(v) > 0.35 ? 180 : null, true);
   }
   /** Glide the preview drawer to stop n (0 tucked, 1 half, 2 full screen) from wherever it is. */
