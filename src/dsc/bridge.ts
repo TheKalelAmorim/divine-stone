@@ -32,7 +32,7 @@ import layoutCss from './runtime/layout/layout.css?raw';
 import layoutGeomJs from './runtime/layout/geom.js?raw';
 import layoutModelJs from './runtime/layout/model.js?raw';
 import layoutViewJs from './runtime/layout/view.js?raw';
-import layoutCropJs from './runtime/layout/crop.js?raw';
+import layoutSquarerJs from './runtime/layout/squarer.js?raw';
 import layoutSeamJs from './runtime/layout/seamTool.js?raw';
 import { applyPatches } from './patches';
 import type { Takeoff } from '../geometry';
@@ -111,7 +111,7 @@ const script = (js: string) => `<script>${js.replace(/<\/script/gi, '<\\/script'
 const HEAD = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">'
   + `<style>${themeCss}\n${layoutCss}</style>`;
 // Each runs in order after the tool; one failing must not take down the others.
-const AFTER = [chromeJs, legacyJs, gesturesJs, pieceActionsJs, cutoutsJs, curvesJs, toolbarJs, dockJs, layoutGeomJs, layoutModelJs, layoutViewJs, layoutCropJs, layoutSeamJs]
+const AFTER = [chromeJs, legacyJs, gesturesJs, pieceActionsJs, cutoutsJs, curvesJs, toolbarJs, dockJs, layoutGeomJs, layoutModelJs, layoutViewJs, layoutSquarerJs, layoutSeamJs]
   .map(js => script(`try{${js}}catch(e){console.error("DSC module failed", e)}`)).join('');
 
 /** The full document for one job's iframe. */

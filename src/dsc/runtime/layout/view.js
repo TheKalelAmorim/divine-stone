@@ -70,16 +70,17 @@
     '<input type="file" id="lwFile" accept="image/*" hidden>' +
     '<div id="lwNew" role="dialog" aria-modal="true" aria-labelledby="lwNewTitle"><form class="lwNewCard" novalidate>' +
       '<div class="lwHead"><b id="lwNewTitle">New slab</b><button type="button" class="lwX" data-act="cancel" aria-label="Cancel">✕</button></div>' +
-      '<label class="lwF"><span>Slab name</span><input id="lwNName" autocomplete="off"></label>' +
-      '<div class="lwRow"><label class="lwF"><span>Width (in)</span><input id="lwNW" inputmode="decimal" autocomplete="off"></label>' +
-        '<label class="lwF"><span>Height (in)</span><input id="lwNH" inputmode="decimal" autocomplete="off"></label></div>' +
-      '<div class="lwF"><span>Material</span><div class="lwSeg" id="lwNMat"></div></div>' +
-      '<div class="lwF"><span>Thickness</span><div class="lwSeg" id="lwNThk"></div></div>' +
-      '<div class="lwF"><span>Slab photo (optional)</span><div class="lwPhotoPick"><div id="lwNThumb"></div>' +
-        '<button type="button" data-act="photo" id="lwNPhoto">Add photo</button><button type="button" data-act="nophoto" id="lwNNoPhoto">Remove</button></div></div>' +
-      '<div class="lwNewBtns"><button type="button" data-act="cancel">Cancel</button><button type="submit" class="primary" id="lwNCreate">Create slab</button></div>' +
+      '<div class="lwSeg lwTabs" id="lwNTabs" role="group" aria-label="How to add it"><button type="button" data-tab="photo">From photo</button><button type="button" data-tab="inv">From inventory</button><button type="button" data-tab="blank">Blank</button></div>' +
+      '<div data-for="inv"><div class="lwInv"><b>Inventory is coming</b>Slabs you add to your inventory will show up here — tap one to bring in its name, size, stone and photo.</div></div>' +
+      '<div data-for="blank"><label class="lwF"><span>Slab name</span><input id="lwNName" autocomplete="off"></label>' +
+        '<div class="lwRow"><label class="lwF"><span>Width (in)</span><input id="lwNW" inputmode="decimal" autocomplete="off"></label>' +
+        '<label class="lwF"><span>Height (in)</span><input id="lwNH" inputmode="decimal" autocomplete="off"></label></div></div>' +
+      '<div data-for="photo blank"><div class="lwF"><span>Material</span><div class="lwSeg" id="lwNMat"></div></div>' +
+        '<div class="lwF"><span>Thickness</span><div class="lwSeg" id="lwNThk"></div></div></div>' +
+      '<p class="lwNewNote" data-for="photo">Pick one or more slab photos. Each one opens in the Slab Squarer: square it up, enter its size, match its tone.</p>' +
+      '<div class="lwNewBtns"><button type="button" data-act="cancel">Cancel</button><button type="submit" class="primary" id="lwNCreate">Choose photos</button></div>' +
     '</form></div>' +
-    '<input type="file" id="lwNFile" accept="image/*" hidden>';
+    '<input type="file" id="lwNFile" accept="image/*" multiple hidden>';
   document.body.appendChild(root);
   // Fit button: same icon as the drawing's; Undo / Redo from chrome.js (shared with the drawing)
   $('lwFit').innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Fit</span>';
@@ -491,7 +492,7 @@
       + '<div class="lwRow">' + fieldHtml('lwW', 'Width (in)', round2(s.w)) + fieldHtml('lwH', 'Height (in)', round2(s.h)) + '</div>'
       + '<div class="lwRow">' + selectHtml('lwMat', 'Material', M.MATERIALS.map(function (m) { return [m, m]; }), s.material)
       + selectHtml('lwThk', 'Thickness', THICKS.map(function (t) { return [t, THICK_LABEL[t]]; }), s.thick) + '</div>'
-      + '<div class="lwBtns">' + (s.img ? '<button type="button" id="lwFrame" class="primary">Straighten &amp; frame</button>' : '')
+      + '<div class="lwBtns">' + (s.img ? '<button type="button" id="lwFrame" class="primary">Edit photo</button>' : '')
       + '<button type="button" id="lwPhoto">' + (s.img ? 'Replace photo' : 'Add slab photo') + '</button>'
       + (s.img ? '<button type="button" id="lwNoPhoto">Remove photo</button>' : '')
       + '<button type="button" id="lwDelSlab" class="danger">Delete slab</button></div>');
@@ -507,7 +508,7 @@
     if (b.classList.contains('lwX')) { selSlab = selPart = null; hidePanel(); return render(); }
     if (b.id === 'lwPhoto') { $('lwFile').click(); return; }
     if (b.id === 'lwNoPhoto' && s) { M.updateSlab(s.id, { img: null, crop: null, src: null, quad: null, flipX: false, flipY: false }); slabPanel(); return; }
-    if (b.id === 'lwFrame' && s) { DSC_CROP.open(s, function () { slabPanel(); render(); }); return; }
+    if (b.id === 'lwFrame' && s) { editPhoto(s); return; }
     if (b.id === 'lwDelSlab' && s) {
       if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again to delete'; return; }
       M.removeSlab(s.id); selSlab = null; hidePanel(); return fit();
@@ -525,86 +526,78 @@
   });
   panel.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter') e.target.blur && e.target.blur(); });
 
-  // Slab photos: shrink to ≤1600px JPEG before storing (they're saved with the job).
-  function readPhoto(f, done) {
-    var rd = new FileReader();
-    rd.onload = function () {
-      var im = new Image();
-      im.onload = function () {
-        var k = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
-        c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
-        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
-        done({ url: c.toDataURL('image/jpeg', 0.8), w: c.width, h: c.height });
-      };
-      im.onerror = function () { toast("Couldn't read that image"); };
-      im.src = rd.result;
-    };
-    rd.readAsDataURL(f);
-  }
-  /** Give slab s a photo, then open the straighten / frame editor on it. */
-  function setPhoto(s, ph, after) {
-    var key = M.addImage(ph.url);
-    M.updateSlab(s.id, { img: key, crop: M.coverCrop(ph.w, ph.h, s.w / s.h), src: null, quad: null, flipX: false, flipY: false });
-    render();
-    DSC_CROP.open(M.slab(s.id), function () { if (after) after(); render(); toast('Pieces on this slab now show its veining'); });
+  // Slab photos go through the Slab Squarer (squarer.js): square up, size, tone; kept in the job.
+  function editPhoto(s, file) {
+    DSC_SQUARER.edit(s, function (ids) { if (ids.length) { selSlab = s.id; slabPanel(); toast('Pieces on this slab now show its veining'); } render(); }, file);
   }
   $('lwFile').addEventListener('change', function () {
     var f = this.files && this.files[0], s = M.slab(selSlab); this.value = '';
-    if (!f || !s) return;
-    readPhoto(f, function (ph) { setPhoto(s, ph, slabPanel); slabPanel(); });
+    if (f && s) editPhoto(s, f);
   });
 
   // ---------- + Slab: set it up before it's created ----------
-  var nw = { el: $('lwNew'), mat: 'Quartz', thick: 30, photo: null, pending: null };
+  var nw = { el: $('lwNew'), mat: 'Quartz', thick: 30, pending: null, tab: 'photo' };
   function segHtml(opts, val) { return opts.map(function (o) { return '<button type="button" data-v="' + o[0] + '" aria-pressed="' + (String(o[0]) === String(val)) + '"' + (String(o[0]) === String(val) ? ' class="on"' : '') + '>' + o[1] + '</button>'; }).join(''); }
   function newSlabUi() {
     $('lwNMat').innerHTML = segHtml(M.MATERIALS.map(function (m) { return [m, m]; }), nw.mat);
     $('lwNThk').innerHTML = segHtml([20, 30, 12, 6].map(function (t) { return [t, THICK_LABEL[t]]; }), nw.thick);
-    $('lwNThumb').style.backgroundImage = nw.photo ? 'url(' + nw.photo.url + ')' : '';
-    $('lwNThumb').classList.toggle('has', !!nw.photo);
-    $('lwNPhoto').textContent = nw.photo ? 'Change photo' : 'Add photo';
-    $('lwNNoPhoto').style.display = nw.photo ? '' : 'none';
+    $('lwNTabs').innerHTML = segHtml([['photo', 'From photo'], ['inv', 'From inventory'], ['blank', 'Blank']], nw.tab).replace(/data-v=/g, 'data-tab=');
+    nw.el.querySelector('.lwNewCard').dataset.tab = nw.tab;
+    var go = $('lwNCreate'); go.textContent = nw.tab === 'photo' ? 'Choose photos' : 'Create slab'; go.hidden = nw.tab === 'inv';
   }
   /** Open the setup sheet; `pendingKey` = a part to put on the new slab once it exists. */
   function openNewSlab(pendingKey) {
     var last = M.data.slabs[M.data.slabs.length - 1], st = window.DSC_STONE || {};
     var d = { w: +($('slabW') && $('slabW').value) || 126, h: +($('slabH') && $('slabH').value) || 63 };
+    try { var ls = JSON.parse(localStorage.getItem('dsc-slab-size') || 'null'); if (ls && ls[0] > 0) d = { w: ls[0], h: ls[1] }; } catch (_) {}
     $('lwNName').value = 'Slab ' + (M.data.slabs.length + 1);
     $('lwNW').value = round2(last ? last.w : d.w); $('lwNH').value = round2(last ? last.h : d.h);
     nw.mat = last && last.material || (M.MATERIALS.indexOf(st.type) >= 0 ? st.type : (st.type === 'Neolith' || st.type === 'Dekton') ? 'Porcelain' : 'Quartz');
     nw.thick = last && last.thick || ([6, 12, 20, 30].indexOf(+st.mm) >= 0 ? +st.mm : nw.mat === 'Porcelain' ? 12 : 30);
-    nw.photo = null; nw.pending = pendingKey || null;
+    nw.pending = pendingKey || null;
     newSlabUi(); hidePanel();
     nw.el.classList.add('on');
     if (pendingKey) toast('Add a slab first — the piece goes on it');
   }
-  function closeNewSlab() { nw.el.classList.remove('on'); nw.pending = null; nw.photo = null; }
+  function closeNewSlab() { nw.el.classList.remove('on'); nw.pending = null; }
   nw.el.addEventListener('click', function (e) {
     if (e.target === nw.el) return closeNewSlab();          // tap outside the card
+    var tab = e.target.closest('button[data-tab]');
+    if (tab) { nw.tab = tab.dataset.tab; return newSlabUi(); }
     var seg = e.target.closest('.lwSeg button');
     if (seg) { if (seg.parentNode.id === 'lwNMat') nw.mat = seg.dataset.v; else nw.thick = +seg.dataset.v; return newSlabUi(); }
     var b = e.target.closest('button[data-act]'); if (!b) return;
     if (b.dataset.act === 'cancel') closeNewSlab();
-    if (b.dataset.act === 'photo') $('lwNFile').click();
-    if (b.dataset.act === 'nophoto') { nw.photo = null; newSlabUi(); }
   });
   nw.el.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Escape') closeNewSlab(); });
+  // From photo: each picked photo opens in the squarer and becomes a slab
   $('lwNFile').addEventListener('change', function () {
-    var f = this.files && this.files[0]; this.value = '';
-    if (f) readPhoto(f, function (ph) { nw.photo = ph; newSlabUi(); });
+    var files = Array.prototype.slice.call(this.files || []); this.value = '';
+    if (!files.length) return;
+    var pending = nw.pending, opts = { material: nw.mat, thick: nw.thick };
+    closeNewSlab();
+    DSC_SQUARER.fromPhotos(files, opts, function (ids) {
+      if (!ids.length) return render();
+      var s = M.slab(ids[ids.length - 1]); selSlab = s.id; selPart = null;
+      arrange(); scrollToY(origins[s.id].y - HEAD / view.z, s.h + 60 / view.z);
+      var part = pending && M.parts().find(function (x) { return x.key === pending; });
+      if (part) pick(part); else toast((ids.length > 1 ? ids.length + ' slabs added' : s.name + ' added') + ' — tap pieces in the drawing below to place them');
+    });
   });
   nw.el.querySelector('form').addEventListener('submit', function (e) {
     e.preventDefault();
-    var num = function (id) { return parseFloat(String($(id).value).replace(/["”]|in(ches)?/gi, '')); };
+    if (nw.tab === 'photo') { $('lwNFile').click(); return; }
+    if (nw.tab !== 'blank') return;
+    var num = function (id) { return DSC_SQUARER.parseIn($(id).value); };
     var w = num('lwNW'), h = num('lwNH');
     if (!(w >= 6 && w <= 240) || !(h >= 6 && h <= 240)) { toast('Enter the width and height in inches, between 6 and 240'); return; }
     var s = M.addSlab({ name: $('lwNName').value.trim() || 'Slab ' + (M.data.slabs.length + 1), w: w, h: h, material: nw.mat, thick: nw.thick });
-    var ph = nw.photo, pending = nw.pending && M.parts().find(function (x) { return x.key === nw.pending; });
+    var pending = nw.pending && M.parts().find(function (x) { return x.key === nw.pending; });
+    try { localStorage.setItem('dsc-slab-size', JSON.stringify([w, h])); } catch (_) {}
     closeNewSlab();
     selSlab = s.id; selPart = null;
     arrange(); scrollToY(origins[s.id].y - HEAD / view.z, s.h + 60 / view.z);   // bring the new card into view
     if (pending) pick(pending); else toast(s.name + ' added — tap pieces in the drawing below to place them');
-    if (ph) setPhoto(s, ph);
   });
 
   // ---------- card buttons: flip, take pieces off, duplicate ----------
@@ -1141,7 +1134,7 @@
     slabOrigin: function (id) { arrange(); return origins[id]; },
     cardButtons: function (id) { arrange(); var s = M.slab(id); return s ? cardBtns(s).map(function (b) { return { act: b.act, x: b.x, y: b.y }; }) : []; },
     pick: function (key) { var p = M.parts().find(function (x) { return x.key === key; }); if (p) pick(p); },
-    newSlab: openNewSlab, activeSlab: function () { var s = activeSlab(); return s && s.id; },
+    newSlab: openNewSlab, toast: toast, activeSlab: function () { var s = activeSlab(); return s && s.id; },
     previewPoint: function (key) {   // where a part's centre is in the preview (px), for tests
       var p = M.parts().find(function (x) { return x.key === key; }); if (!p) return null;
       var f = previewFit(pv.clientWidth, pv.clientHeight), c = G.centroid(p.pts); return { x: c.x * f.k + f.ox, y: c.y * f.k + f.oy };

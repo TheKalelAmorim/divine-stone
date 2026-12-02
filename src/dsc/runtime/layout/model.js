@@ -1,10 +1,14 @@
 // Slab & Layout data. Saved inside the job's drawing (data.layout, see DSC_BRIDGE).
 //
-//   slabs   [{id, name, w, h, material, thick, img, crop, src, quad, flipX, flipY}]
+//   slabs   [{id, name, w, h, material, thick, img, crop, src, quad, rot, tone, flipX, flipY}]
 //                                          inches; material = Quartz / Quartzite / Marble / Granite /
 //                                          Porcelain; thick = thickness in mm (6, 12, 20, 30);
 //                                          img = key into images (shared by duplicates);
 //                                          flipX / flipY mirror the photo (for bookmatching).
+//                                          From the Slab Squarer (squarer.js): img is the squared-up,
+//                                          toned photo; src the original, quad its corners on it,
+//                                          rot which side is the top, tone the adjustments.
+//   toneRef  slab id                       the slab others match their tone to (null = the one before)
 //                                          A straightened photo keeps its original as src and the
 //                                          slab's four corners on it as quad (see crop.js); img is
 //                                          then the flattened, straight-on copy.
@@ -25,6 +29,7 @@ window.DSC_LAYOUT = (function () {
     l.images = l.images && typeof l.images === 'object' ? l.images : {};
     l.seams = l.seams && typeof l.seams === 'object' ? l.seams : {};
     l.place = l.place && typeof l.place === 'object' ? l.place : {};
+    l.toneRef = l.toneRef || null;
     l.slabs.forEach(function (s) { var n = +String(s.id).replace(/\D/g, ''); if (n >= uid) uid = n + 1; });
     return l;
   }
@@ -136,6 +141,7 @@ window.DSC_LAYOUT = (function () {
     var d = defaultSize(), st = defaultStone();
     var s = { id: id('s'), name: o.name || 'Slab ' + (L.slabs.length + 1), w: o.w || d.w, h: o.h || d.h,
       material: o.material || st.material, thick: o.thick || st.thick, img: o.img || null };
+    ['crop', 'src', 'quad', 'rot', 'tone', 'flipX', 'flipY'].forEach(function (k) { if (o[k] != null) s[k] = o[k]; });   // a photo from the squarer
     L.slabs.push(s); changed(); return s;
   }
   /** Same as slab s (size, material, thickness, photo and how it's framed / flipped), but empty. */
@@ -143,7 +149,7 @@ window.DSC_LAYOUT = (function () {
     if (!s) return addSlabData({});
     return { id: id('s'), name: 'Slab ' + (L.slabs.length + 1), w: s.w, h: s.h, material: s.material, thick: s.thick, img: s.img || null,
       crop: s.crop ? Object.assign({}, s.crop) : null, src: s.src || null, quad: s.quad ? s.quad.map(function (p) { return { x: p.x, y: p.y }; }) : null,
-      flipX: !!s.flipX, flipY: !!s.flipY };   // same photo, stored once
+      rot: s.rot || 0, tone: s.tone ? JSON.parse(JSON.stringify(s.tone)) : null, flipX: !!s.flipX, flipY: !!s.flipY };   // same photo, stored once
   }
   function addSlabData() { var d = defaultSize(), st = defaultStone(); return { id: id('s'), name: 'Slab ' + (L.slabs.length + 1), w: d.w, h: d.h, material: st.material, thick: st.thick, img: null }; }
   function duplicateSlab(sid) {
@@ -333,7 +339,7 @@ window.DSC_LAYOUT = (function () {
   function serialize() {
     var keep = {}; L.slabs.forEach(function (s) { [s.img, s.src].forEach(function (k) { if (k && L.images[k]) keep[k] = L.images[k]; }); });
     var live = {}; parts().forEach(function (p) { if (L.place[p.key]) live[p.key] = L.place[p.key]; });
-    return { slabs: L.slabs, images: keep, seams: L.seams, place: live };
+    return { slabs: L.slabs, images: keep, seams: L.seams, place: live, toneRef: slab(L.toneRef) ? L.toneRef : null };
   }
 
   return {
