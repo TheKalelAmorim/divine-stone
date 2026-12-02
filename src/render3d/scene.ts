@@ -35,7 +35,7 @@ export interface SceneInput {
 }
 export interface SceneHandle {
   reset(): void; dispose(): void;
-  stats(): { meshes: number; textured: number; procedural: number; vertical: number; mitered: number; attached: string[] };
+  stats(): { meshes: number; textured: number; procedural: number; vertical: number; mitered: number; attached: string[]; raised: string[]; levels: string[] };
   /** Look from a direction (x, y, z), at a fraction of the reset distance (for checks / presets). */
   look(dir: [number, number, number], zoom?: number, at?: [number, number, number]): void;
 }
@@ -144,7 +144,7 @@ export function mountScene(el: HTMLElement, input: SceneInput): SceneHandle {
 
   const root = new THREE.Group(); scene.add(root);
   const disposables: { dispose(): void }[] = [];
-  const stats = { meshes: 0, textured: 0, procedural: 0, vertical: 0, mitered: 0, attached: [] as string[] };
+  const stats = { meshes: 0, textured: 0, procedural: 0, vertical: 0, mitered: 0, attached: [] as string[], raised: [] as string[], levels: [] as string[] };
   const T = Math.max(0.2, input.thicknessIn);
   const { data } = input;
   const slabs: Record<string, LayoutSlab> = {};
@@ -266,6 +266,7 @@ export function mountScene(el: HTMLElement, input: SceneInput): SceneHandle {
     geo.applyMatrix4(place); geo.computeVertexNormals();
     const mesh = new THREE.Mesh(geo, mats); mesh.castShadow = mesh.receiveShadow = true;
     root.add(mesh); disposables.push(geo); stats.meshes++;
+    geo.computeBoundingBox(); const bb = geo.boundingBox!; stats.levels.push(`${pc.name} ${bb.min.y.toFixed(2)}..${bb.max.y.toFixed(2)}`);
   }
 
   // ---------- tops ----------
@@ -292,6 +293,24 @@ export function mountScene(el: HTMLElement, input: SceneInput): SceneHandle {
   };
   const joints = data.pieces.filter(v => isVertical(v) && isJoint(v)).map(v => ({ v, ed: att.get(v.id)! }));
   const BAND = bevel + 0.02;
+  /** How far a vertical piece reaches from its edge (height up, or drop down). */
+  function dropOf(v: R3Piece, ed: Edge): number {
+    const ws = v.pts.map(q => dot(sub(q, ed.a), ed.n));
+    const sign = ws.reduce((s, w) => s + w, 0) >= 0 ? 1 : -1, gap = Math.min(...ws.map(w => w * sign));
+    return Math.max(...ws.map(w => w * sign - gap));
+  }
+  // A mitered apron is a build-up: it stands on the cabinets where a plain slab's underside sits
+  // (TOP − T), so it raises its top above the other counters by (apron − T). Waterfalls go to the
+  // floor and don't raise anything (a miter piece 12"+ deep counts as a waterfall).
+  const lifts = new Map<number, number>();
+  joints.forEach(({ v, ed }) => {
+    if (v.role === 'waterfall') return;
+    const d = dropOf(v, ed); if (d >= 12) return;
+    lifts.set(ed.pc.id, Math.max(lifts.get(ed.pc.id) || 0, d - T));
+  });
+  const lift = (pc: R3Piece) => Math.max(0, lifts.get(pc.id) || 0);
+  const flatAt = (h: number) => h ? flat.clone().setPosition(0, TOP + h, 0) : flat;
+  tops.forEach(pc => { const h = lift(pc); if (h > 0.01) stats.raised.push(`${pc.name} +${Math.round(h * 100) / 100}"`); });
   function topDeform(pc: R3Piece): ((q: V3) => V3) | undefined {
     const mine = joints.filter(j => j.ed.pc.id === pc.id).map(j => j.ed);
     if (!mine.length) return undefined;
@@ -318,11 +337,11 @@ export function mountScene(el: HTMLElement, input: SceneInput): SceneHandle {
     return 1 / Math.tan(ang / 2);
   }
 
-  tops.forEach(pc => buildPiece(pc, id, id, flat, pc.cutouts, topDeform(pc)));
+  tops.forEach(pc => buildPiece(pc, id, id, flatAt(lift(pc)), pc.cutouts, topDeform(pc)));
 
   // seam grooves: a hairline on the surface (lines are added below, once the vertical pieces are up)
   const seamPts: number[] = [];
-  data.pieces.forEach(pc => (pc.seams || []).forEach(([a, b]) => { if (!isVertical(pc)) seamPts.push(a.x, TOP + PAD, a.y, b.x, TOP + PAD, b.y); }));
+  data.pieces.forEach(pc => (pc.seams || []).forEach(([a, b]) => { if (!isVertical(pc)) { const h = TOP + lift(pc) + PAD; seamPts.push(a.x, h, a.y, b.x, h, b.y); } }));
 
   // cooktops: black glass, slightly raised
   const cookMat = new THREE.MeshStandardMaterial({ color: 0x0b0b0c, roughness: 0.12, metalness: 0.2 });
@@ -330,7 +349,7 @@ export function mountScene(el: HTMLElement, input: SceneInput): SceneHandle {
   disposables.push(cookMat, ringMat);
   tops.forEach(pc => pc.cutouts.filter(co => co.type === 'coCook').forEach(co => {
     const g = new THREE.BoxGeometry(co.w, 0.25, co.d); disposables.push(g);
-    const m = new THREE.Mesh(g, cookMat); m.position.set(co.x, TOP + 0.125 + PAD, co.y); m.rotation.y = -(co.ang || 0);
+    const m = new THREE.Mesh(g, cookMat); m.position.set(co.x, TOP + lift(pc) + 0.125 + PAD, co.y); m.rotation.y = -(co.ang || 0);
     m.castShadow = true; root.add(m); stats.meshes++;
     [[-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25]].forEach(([fx, fy]) => {   // four burner rings
       const rg = new THREE.RingGeometry(Math.min(co.w, co.d) * 0.13, Math.min(co.w, co.d) * 0.15, 40); disposables.push(rg);
@@ -402,7 +421,7 @@ export function mountScene(el: HTMLElement, input: SceneInput): SceneHandle {
     const jo = !up && joints.some(j => j.v.id === v.id);
     const kS = jo && Math.abs(x0) < 0.6 ? cornerK(ed, false) : 0, kE = jo && Math.abs(x1 - ed.L) < 0.6 ? cornerK(ed, true) : 0;
     const inset = jo ? T : 0;
-    const place = new THREE.Matrix4().makeBasis(ex, ey, ez).setPosition(ed.a.x - ed.n.x * inset, TOP + (up ? PAD : 0), ed.a.y - ed.n.y * inset);
+    const place = new THREE.Matrix4().makeBasis(ex, ey, ez).setPosition(ed.a.x - ed.n.x * inset, TOP + lift(ed.pc) + (up ? PAD : 0), ed.a.y - ed.n.y * inset);
     let deform: ((q: V3) => V3) | undefined;
     if (jo) deform = q => {
       let x = q[0], y = q[1]; const z = q[2], cut = Math.max(0, T - z);
@@ -416,7 +435,7 @@ export function mountScene(el: HTMLElement, input: SceneInput): SceneHandle {
     if (jo) {
       stats.mitered++;
       // hairlines: along the miter at the surface, down a mitered corner, down any seam on its face
-      const W = (x: number, h: number, out: number): number[] => [ed.a.x + ed.e.x * x + ed.n.x * out, TOP + h, ed.a.y + ed.e.y * x + ed.n.y * out];
+      const W = (x: number, h: number, out: number): number[] => [ed.a.x + ed.e.x * x + ed.n.x * out, TOP + lift(ed.pc) + h, ed.a.y + ed.e.y * x + ed.n.y * out];
       seamPts.push(...W(x0, PAD, PAD), ...W(x1, PAD, PAD));
       if (kE) seamPts.push(...W(x1, 0, PAD), ...W(x1, -drop, PAD));
       (v.seams || []).forEach(([a]) => { const x = toShape(a).x; if (x > x0 + 0.5 && x < x1 - 0.5) seamPts.push(...W(x, 0, PAD), ...W(x, -drop, PAD)); });
@@ -461,7 +480,7 @@ export function mountScene(el: HTMLElement, input: SceneInput): SceneHandle {
 
   return {
     reset,
-    stats: () => ({ ...stats, attached: stats.attached.slice() }),
+    stats: () => ({ ...stats, attached: stats.attached.slice(), raised: stats.raised.slice(), levels: stats.levels.slice() }),
     look(dir, zoom = 1, at) {
       const r = Math.max(size.length() / 2, 30), vf = (camera.fov * Math.PI / 180) / 2, hf = Math.atan(Math.tan(vf) * camera.aspect);
       const target = at ? new THREE.Vector3(...at) : center.clone();
