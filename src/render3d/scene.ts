@@ -160,6 +160,7 @@ export function mountScene(el: HTMLElement, input: SceneInput): SceneHandle {
     if (!slabMats[slab.img]) {
       const tex = loader.load(images[slab.img], render);
       tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = maxAniso;
+      tex.wrapS = tex.wrapT = THREE.MirroredRepeatWrapping;   // past the photo's edge: mirrored stone, not smeared edge pixels
       const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.32, metalness: 0, side: THREE.DoubleSide });
       slabMats[slab.img] = m; disposables.push(tex, m);
     }
@@ -275,11 +276,13 @@ export function mountScene(el: HTMLElement, input: SceneInput): SceneHandle {
   const id = (p: P) => p;
 
   // ---------- miter joints ----------
-  // A waterfall or apron on a Mitered edge meets the top in a 45° miter, the way it's fabricated:
-  // the top grows out by T at its surface and is cut back to the edge at its underside; the
-  // waterfall reaches up to the surface on its outer face and is cut back by T on its inner face.
-  // Where two mitered pieces meet at a corner, their ends are cut too (half the corner's angle in
-  // plan), so the corner is one vertical miter line. Done by moving the vertices on those faces
+  // A waterfall or apron on a Mitered edge meets the top in a 45° miter, the way it's fabricated,
+  // and the drawn outline stays the true outside size: the top's surface is exactly as drawn, its
+  // edge cut back underneath at 45°; the waterfall's outer face is flush with the drawn edge, its
+  // inner face cut at 45° to meet the top. Where two mitered pieces meet at a corner, their outer
+  // faces meet at the drawn corner and their inner faces stop short (half the corner's angle), so
+  // the corner is one vertical miter line. Nothing reaches outside the drawn shape, so every face
+  // shows real slab photo (strips past a part's spot on the slab smeared the photo's edge pixels). Done by moving the vertices on those faces
   // (the extruded shapes have vertices exactly on them). Backsplashes sit on top (a butt joint).
   const att = new Map<number, Edge | null>();
   data.pieces.filter(isVertical).forEach(v => att.set(v.id, attachEdge(v)));
@@ -294,10 +297,10 @@ export function mountScene(el: HTMLElement, input: SceneInput): SceneHandle {
     if (!mine.length) return undefined;
     return q => {
       let x = q[0], y = q[1];
-      const k = Math.max(0, T - q[2]);   // z = 0 at the surface, T underneath
+      const k = Math.max(0, Math.min(T, q[2]));   // z = 0 at the surface (stays put), T underneath (cut back by T)
       mine.forEach(ed => {
         const dx = q[0] - ed.a.x, dy = q[1] - ed.a.y, d = dx * ed.n.x + dy * ed.n.y, t = dx * ed.e.x + dy * ed.e.y;
-        if (Math.abs(d) <= BAND && t >= -BAND && t <= ed.L + BAND) { x += ed.n.x * k; y += ed.n.y * k; }
+        if (Math.abs(d) <= BAND && t >= -BAND && t <= ed.L + BAND) { x -= ed.n.x * k; y -= ed.n.y * k; }
       });
       return [x, y, q[2]];
     };
@@ -390,19 +393,22 @@ export function mountScene(el: HTMLElement, input: SceneInput): SceneHandle {
     // waterfall / apron hangs just outside the edge, flush with the surface
     const ex = new THREE.Vector3(ed.e.x, 0, ed.e.y), ey = new THREE.Vector3(0, 1, 0);
     const ez = up ? new THREE.Vector3(-ed.n.x, 0, -ed.n.y) : new THREE.Vector3(ed.n.x, 0, ed.n.y);
-    const place = new THREE.Matrix4().makeBasis(ex, ey, ez).setPosition(ed.a.x, TOP + (up ? PAD : 0), ed.a.y);
-    // mitered: reach up to the surface on the outer face, cut back by T on the inner face; ends
-    // meeting another mitered piece at a corner run on past it on the outer face (vertical miter)
-    let deform: ((q: V3) => V3) | undefined;
+    // mitered: the outer face (z = T) flush with the drawn edge, so the piece sits just inside it;
+    // the outer face reaches the surface, the inner face is cut back by T (meets the top's undercut);
+    // at a corner with another mitered piece the outer face runs to the drawn corner and the inner
+    // face stops short (vertical miter)
     const xs = v.pts.map(q => toShape(q).x), x0 = Math.min(...xs), x1 = Math.max(...xs);
     const drop = Math.max(...v.pts.map(q => -toShape(q).y));
     const jo = !up && joints.some(j => j.v.id === v.id);
     const kS = jo && Math.abs(x0) < 0.6 ? cornerK(ed, false) : 0, kE = jo && Math.abs(x1 - ed.L) < 0.6 ? cornerK(ed, true) : 0;
+    const inset = jo ? T : 0;
+    const place = new THREE.Matrix4().makeBasis(ex, ey, ez).setPosition(ed.a.x - ed.n.x * inset, TOP + (up ? PAD : 0), ed.a.y - ed.n.y * inset);
+    let deform: ((q: V3) => V3) | undefined;
     if (jo) deform = q => {
-      let x = q[0], y = q[1]; const z = q[2];
-      if (y >= -BAND) y -= T - z;
-      if (kS && x <= x0 + BAND) x -= z * kS;
-      if (kE && x >= x1 - BAND) x += z * kE;
+      let x = q[0], y = q[1]; const z = q[2], cut = Math.max(0, T - z);
+      if (y >= -BAND) y -= cut;
+      if (kS && x <= x0 + BAND) x += cut * kS;
+      if (kE && x >= x1 - BAND) x -= cut * kE;
       return [x, y, z];
     };
     buildPiece(v, toShape, toPlan, place, v.cutouts, deform);
@@ -411,9 +417,9 @@ export function mountScene(el: HTMLElement, input: SceneInput): SceneHandle {
       stats.mitered++;
       // hairlines: along the miter at the surface, down a mitered corner, down any seam on its face
       const W = (x: number, h: number, out: number): number[] => [ed.a.x + ed.e.x * x + ed.n.x * out, TOP + h, ed.a.y + ed.e.y * x + ed.n.y * out];
-      seamPts.push(...W(x0 - T * kS, PAD, T + PAD), ...W(x1 + T * kE, PAD, T + PAD));
-      if (kE) seamPts.push(...W(x1 + T * kE, 0, T + PAD), ...W(x1 + T * kE, -drop, T + PAD));
-      (v.seams || []).forEach(([a]) => { const x = toShape(a).x; if (x > x0 + 0.5 && x < x1 - 0.5) seamPts.push(...W(x, 0, T + PAD), ...W(x, -drop, T + PAD)); });
+      seamPts.push(...W(x0, PAD, PAD), ...W(x1, PAD, PAD));
+      if (kE) seamPts.push(...W(x1, 0, PAD), ...W(x1, -drop, PAD));
+      (v.seams || []).forEach(([a]) => { const x = toShape(a).x; if (x > x0 + 0.5 && x < x1 - 0.5) seamPts.push(...W(x, 0, PAD), ...W(x, -drop, PAD)); });
     }
     const hs = v.pts.map(q => dot(sub(q, ed.a), ed.n) * sign - gap);
     stats.attached.push(`${v.name} → ${ed.pc.name}, ${up ? 'up' : 'down'} ${Math.round(Math.max(...hs) * 100) / 100}"`);
