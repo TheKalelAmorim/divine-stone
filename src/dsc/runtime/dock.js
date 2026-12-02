@@ -39,16 +39,26 @@
     try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (_) {}
     if (on) { S.sel = null; S.hover = null; }
     if (!quiet && was !== on) flash(on ? 'Move mode · swipe up to edit' : 'Edit mode');
-    resize(); draw();
+    if (frozen) draw(); else { resize(); draw(); }   // mid-slide the canvas keeps its tall size
   }
 
   // ---------- the slide ----------
+  // While the drawer moves, the drawing stays put: drawn once at the tallest it can get, pinned to
+  // the top, and the stage just clips it. Re-sizing and redrawing the whole canvas on every finger
+  // move is what made the drawer stutter (and look like it jumped) on iPhone. Sized for real at the end.
+  var frozen = false;
+  function freeze() {
+    if (frozen) return; frozen = true;
+    var H = $('stage').getBoundingClientRect().height + wrap.getBoundingClientRect().height, dpr = window.devicePixelRatio || 1;
+    cv.style.height = H + 'px'; cv.height = Math.round(H * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); draw();
+  }
+  function thaw() { if (!frozen) return; frozen = false; cv.style.height = ''; resize(); }
   var anim = 0;
   function full() { return tools.offsetHeight; }        // the tools' natural height
   /** Animate the drawer open or shut, from its current (or given) height. */
   function slide(open, fromH, ms) {
     if (!phone.matches) { setMin(!open); return; }
-    clearTimeout(anim);
+    clearTimeout(anim); freeze();
     var from = fromH != null ? fromH : wrap.getBoundingClientRect().height;
     setMin(!open);
     var to = open ? full() : 0;
@@ -57,7 +67,7 @@
     var d = ms || Math.round(Math.max(140, Math.min(240, Math.abs(to - from) * 1.6)));
     wrap.style.transition = 'height ' + d + 'ms ' + EASE;
     wrap.style.height = to + 'px';
-    anim = setTimeout(function () { wrap.style.transition = ''; wrap.style.height = ''; resize(); draw(); }, d + 30);
+    anim = setTimeout(function () { wrap.style.transition = ''; wrap.style.height = ''; thaw(); }, d + 30);
   }
 
   $('dockHandle').onclick = function () { slide(isMin()); };
@@ -76,6 +86,7 @@
     if (!g.lock) {
       if (Math.abs(dy) < 6 && Math.abs(dx) < 6) return;
       g.lock = Math.abs(dy) > Math.abs(dx) ? 'v' : 'h';      // sideways = scroll the tool row
+      if (g.lock === 'v') freeze();
     }
     if (g.lock !== 'v') return;
     if (e.cancelable) e.preventDefault();
@@ -84,7 +95,6 @@
     if (h < 0) h = 0;
     wrap.style.height = h + 'px';
     g.samples.push({ y: t.clientY, t: performance.now() }); if (g.samples.length > 5) g.samples.shift();
-    resize(); draw();
   }
   function onEnd(e) {
     if (!g) return;
