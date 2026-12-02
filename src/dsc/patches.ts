@@ -20,6 +20,11 @@ export const PATCHES: Patch[] = [
     from: 'const MITER_GAP=2;',
     to: 'const MITER_GAP=1;' },
 
+  // --- snapping (gestures.js): edge drags and piece moves go 1/16" + magnet, not the 3" grid ----
+  { why: 'Edge drags and moves can switch the 3" grid off (DSC_FINE) so the magnet decides',
+    from: 'const snap = v => S.magnetMode!=="off" ? Math.round(v/SNAP)*SNAP : Math.round(v*16)/16;',
+    to: 'const snap = v => (S.magnetMode!=="off" && !window.DSC_FINE) ? Math.round(v/SNAP)*SNAP : window.DSC_EXACT ? v : Math.round(v*16)/16;' },
+
   // --- units: inches by default (shop standard); the ft + in toggle stays -------------
   { why: 'New drawings show plain inches',
     from: 'units: "ftin",       // "ftin" | "in"',

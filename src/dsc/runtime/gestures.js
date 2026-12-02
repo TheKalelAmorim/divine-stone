@@ -195,3 +195,51 @@
     return mine <= 0.35 * (d[0] + d[1]) ? hv : null;
   };
 })();
+
+// Edge drags (resizing a piece by its edge) used to move in 3" grid steps with no magnet, so an
+// edge never landed on its neighbour. Now an edge moves freely (1/16") and snaps to other pieces:
+// to a corner lined up with its own end (corner to corner) first, otherwise flush with any edge
+// or corner it's lined up with. Moving a whole piece keeps its corner/edge magnet, and when
+// nothing is near it now moves freely too instead of jumping on the 3" grid.
+(function () {
+  function withFine(fn, self, args) {
+    window.DSC_FINE = true;
+    try { return fn.apply(self, args); } finally { window.DSC_FINE = false; }
+  }
+  var prevResize = applyResize;
+  applyResize = function (pc, d, w) {
+    S.snapHits = null;
+    var w2 = w;
+    if (!d.mag) {
+      var P = pc.pts, a = P[d.edge], b = P[(d.edge + 1) % P.length];
+      var L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      d.mag = { a: { x: a.x, y: a.y }, e: { x: (b.x - a.x) / L, y: (b.y - a.y) / L }, L: L };
+    }
+    if (S.magnetMode !== 'off' && !d.chain) {
+      var nm = d.nm, m = d.mag, tol = 14 / S.zoom;
+      var raw = (w.x - d.start.x) * nm.x + (w.y - d.start.y) * nm.y;
+      var best = null, bd = Infinity;
+      S.pieces.forEach(function (o) {
+        if (o.id === pc.id) return;
+        o.pts.forEach(function (v) {
+          var t = (v.x - m.a.x) * nm.x + (v.y - m.a.y) * nm.y;   // where the edge would sit to meet v
+          var diff = Math.abs(t - raw); if (diff > tol) return;
+          var u = (v.x - m.a.x) * m.e.x + (v.y - m.a.y) * m.e.y;
+          var corner = Math.abs(u) < tol || Math.abs(u - m.L) < tol;   // lands on the edge's own end
+          var score = corner ? diff * 0.4 : diff;
+          if (score < bd) { bd = score; best = { t: t, v: v, corner: corner }; }
+        });
+      });
+      if (best) {
+        w2 = { x: w.x + nm.x * (best.t - raw), y: w.y + nm.y * (best.t - raw) };
+        S.snapHits = best.corner ? { corner: best.v }
+          : Math.abs(nm.x) > 0.9 ? { alignX: best.v }
+          : Math.abs(nm.y) > 0.9 ? { alignY: best.v } : { vertex: best.v };
+      }
+    }
+    window.DSC_EXACT = w2 !== w;   // snapped: land exactly on it, not the nearest 1/16"
+    try { return withFine(prevResize, this, [pc, d, w2]); } finally { window.DSC_EXACT = false; }
+  };
+  var prevMove = movePieceTo;
+  movePieceTo = function () { return withFine(prevMove, this, arguments); };
+})();

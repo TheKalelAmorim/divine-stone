@@ -493,9 +493,27 @@
       + '<div class="lwRow">' + selectHtml('lwMat', 'Material', M.MATERIALS.map(function (m) { return [m, m]; }), s.material)
       + selectHtml('lwThk', 'Thickness', THICKS.map(function (t) { return [t, THICK_LABEL[t]]; }), s.thick) + '</div>'
       + '<div class="lwBtns">' + (s.img ? '<button type="button" id="lwFrame" class="primary">Edit photo</button>' : '')
+      + (s.img && photoSlabs(s.id).length ? '<button type="button" id="lwCopyLook">Copy look to…</button>' : '')
       + '<button type="button" id="lwPhoto">' + (s.img ? 'Replace photo' : 'Add slab photo') + '</button>'
       + (s.img ? '<button type="button" id="lwNoPhoto">Remove photo</button>' : '')
       + '<button type="button" id="lwDelSlab" class="danger">Delete slab</button></div>');
+  }
+  function photoSlabs(except) { return M.data.slabs.filter(function (o) { return o.img && M.data.images[o.img] && o.id !== except; }); }
+  function esc(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); }
+  // Copy look: pick the other slabs that should look like this one; each is re-toned from its photo.
+  function copyLookPanel() {
+    var s = M.slab(selSlab); if (!s) return hidePanel();
+    var list = photoSlabs(s.id);
+    showPanel('<div class="lwHead"><b class="lwPickTitle">Copy the look of ' + esc(s.name) + '</b><button type="button" class="lwX" aria-label="Close">✕</button></div>'
+      + '<p class="lwPickNote">Pick the slabs that should match its lighting and color. It also becomes the reference for new slab photos.</p>'
+      + '<div class="lwPick">' + list.map(function (o) {
+        return '<label><input type="checkbox" value="' + o.id + '" checked><img alt="" src="' + M.data.images[o.img] + '"><span>' + esc(o.name) + '</span></label>'; }).join('') + '</div>'
+      + '<div class="lwBtns"><button type="button" id="lwCopyGo" class="primary">Match ' + list.length + ' slab' + (list.length === 1 ? '' : 's') + '</button>'
+      + '<button type="button" id="lwCopyBack">Back</button></div>');
+  }
+  function copyCount() {
+    var n = panel.querySelectorAll('.lwPick input:checked').length, b = $('lwCopyGo');
+    if (b) { b.textContent = 'Match ' + n + ' slab' + (n === 1 ? '' : 's'); b.disabled = !n; }
   }
   function placePanel() {
     // iPad: top-right of the sheet (slabs are laid out from the left); iPhone: docked at the bottom by CSS
@@ -509,12 +527,26 @@
     if (b.id === 'lwPhoto') { $('lwFile').click(); return; }
     if (b.id === 'lwNoPhoto' && s) { M.updateSlab(s.id, { img: null, crop: null, src: null, quad: null, flipX: false, flipY: false }); slabPanel(); return; }
     if (b.id === 'lwFrame' && s) { editPhoto(s); return; }
+    if (b.id === 'lwCopyLook' && s) { copyLookPanel(); return; }
+    if (b.id === 'lwCopyBack') { slabPanel(); return; }
+    if (b.id === 'lwCopyGo' && s) {
+      var ids = Array.prototype.map.call(panel.querySelectorAll('.lwPick input:checked'), function (i) { return i.value; });
+      if (!ids.length) return;
+      b.disabled = true; b.textContent = 'Matching…';
+      M.data.toneRef = s.id;
+      DSC_SQUARER.matchSlabs(ids, s.id, function (d, t) { b.textContent = 'Matching ' + d + ' of ' + t + '…'; }).then(function (n) {
+        M.changed(); slabPanel(); render();
+        toast(n ? 'Matched ' + n + ' slab' + (n === 1 ? '' : 's') + ' to ' + s.name : "Couldn't match those slabs");
+      });
+      return;
+    }
     if (b.id === 'lwDelSlab' && s) {
       if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again to delete'; return; }
       M.removeSlab(s.id); selSlab = null; hidePanel(); return fit();
     }
   });
   panel.addEventListener('change', function (e) {
+    if (e.target.closest && e.target.closest('.lwPick')) return copyCount();
     var s = M.slab(selSlab), v = parseFloat(String(e.target.value).replace(/["”]|in(ches)?/gi, ''));
     if (e.target.id === 'lwName' && s) { M.updateSlab(s.id, { name: e.target.value.trim() || s.name }); return render(); }
     if (e.target.id === 'lwMat' && s) { M.updateSlab(s.id, { material: e.target.value }); return render(); }
@@ -1134,6 +1166,7 @@
     slabOrigin: function (id) { arrange(); return origins[id]; },
     cardButtons: function (id) { arrange(); var s = M.slab(id); return s ? cardBtns(s).map(function (b) { return { act: b.act, x: b.x, y: b.y }; }) : []; },
     pick: function (key) { var p = M.parts().find(function (x) { return x.key === key; }); if (p) pick(p); },
+    selectSlab: function (id) { if (!M.slab(id)) return; selSlab = id; selPart = null; slabPanel(); render(); },
     newSlab: openNewSlab, toast: toast, activeSlab: function () { var s = activeSlab(); return s && s.id; },
     previewPoint: function (key) {   // where a part's centre is in the preview (px), for tests
       var p = M.parts().find(function (x) { return x.key === key; }); if (!p) return null;

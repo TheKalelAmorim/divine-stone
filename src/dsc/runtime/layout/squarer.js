@@ -596,6 +596,7 @@ el.innerHTML =
         '<div class="sqPrevBox"><canvas id="sqPv" aria-label="The squared-up slab. Press and hold to see it without tone changes."></canvas></div>' +
         '<div class="sqRow"><button type="button" id="sqHold" class="sm">Hold for original</button><span class="sqDimsOut" id="sqDimsOut"></span></div>' +
         '<p class="sqNote" id="sqRefInfo"></p>' +
+        '<div class="sqRefs" id="sqRefs" role="group" aria-label="Slab to match"></div>' +
         '<div class="sqRow"><button type="button" id="sqMatch" class="primary">Match previous</button><button type="button" id="sqPin" aria-pressed="false">Set as reference</button></div>' +
         '<div class="sqSlider" id="sqStrengthRow" hidden><label for="sqStrength">Match strength</label><output id="sqStrengthOut">100%</output>' +
           '<input type="range" id="sqStrength" min="0" max="100" step="1" value="100"></div>' +
@@ -806,6 +807,8 @@ var fmtAdj = function (v) { return (v > 0 ? '+' : '') + Math.round(v); };
 function refSlab(it) {
   var slabs = L.data.slabs.filter(function (s) { return s.img && L.data.images[s.img]; });
   var mine = it.slab && it.slab.id;
+  var chosen = it.refId && slabs.find(function (s) { return s.id === it.refId && s.id !== mine; });
+  if (chosen) return { slab: chosen, kind: L.data.toneRef === chosen.id ? 'reference' : 'chosen' };
   var pinned = slabs.find(function (s) { return s.id === L.data.toneRef && s.id !== mine; });
   if (pinned) return { slab: pinned, kind: 'reference' };
   var i = mine ? slabs.findIndex(function (s) { return s.id === mine; }) : slabs.length;
@@ -824,6 +827,21 @@ function refImage(slab) {
     renderTone();
   });
   return null;
+}
+function refImageP(slab) {
+  return loadUrl(L.data.images[slab.img]).then(function (im) {
+    var k = 240 / Math.max(im.naturalWidth, im.naturalHeight), w = Math.max(2, Math.round(im.naturalWidth * k)), h = Math.max(2, Math.round(im.naturalHeight * k));
+    var t = document.createElement('canvas'); t.width = w; t.height = h; t.getContext('2d').drawImage(im, 0, 0, w, h);
+    return t.getContext('2d').getImageData(0, 0, w, h);
+  });
+}
+/** Match an item's tone to a reference image (replacing any earlier match), at full strength. */
+function applyMatch(it, img) {
+  var M2 = computeMatch(it, img);
+  if (it.matchFull) MATCH_KEYS.forEach(function (k) { it.adj[k] -= it.matchFull[k] * it.strength / 100; });
+  it.strength = 100;
+  MATCH_KEYS.forEach(function (k) { it.adj[k] = Math.max(-100, Math.min(100, it.adj[k] + M2[k])); });
+  it.matchFull = M2;
 }
 // Lighting + white-balance transfer (from Slab Squarer): solve exposure, contrast, warmth and tint so
 // this slab looks lit like the reference. Contrast only partly matched, white balance clamped.
@@ -848,11 +866,7 @@ $('sqMatch').onclick = function () {
   var it = cur(), ref = it && refSlab(it), img = ref && refImage(ref.slab);
   if (!it || !ref) return;
   if (!img) { toast('Loading the other slab… tap again in a moment.'); return; }
-  var M2 = computeMatch(it, img);
-  if (it.matchFull) MATCH_KEYS.forEach(function (k) { it.adj[k] -= it.matchFull[k] * it.strength / 100; });
-  it.strength = 100;                               // full match to start; turn it down if it's too much
-  MATCH_KEYS.forEach(function (k) { it.adj[k] = Math.max(-100, Math.min(100, it.adj[k] + M2[k])); });
-  it.matchFull = M2;
+  applyMatch(it, img);                             // full match to start; turn it down if it's too much
   schedulePreview();
   toast('Matched to ' + ref.slab.name);
 };
@@ -882,9 +896,10 @@ function renderTone() {
   $('sqPin').setAttribute('aria-pressed', String(!!pinned)); $('sqPin').classList.toggle('on', !!pinned);
   $('sqPin').textContent = pinned ? 'Reference ✓' : 'Set as reference';
   $('sqMatch').disabled = !ref;
-  $('sqMatch').textContent = ref && ref.kind === 'reference' ? 'Match reference' : 'Match previous';
-  $('sqRefInfo').textContent = ref ? 'Matches the lighting of ' + (ref.kind === 'reference' ? 'the reference slab, ' : 'the slab before it, ') + ref.slab.name + '.'
+  $('sqMatch').textContent = ref ? 'Match to ' + ref.slab.name : 'Match';
+  $('sqRefInfo').textContent = ref ? 'Pick the slab to match, then tap Match. ' + (ref.kind === 'reference' ? ref.slab.name + ' is the reference.' : '')
     : pinned ? 'This slab is the reference: the others in this job match to it.' : 'The first slab with a photo: nothing to match yet. Set it as the reference so the rest match it.';
+  renderRefs(it, ref);
   ADJ_KEYS.forEach(function (kv) {
     var v = Math.round(it.adj[kv[0]] || 0), inp = $('sqAdj-' + kv[0]);
     if (document.activeElement !== inp) inp.value = String(v);
@@ -893,6 +908,25 @@ function renderTone() {
   $('sqStrengthRow').hidden = !it.matchFull;
   if (it.matchFull) { if (document.activeElement !== $('sqStrength')) $('sqStrength').value = String(it.strength); $('sqStrengthOut').textContent = Math.round(it.strength) + '%'; }
 }
+
+// The other slabs with photos, as thumbnails: tap one to match this slab to it.
+var refsKey = '';
+function renderRefs(it, ref) {
+  var mine = it.slab && it.slab.id;
+  var list = L.data.slabs.filter(function (s) { return s.img && L.data.images[s.img] && s.id !== mine; });
+  var key = list.map(function (s) { return s.id + s.img + s.name; }).join('|') + '#' + (ref ? ref.slab.id : '') + '#' + L.data.toneRef;
+  if (key === refsKey) return; refsKey = key;
+  var box = $('sqRefs'); box.hidden = !list.length;
+  box.innerHTML = list.map(function (s) {
+    var on = ref && ref.slab.id === s.id;
+    return '<button type="button" class="sqRef' + (on ? ' on' : '') + '" data-id="' + s.id + '" aria-pressed="' + !!on + '">'
+      + '<img alt="" src="' + L.data.images[s.img] + '"><span>' + s.name.replace(/</g, '&lt;') + (L.data.toneRef === s.id ? ' ★' : '') + '</span></button>';
+  }).join('');
+}
+$('sqRefs').addEventListener('click', function (e) {
+  var b = e.target.closest('.sqRef'), it = cur(); if (!b || !it) return;
+  it.refId = b.dataset.id; renderTone();
+});
 
 // ---------- preview: the squared-up slab, with its tone ----------
 var pvQueued = false;
@@ -1030,6 +1064,36 @@ return {
       if (file) extra.autoOriented = false;
       r.items.push(makeItem(im, extra)); show();
     }, function () { close(false); toast("Couldn't open that photo — try a JPEG."); });
+  },
+  /** Give other slabs the look of slab refId: each is re-toned from its own photo to match it.
+   *  onStep(done, total) after each; resolves with how many were matched. */
+  matchSlabs: function (ids, refId, onStep) {
+    var ref = L.slab(refId); if (!ref || !ref.img) return Promise.resolve(0);
+    var done = 0;
+    return refImageP(ref).then(function (refImg) {
+      return ids.reduce(function (p, id) {
+        return p.then(function () {
+          var slab = L.slab(id); if (!slab || !slab.img || id === refId) return;
+          var keep = slab.src && slab.quad && L.data.images[slab.src];
+          return loadUrl(L.data.images[keep ? slab.src : slab.img]).then(function (im) {
+            var c = slab.crop, extra = { slab: slab, a: slab.w, b: slab.h, name: slab.name };
+            if (keep) Object.assign(extra, { corners: slab.quad.map(function (q) { return [q.x, q.y]; }), rot: slab.rot || 0 });
+            else extra.corners = c ? [[c.x, c.y], [c.x + c.w, c.y], [c.x + c.w, c.y + c.h], [c.x, c.y + c.h]] : [[0, 0], [1, 0], [1, 1], [0, 1]];
+            if (slab.tone) Object.assign(extra, { adj: Object.assign(zeroAdj(), slab.tone.adj || {}), matchFull: slab.tone.matchFull || null, strength: slab.tone.strength == null ? 100 : slab.tone.strength });
+            var it = makeItem(im, extra);
+            if (!keep) { // an older photo with no original kept: its saved image is the source, start untoned
+              it.adj = zeroAdj(); it.matchFull = null;
+            }
+            applyMatch(it, refImg);
+            var patch = { img: L.addImage(renderOut(it)), tone: { adj: Object.assign({}, it.adj), matchFull: it.matchFull, strength: it.strength } };
+            if (!keep) patch.src = slab.img;   // keep the untoned one as the original from now on
+            if (!keep) { patch.quad = it.corners.map(function (p) { return { x: p[0], y: p[1] }; }); patch.rot = 0; patch.crop = null; }
+            L.updateSlab(id, patch);
+            done++; if (onStep) onStep(done, ids.length);
+          }, function () { /* photo couldn't be opened: skip it */ });
+        });
+      }, Promise.resolve());
+    }).then(function () { return done; });
   },
   isOpen: function () { return !!run; },
   parseIn: parseIn,

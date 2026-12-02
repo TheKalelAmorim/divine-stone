@@ -181,3 +181,17 @@
 .lwInv{text-align:center;padding:14px 8px;color:#64748B;font-size:14px}
 .lwInv b{display:block;color:#0F172A;font-size:15px;margin-bottom:4px}
 .lwNewNote{margin:0 0 8px;font-size:13px;color:#64748B}
+
+/* Slab to match: thumbnails of the job's other slab photos */
+.sqRefs{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 4px;-webkit-overflow-scrolling:touch}
+#sq .sqRef{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px;min-height:44px;max-width:120px;border-radius:12px;border:2px solid #E2E8F0;background:#fff}
+#sq .sqRef img{height:56px;max-width:108px;object-fit:cover;border-radius:8px;display:block}
+#sq .sqRef span{font-size:12px;font-weight:600;color:#0F172A;max-width:108px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sq .sqRef.on{border-color:#10B981;background:#ECFDF5}
+/* Copy look to other slabs (Layout panel) */
+.lwPick{display:grid;gap:6px;margin:4px 0 10px}
+.lwPick label{display:flex;align-items:center;gap:10px;min-height:52px;padding:4px 8px;border:1px solid #E2E8F0;border-radius:12px;font-size:14px;font-weight:600;color:#0F172A}
+.lwPick input{width:22px;height:22px;accent-color:#10B981;flex:0 0 auto}
+.lwPick img{width:64px;height:40px;object-fit:cover;border-radius:6px;flex:0 0 auto}
+.lwPickNote{margin:0 0 8px;font-size:13px;color:#64748B}
+.lwPickTitle{flex:1;min-width:0;font:600 16px Inter,sans-serif;color:#0F172A;align-self:center}
