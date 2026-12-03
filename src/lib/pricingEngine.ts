@@ -9,6 +9,7 @@ export interface CostLine { key: string; label: string; cost: number; price: num
 export interface Quote {
   takeoff: Takeoff; slabs: number; /** slabs charged as material (0 when the client buys the stone) */ materialSlabs: number; installSqFt: number; tearOutSqFt: number;
   /** Slabs charged as material, or the slabs needed when the client supplies them. */ slabsShown: number; clientSupplied: boolean;
+  /** Square feet GMP charges: Moraware-style measurement rounded up to the next whole foot, or typed in. */ gmpSqFt: number;
   lines: CostLine[]; vendorLines: { label: string; amount: number }[];
   /** True when your installer does the install (always for Slab Cutters, who don't install). */
   fabOnly: boolean;
@@ -37,7 +38,11 @@ export function jobSlabs(job: Job, pr: Pricing = job.pricing): JobSlab[] {
 export const quoteFor = (job: Job, s: Settings, pr: Pricing = job.pricing) => priceTakeoff(jobTakeoff(job), pr, s, jobSlabs(job, pr));
 export const priceJob = (pieces: Piece[], pr: Pricing, s: Settings) => priceTakeoff(takeoff(pieces), pr, s);
 
+/** GMP bills square feet the way Moraware measures them, rounded up to the next whole foot. */
+export const gmpMeasuredSqFt = (t: Takeoff) => Math.ceil(Math.max(t.billedSqFt ?? 0, t.totalSqFt) - 1e-6);
+
 export function priceTakeoff(t: Takeoff, pr: Pricing, s: Settings, layoutSlabs: JobSlab[] = []): Quote {
+  const gmpSqFt = pr.gmpSqFt ?? gmpMeasuredSqFt(t);
   const mat = s.materials.find(m => m.id === pr.materialId) ?? s.materials[0];
   const slabs = pr.slabOverride ?? slabsNeeded(t.totalSqFt, mat.slabW, mat.slabH, s.wasteFactor);
   const sinks = t.cutouts.undermount + t.cutouts.topmount + t.cutouts.farmhouse;
@@ -72,13 +77,13 @@ export function priceTakeoff(t: Takeoff, pr: Pricing, s: Settings, layoutSlabs: 
     if (ad?.veinMatch) v(`Vein matching, ${slabs} ${plural(slabs, 'slab')} × $${A.veinMatchPerSlab}`, slabs * A.veinMatchPerSlab);
     if (ad?.rendering) v(`3D rendering, ${slabs} ${plural(slabs, 'slab')} × $${A.renderingPerSlab}`, slabs * A.renderingPerSlab);
   } else {
-    const B = s.vendorB, g = pr.gmp, type = mat.type, sq = t.totalSqFt.toFixed(2);
-    if (g?.pureWhite) v(`${sq} sq ft × $${B.pureWhiteSqft} (Pure White quartz, fab + install)`, t.totalSqFt * B.pureWhiteSqft);
+    const B = s.vendorB, g = pr.gmp, type = mat.type, sq = String(gmpSqFt);
+    if (g?.pureWhite) v(`${sq} sq ft × $${B.pureWhiteSqft} (Pure White quartz, fab + install)`, gmpSqFt * B.pureWhiteSqft);
     else {
       const fab = rateFor(B.fabSqft, type);
       if (!fab) missingRates.push(`${type} fabrication`);
-      v(`Fabrication ${sq} sq ft × $${fab} (${type})`, t.totalSqFt * fab);
-      if (!fabOnly) v(`Installation ${sq} sq ft × $${B.installSqft}`, t.totalSqFt * B.installSqft);
+      v(`Fabrication ${sq} sq ft × $${fab} (${type})`, gmpSqFt * fab);
+      if (!fabOnly) v(`Installation ${sq} sq ft × $${B.installSqft}`, gmpSqFt * B.installSqft);
     }
     FINISHED_EDGES.filter(e => e !== 'flat_polish').forEach(e => {
       const lf = t.edgeLF[e] ?? 0;
@@ -142,6 +147,6 @@ export function priceTakeoff(t: Takeoff, pr: Pricing, s: Settings, layoutSlabs: 
   const totalCost = r2(lines.reduce((a, l) => a + l.cost, 0));
   const totalPrice = r2(lines.reduce((a, l) => a + l.price, 0));
   const profit = r2(totalPrice - totalCost);
-  return { takeoff: t, slabs, materialSlabs: matSlabs, slabsShown, clientSupplied: !includeMaterial, installSqFt, tearOutSqFt, lines, vendorLines, fabOnly, missingRates, totalCost, totalPrice, profit,
+  return { takeoff: t, gmpSqFt, slabs, materialSlabs: matSlabs, slabsShown, clientSupplied: !includeMaterial, installSqFt, tearOutSqFt, lines, vendorLines, fabOnly, missingRates, totalCost, totalPrice, profit,
     marginPct: totalPrice > 0 ? (profit / totalPrice) * 100 : 0 };
 }

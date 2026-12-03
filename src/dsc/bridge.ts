@@ -73,12 +73,17 @@ window.DSC_BRIDGE = function(data, tries){
   var MAP = ${JSON.stringify(PROFILE_MAP)};
   var name = (EDGES[$("edgeSel").selectedIndex] || {}).name;
   var prof = MAP[name] || "flat_polish";
-  var counter = 0, drawnSplash = 0, lf = {}, total = 0, appLF = 0, falls = 0, arcsOut = 0, arcsIn = 0;
+  var counter = 0, drawnSplash = 0, billed = 0, lf = {}, total = 0, appLF = 0, falls = 0, arcsOut = 0, arcsIn = 0;
   function add(k, v){ lf[k] = (lf[k] || 0) + v; total += v; }
   S.pieces.forEach(function(pc){
     // drawn backsplash pieces count as backsplash; tops, waterfalls and miter aprons as counter
     if (pc.role === "waterfall") falls++;
     (pc.arches || []).forEach(function(a){ if (a.h > 0) arcsOut++; else if (a.h < 0) arcsIn++; });
+    // Measured the way Moraware (GMP's quoting software) does: from the drawn runs, so bump-ins,
+    // inward arches and corner radii don't take area away (bump-outs still add theirs).
+    var exact = areaSqIn(pc.pts), base = 0;
+    try { if (pc.path && pc.path.length > 1) { var run = buildRun(pc.path, null, pieceHalves(pc), pc.side); if (run && run.ok !== false && run.pts) base = areaSqIn(run.pts); } } catch (e) {}
+    billed += Math.max(exact, base) / 144;
     if (pc.role === "backsplash") drawnSplash += areaSqIn(pc.pts) / 144; else counter += areaSqIn(pc.pts) / 144;
     pc.pts.forEach(function(p, i){
       var t = edgeType(pc.edged && pc.edged[i]);
@@ -98,7 +103,7 @@ window.DSC_BRIDGE = function(data, tries){
     state: data,
     takeoff: { counterSqFt: r2(counter), splashSqFt: r2(bs), totalSqFt: r2(counter + bs), edgeLF: lf, totalEdgeLF: r2(total),
       cutouts: { undermount: c.coUnder, topmount: c.coDrop, farmhouse: c.coFarm, integrated: c.coInteg || 0, cooktop: c.coCook, faucet: c.coFauc, outlet: c.coOutlet },
-      applianceLF: r2(appLF), waterfalls: falls, arcsOut: arcsOut, arcsIn: arcsIn },
+      billedSqFt: r2(billed + (+$("bsLf").value || 0) * ((+$("bsH").value || 0) / 12)), applianceLF: r2(appLF), waterfalls: falls, arcsOut: arcsOut, arcsIn: arcsIn },
     packedSlabs: laid || (S.pieces.length ? packPieces(S.pieces, sw, sh, 2).length : 0),
     slabSize: [sw, sh],
     clientTotal: calc().total,

@@ -109,6 +109,8 @@ export interface Pricing {
   slabCost?: number | null;
   /** Granite & Marble Pro options for this job. */
   gmp?: GmpOptions;
+  /** Square feet GMP charges on this job, typed in (null / missing = measured from the drawing). */
+  gmpSqFt?: number | null;
   /** Slab Cutters add-ons (per job). */
   addOns?: { templateTransfer: boolean; veinMatch: boolean; rendering: boolean };
 }

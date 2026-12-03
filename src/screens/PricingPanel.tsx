@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Job, Settings, Pricing, AncillaryLine, Markup, THICKNESS_LABEL, ThicknessMm, thicknessOptions, jobThickness } from '../types';
-import { quoteFor, jobSlabs } from '../lib/pricingEngine';
+import { quoteFor, jobSlabs, gmpMeasuredSqFt } from '../lib/pricingEngine';
 import { uid } from '../seed';
 import { Card, Label, Toggle, NumInput, MarkupInput, Btn, Segmented, money } from '../ui';
 
@@ -90,6 +90,16 @@ export function PricingPanel({ job, settings, onChange }: { job: Job; settings: 
         {pr.vendor === 'B' && (
           <div className="space-y-1 rounded-xl bg-slate-50 p-3">
             <div className="text-xs font-semibold text-slate-500">{settings.vendorB.name} options</div>
+            <div className="flex items-center justify-between gap-3 py-1">
+              <span className="min-w-0 text-sm">
+                <span className="block font-medium">Square feet they charge</span>
+                <span className="block text-xs text-slate-500">
+                  {pr.gmpSqFt == null ? 'Measured like Moraware, rounded up' : `Typed in · measured: ${gmpMeasuredSqFt(q.takeoff)}`} · exact drawing {q.takeoff.totalSqFt.toFixed(1)}
+                </span>
+                {pr.gmpSqFt != null && <button className="min-h-[44px] text-xs font-medium text-mint-700" onClick={() => set({ gmpSqFt: null })}>Use measured ({gmpMeasuredSqFt(q.takeoff)})</button>}
+              </span>
+              <div className="w-32 shrink-0"><NumInput id="gmp-sqft" value={q.gmpSqFt} suffix="sq ft" onChange={n => set({ gmpSqFt: n })} /></div>
+            </div>
             <Toggle on={g.pureWhite} onChange={pureWhite => setG({ pureWhite })} label="Pure White quartz price"
               hint={`${money(settings.vendorB.pureWhiteSqft)}/sq ft, fabrication + installation`} />
             <Toggle on={g.removal} onChange={removal => setG({ removal })} label="Removal & disposal" hint={money(settings.vendorB.removal)} />

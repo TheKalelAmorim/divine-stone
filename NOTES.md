@@ -72,3 +72,8 @@ Built into Rates and the pricing engine (all editable under Rates). Material is 
 - Layout no longer resets after visiting Send or Price.
 - The Snap button floats on the canvas, top right, styled like Undo and Fit All.
 - Logo added: on quotes, invoices and layout sheets, in the app header, and as the iPhone home-screen icon. The original file is kept in `brand/`.
+
+## 5. GMP square feet (measured like Moraware)
+- GMP bills from Moraware, so the app measures GMP's square feet the same way: from the drawn runs. Bump-ins, inward arches and corner radii don't reduce the area (bump-outs still add theirs). The total is rounded up to the next whole sq ft.
+- Price tab → GMP options → "Square feet they charge" shows that number. You can type GMP's own figure to override it for the job.
+- Sergio Almeida: the app had 92.5 exact sq ft and Moraware had 108. Still to check against Moraware's Counter Dimensions where the rest of the gap comes from.

@@ -10,6 +10,8 @@ export interface Takeoff {
   edgeLF: Partial<Record<Exclude<EdgeProfile, 'none'>, number>>; totalEdgeLF: number;
   cutouts: Record<CutoutType, number>;
   /** From the drawing tool: appliance-edge feet, waterfalls, bump-out / bump-in arcs. */
+  /** Sq ft measured the Moraware way (bump-ins and curves don't reduce it). GMP bills this, rounded up. */
+  billedSqFt?: number;
   applianceLF?: number; waterfalls?: number; arcsOut?: number; arcsIn?: number;
 }
 

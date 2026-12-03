@@ -94,6 +94,15 @@ describe('pricing', () => {
     expect(q.lines.find(l => l.key === 'gmp-plumbing')!.cost).toBe(300);
     expect(q.lines.some(l => l.key === 'gmp-electric')).toBe(false);
   });
+  it('GMP charges the Moraware measurement, rounded up to the next whole sq ft, or the sq ft typed in', () => {
+    const t = { ...takeoff(p()), billedSqFt: 107.3 };
+    const pr = { ...newPricing(s), vendor: 'B' as const, fabOnly: false, gmp: { pureWhite: true, removal: false, electric: false, plumbing: false, sinks: {} } };
+    const q = priceTakeoff(t, pr, s);
+    expect(q.gmpSqFt).toBe(108);
+    expect(q.vendorLines[0].amount).toBe(108 * 39);
+    expect(priceTakeoff({ ...t, billedSqFt: undefined, totalSqFt: 92.54 }, pr, s).gmpSqFt).toBe(93);
+    expect(priceTakeoff(t, { ...pr, gmpSqFt: 110 }, s).gmpSqFt).toBe(110);
+  });
   it('fab only routes install to independent installer with tear-out sq ft', () => {
     const q = priceJob(p(), { ...newPricing(s), vendor: 'B', fabOnly: true, includeTearOut: true, tearOutSqFt: 30, materialId: 'm1' }, s);
     const fab = rateFor(s.vendorB.fabSqft, s.materials.find(m => m.id === 'm1')!.type);
