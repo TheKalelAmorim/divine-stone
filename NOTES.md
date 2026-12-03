@@ -71,3 +71,4 @@ Built into Rates and the pricing engine (all editable under Rates). Material is 
 ## 4. Done in this round
 - Layout no longer resets after visiting Send or Price.
 - The Snap button floats on the canvas, top right, styled like Undo and Fit All.
+- Logo added: on quotes, invoices and layout sheets, in the app header, and as the iPhone home-screen icon. The original file is kept in `brand/`.

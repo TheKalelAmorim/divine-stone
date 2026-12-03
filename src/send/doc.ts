@@ -3,6 +3,7 @@
 // (DocPreview) and as a PDF (pdf.ts), so the two always match.
 import { Client, Job, Settings, THICKNESS_LABEL, jobThickness } from '../types';
 import { quoteFor } from '../lib/pricingEngine';
+import { LOGO } from '../brand';
 
 export type DocKind = 'quote' | 'invoice' | 'layout';
 export const DOC_TITLE: Record<DocKind, string> = { quote: 'Quote', invoice: 'Invoice', layout: 'Layout' };
@@ -45,7 +46,7 @@ export function buildDoc(kind: DocKind, job: Job, client: Client | undefined, s:
   return {
     kind, title: DOC_TITLE[kind], no: no ? (kind === 'invoice' ? 'INV-' : kind === 'quote' ? 'Q-' : 'L-') + no : '',
     date: fmtDate(today), validUntil: fmtDate(valid),
-    company: { name: COMPANY, phone: b?.phone ?? '', email: b?.email ?? '', address: b?.address ?? '', logo: b?.logo },
+    company: { name: COMPANY, phone: b?.phone ?? '', email: b?.email ?? '', address: b?.address ?? '', logo: b?.logo || LOGO },
     job: job.title, client: { name: client?.name ?? '', phone: client?.phone ?? '', email: client?.email ?? '', address: client?.address ?? '' },
     stone, lines, extras, total, deposit, balance: r2(total - deposit),
     depositPaid: job.status === 'Deposit Paid' || job.status === 'Paid in Full', paidInFull: job.status === 'Paid in Full',

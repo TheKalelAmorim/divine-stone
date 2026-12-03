@@ -23,7 +23,7 @@ export async function buildPdf(d: DocModel, drawing: { url: string; w: number; h
   // --- header: logo / company on the left, document title on the right
   let left = y;
   if (d.company.logo) {
-    const s = await imgSize(d.company.logo), h = 44, w = Math.min(180, (s.w / s.h) * h);
+    const s = await imgSize(d.company.logo), h = 72, w = Math.min(180, (s.w / s.h) * h);
     pdf.addImage(d.company.logo, /^data:image\/png/i.test(d.company.logo) ? 'PNG' : 'JPEG', M, y - 8, w, w / (s.w / s.h));
     left = y - 8 + w / (s.w / s.h) + 14;
   } else { text(d.company.name.toUpperCase(), M, y + 6, { size: 15, bold: true }); left = y + 24; }

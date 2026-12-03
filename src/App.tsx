@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { MARK } from './brand';
 import { StoreProvider, useStore } from './store';
 import { JobsList } from './screens/JobsList';
 import { JobScreen } from './screens/JobScreen';
@@ -8,11 +9,7 @@ type View = { name: 'jobs' } | { name: 'job'; id: string } | { name: 'settings' 
 
 function Mark() {
   return (
-    <svg viewBox="0 0 32 32" className="h-8 w-8 shrink-0" aria-hidden="true">
-      <rect width="32" height="32" rx="9" fill="#059669" />
-      <path d="M8 21 L16 9 L24 21 Z" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinejoin="round" />
-      <path d="M12 21 L17.5 13" stroke="#A7F3D0" strokeWidth="1.6" strokeLinecap="round" />
-    </svg>
+    <img src={MARK} alt="" className="h-8 w-8 shrink-0 rounded" aria-hidden="true" />
   );
 }
 

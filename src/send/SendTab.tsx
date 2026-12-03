@@ -90,7 +90,7 @@ export function DocPreview({ d, svg }: { d: DocModel; svg: string }) {
     <div className="overflow-hidden rounded-2xl border border-line bg-white p-5 text-[13px] leading-snug text-ink shadow-sm sm:p-8" aria-label={`${d.title} preview`}>
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          {d.company.logo ? <img src={d.company.logo} alt={d.company.name} className="mb-1 h-11 w-auto max-w-[180px] object-contain" />
+          {d.company.logo ? <img src={d.company.logo} alt={d.company.name} className="mb-1 h-16 w-auto max-w-[180px] object-contain" />
             : <div className="font-display text-base font-bold uppercase tracking-wide">{d.company.name}</div>}
           {[d.company.phone, d.company.email, d.company.address].filter(Boolean).map(t => <div key={t} className="text-xs text-slate-500">{t}</div>)}
         </div>

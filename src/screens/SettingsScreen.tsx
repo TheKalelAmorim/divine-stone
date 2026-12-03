@@ -120,11 +120,11 @@ function BusinessCard({ s, set }: { s: Settings; set: (p: Partial<Settings>) => 
       <Label>Your business (on quotes and invoices)</Label>
       <div className="grid gap-3 sm:grid-cols-3">{field('phone', 'Phone', 'tel')}{field('email', 'Email', 'email')}{field('address', 'Address')}</div>
       <div className="flex flex-wrap items-center gap-3">
-        {b.logo ? <img src={b.logo} alt="Your logo" className="h-12 w-auto max-w-[180px] rounded border border-line object-contain p-1" /> : <span className="text-sm text-slate-500">No logo yet: the company name is shown instead.</span>}
+        {b.logo ? <img src={b.logo} alt="Your logo" className="h-12 w-auto max-w-[180px] rounded border border-line object-contain p-1" /> : <span className="text-sm text-slate-500">Using the Divine Stone Concepts logo.</span>}
         <label className="cursor-pointer rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-700">
-          {b.logo ? 'Change logo' : 'Add logo'}<input type="file" accept="image/*" className="hidden" onChange={e => pickLogo(e.target.files?.[0])} />
+          {b.logo ? 'Change logo' : 'Use a different logo'}<input type="file" accept="image/*" className="hidden" onChange={e => pickLogo(e.target.files?.[0])} />
         </label>
-        {b.logo && <Btn onClick={() => put({ logo: undefined })}>Remove</Btn>}
+        {b.logo && <Btn onClick={() => put({ logo: undefined })}>Back to the standard logo</Btn>}
       </div>
     </Card>
   );
