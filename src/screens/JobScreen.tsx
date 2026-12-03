@@ -5,6 +5,7 @@ import { quoteFor } from '../lib/pricingEngine';
 import { DscQuoting } from './DscQuoting';
 import { PricingPanel } from './PricingPanel';
 import { Render3D } from '../render3d/Render3D';
+import { SendTab } from '../send/SendTab';
 import { Card, Label, Segmented, Btn, money } from '../ui';
 
 type Tab = 'draw' | 'slabs' | 'render' | 'pricing' | 'send' | 'details';
@@ -18,7 +19,7 @@ const STEPS: { v: Tab; short: string }[] = [
 const STATUSES: JobStatus[] = ['Draft', 'Sent', 'Approved', 'Deposit Paid', 'Paid in Full', 'Overdue'];
 
 export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) {
-  const { jobs, clients, settings, saveJob, saveClient, deleteJob } = useStore();
+  const { jobs, clients, settings, saveJob, saveClient, deleteJob, setSettings } = useStore();
   const [tab, setTab] = useState<Tab>('draw');
   const [confirmDelete, setConfirmDelete] = useState(false);
   // Inside a job the iPhone layout goes full-screen on every step (see .app-header in index.css),
@@ -66,40 +67,7 @@ export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) 
       {/* client-facing 3D: no prices; the drawing canvas is closed while it shows (battery) */}
       {tab === 'render' && <Render3D job={job} settings={settings} />}
       {onCanvas(tab) && <DscQuoting job={job} view={tab === 'slabs' ? 'layout' : 'draw'} material={materialLabel} stoneType={mat?.type} thicknessMm={mat ? jobThickness(mat, job.pricing.thicknessMm) : undefined} onSave={dsc => save({ dsc })} />}
-      {tab === 'send' && (
-        <div className="mx-auto max-w-2xl space-y-4">
-          <Card className="space-y-3">
-            <Label>What the client sees</Label>
-            <div>
-              <div className="font-semibold">{client?.name}</div>
-              <div className="text-sm text-slate-500">{client?.address}</div>
-            </div>
-            <div className="divide-y divide-line text-sm">
-              {q.lines.filter(l => l.clientVisible).map(l => (
-                <div key={l.key} className="flex justify-between gap-2 py-2"><span>{l.label}</span><span className="tabular-nums">{money(l.price)}</span></div>
-              ))}
-              <div className="flex justify-between py-2 font-display text-lg font-semibold"><span>Total</span><span className="tabular-nums">{money(q.totalPrice)}</span></div>
-            </div>
-            <p className="text-xs text-slate-500">Your costs, markup and vendor names never appear on the client's copy.</p>
-          </Card>
-          <Card className="space-y-3">
-            <Label>Status</Label>
-            <div className="flex flex-wrap gap-2">
-              {STATUSES.map(s => (
-                <button key={s} onClick={() => save({ status: s })} className={`rounded-full px-3 py-1.5 text-sm ${job.status === s ? 'bg-mint-600 text-white' : 'bg-slate-100 text-slate-600'}`}>{s}</button>
-              ))}
-            </div>
-          </Card>
-          <Card className="space-y-2 bg-slate-50">
-            <Label>Coming in Phase 2</Label>
-            <div className="grid gap-2 sm:grid-cols-3">
-              {['Client quote PDF', 'Email to client', 'Convert to invoice'].map(t => (
-                <button key={t} disabled className="rounded-xl border border-dashed border-slate-300 py-2.5 text-sm text-slate-400">{t}</button>
-              ))}
-            </div>
-          </Card>
-        </div>
-      )}
+      {tab === 'send' && <SendTab job={job} client={client} settings={settings} save={save} setSettings={setSettings} />}
       {tab === 'pricing' && <PricingPanel job={job} settings={settings} onChange={pricing => save({ pricing })} />}
       {tab === 'details' && (
         <div className="grid gap-4 md:grid-cols-2">

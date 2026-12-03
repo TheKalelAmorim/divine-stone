@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { priceJob, applyMarkup, slabsNeeded } from './pricingEngine';
+import { priceJob, priceTakeoff, applyMarkup, slabsNeeded } from './pricingEngine';
 import { takeoff, rotatePiece } from '../geometry';
 import { defaultSettings, piece, newPricing } from '../seed';
 import { jobThickness, thicknessOptions } from '../types';
@@ -91,5 +91,27 @@ describe('slab thickness', () => {
     expect(jobThickness({ type: 'Granite', thicknessMm: 20 }, 30)).toBe(30);
     // a pick the type doesn't come in (1/4" granite) falls back
     expect(jobThickness({ type: 'Granite' }, 6)).toBe(30);
+  });
+});
+
+describe('material on the quote', () => {
+  const layout = [{ id: 'a', name: 'Slab A', used: true, charged: true }, { id: 'b', name: 'Slab B', used: true, charged: false }, { id: 'c', name: 'Spare', used: false, charged: true }];
+  it('charges only the ticked Layout slabs', () => {
+    const pr = { ...newPricing(s), vendor: 'A' as const, materialId: 'm3' };
+    const q = priceTakeoff(takeoff(p()), pr, s, layout);
+    const m = s.materials.find(x => x.id === 'm3')!;
+    expect(q.materialSlabs).toBe(2);
+    expect(q.lines.find(l => l.key === 'material')!.cost).toBe(2 * m.slabCost);
+  });
+  it('a slab count set by hand wins over the Layout', () => {
+    const q = priceTakeoff(takeoff(p()), { ...newPricing(s), slabOverride: 4 }, s, layout);
+    expect(q.materialSlabs).toBe(4);
+  });
+  it('client buys the stone: no material line, cutting still priced per slab', () => {
+    const pr = { ...newPricing(s), vendor: 'A' as const, includeMaterial: false, slabOverride: 2 };
+    const q = priceTakeoff(takeoff(p()), pr, s, layout);
+    expect(q.lines.some(l => l.key === 'material')).toBe(false);
+    expect(q.materialSlabs).toBe(0);
+    expect(q.vendorLines[0].label).toMatch(/^2 slabs/);
   });
 });

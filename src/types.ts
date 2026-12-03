@@ -65,7 +65,10 @@ export interface VendorA { name: string; perSlab: Record<StoneType, number>;
 export interface VendorB { name: string; sqftFabInstall: number; sqftFabOnly: number;
   edgeLF: Record<Exclude<EdgeProfile, 'none'>, number>; sinkCutout: number } // flat_polish = 0 (included)
 export interface Installer { name: string; installRate: number; tearOutRate: number }
-export interface Settings { vendorA: VendorA; vendorB: VendorB; installer: Installer; materials: Material[]; wasteFactor: number; defaultMarkupPct: number }
+/** Your company's details for the quote / invoice header (all optional). */
+export interface Business { phone: string; email: string; address: string; logo?: string }
+export interface Settings { vendorA: VendorA; vendorB: VendorB; installer: Installer; materials: Material[]; wasteFactor: number; defaultMarkupPct: number;
+  business?: Business; nextDocNo?: number }
 
 export type Markup = { mode: 'pct' | 'flat'; value: number };
 export interface AncillaryLine { id: string; label: string; cost: number; markup: Markup; clientVisible: boolean }
@@ -81,6 +84,10 @@ export interface Pricing {
   tearOutSqFt: number | null; // null -> same as new sq ft
   markups: { material: Markup; fabrication: Markup; installer: Markup };
   ancillary: AncillaryLine[];
+  /** Charge the client for the stone (off: the client buys it, no material line anywhere). */
+  includeMaterial?: boolean;
+  /** Which of the Layout's slabs are charged, by slab id (missing = charged when pieces sit on it). */
+  slabPick?: Record<string, boolean>;
   /** Slab Cutters add-ons (per job). */
   addOns?: { templateTransfer: boolean; veinMatch: boolean; rendering: boolean };
 }
@@ -106,4 +113,6 @@ export interface Job {
   id: string; title: string; clientId: string; createdAt: string; status: JobStatus;
   pieces: Piece[]; pricing: Pricing; phases: Phase[];
   dsc?: DscData; notes: string;
+  /** Quote / invoice number, given the first time the job is sent. */
+  docNo?: number;
 }

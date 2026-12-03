@@ -21,6 +21,7 @@ export function SettingsScreen() {
         <h1 className="font-display text-2xl font-semibold">Rates</h1>
         <p className="text-sm text-slate-500">Your vendor rates. Every quote recalculates from these.</p>
       </div>
+      <BusinessCard s={s} set={set} />
       <div className="grid gap-4 lg:grid-cols-3">
         <Card>
           <input id="va-name" value={A.name} onChange={e => set({ vendorA: { ...A, name: e.target.value } })} className="mb-2 w-full rounded-lg border border-line px-3 py-2 font-semibold" />
@@ -100,5 +101,41 @@ export function SettingsScreen() {
         ) : <Btn onClick={() => setConfirmReset(true)}>Reset to sample data</Btn>}
       </Card>
     </div>
+  );
+}
+
+/** Your details for the quote / invoice header, and your logo. */
+function BusinessCard({ s, set }: { s: Settings; set: (p: Partial<Settings>) => void }) {
+  const b = s.business ?? { phone: '', email: '', address: '' };
+  const put = (patch: Partial<typeof b>) => set({ business: { ...b, ...patch } });
+  const pickLogo = (f?: File) => {
+    if (!f) return;
+    const url = URL.createObjectURL(f), im = new Image();
+    im.onload = () => {
+      const k = Math.min(1, 600 / Math.max(im.naturalWidth, im.naturalHeight));
+      const c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+      c.getContext('2d')!.drawImage(im, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); put({ logo: c.toDataURL('image/png') });
+    };
+    im.src = url;
+  };
+  const field = (k: 'phone' | 'email' | 'address', label: string, type = 'text') => (
+    <label className="block text-sm">
+      <span className="mb-1 block text-xs text-slate-500">{label}</span>
+      <input type={type} value={b[k]} onChange={e => put({ [k]: e.target.value })} className="w-full rounded-xl border border-line px-3 py-2.5 text-base" />
+    </label>
+  );
+  return (
+    <Card className="space-y-3">
+      <Label>Your business (on quotes and invoices)</Label>
+      <div className="grid gap-3 sm:grid-cols-3">{field('phone', 'Phone', 'tel')}{field('email', 'Email', 'email')}{field('address', 'Address')}</div>
+      <div className="flex flex-wrap items-center gap-3">
+        {b.logo ? <img src={b.logo} alt="Your logo" className="h-12 w-auto max-w-[180px] rounded border border-line object-contain p-1" /> : <span className="text-sm text-slate-500">No logo yet: the company name is shown instead.</span>}
+        <label className="cursor-pointer rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-700">
+          {b.logo ? 'Change logo' : 'Add logo'}<input type="file" accept="image/*" className="hidden" onChange={e => pickLogo(e.target.files?.[0])} />
+        </label>
+        {b.logo && <Btn onClick={() => put({ logo: undefined })}>Remove</Btn>}
+      </div>
+    </Card>
   );
 }

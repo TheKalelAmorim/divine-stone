@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Job, Settings, Pricing, AncillaryLine, Markup, THICKNESS_LABEL, ThicknessMm, thicknessOptions, jobThickness } from '../types';
-import { quoteFor } from '../lib/pricingEngine';
+import { quoteFor, jobSlabs } from '../lib/pricingEngine';
 import { uid } from '../seed';
 import { Card, Label, Toggle, NumInput, MarkupInput, Btn, Segmented, money } from '../ui';
 
@@ -20,6 +20,8 @@ export function PricingPanel({ job, settings, onChange }: { job: Job; settings: 
   const [addingExtra, setAddingExtra] = useState(false);
   const [showBreakdown, setShowBreakdown] = useState(false);
   const addOns = pr.addOns ?? { templateTransfer: false, veinMatch: false, rendering: false };
+  const incMat = pr.includeMaterial !== false;
+  const slabs = jobSlabs(job, pr);
 
   const options: { vendor: Pricing['vendor']; fabOnly: boolean; title: string; sub: string }[] = [
     { vendor: 'A', fabOnly: true, title: settings.vendorA.name, sub: `Cut + fab only · ${settings.installer.name} installs` },
@@ -115,12 +117,30 @@ export function PricingPanel({ job, settings, onChange }: { job: Job; settings: 
           }} />
         )}
 
-        {/* Material, filled in from the drawing */}
+        {/* Material: charged, or bought by the client; which of the Layout's slabs are charged */}
+        <div className="border-t border-line pt-1">
+          <Toggle on={incMat} onChange={includeMaterial => set({ includeMaterial })} label="Include material"
+            hint={incMat ? 'The stone is on the quote and invoice' : 'The client buys the stone: no material line'} />
+          {incMat && slabs.length > 0 && pr.slabOverride == null && (
+            <div className="mt-1 space-y-1.5">
+              <div className="text-xs text-slate-500">Slabs charged, from the Layout</div>
+              {slabs.map(sl => (
+                <label key={sl.id} className="flex min-h-[44px] items-center gap-3 rounded-xl border border-line px-3 text-sm">
+                  <input type="checkbox" checked={sl.charged} className="h-5 w-5 accent-mint-600"
+                    onChange={e => set({ slabPick: { ...(pr.slabPick ?? {}), [sl.id]: e.target.checked } })} />
+                  <span className="flex-1 font-medium">{sl.name}</span>
+                  <span className="text-xs text-slate-500">{sl.used ? 'pieces on it' : 'empty'}</span>
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
         <div className="flex items-center justify-between gap-2 border-t border-line pt-3 text-sm">
           <span className="min-w-0">
             <span className="font-medium">{mat.name}</span>
             <span className="text-slate-500"> · {THICKNESS_LABEL[jobThickness(mat, pr.thicknessMm)]}</span>
-            <span className="text-slate-500"> · {q.slabs} slab{q.slabs === 1 ? '' : 's'}{pr.slabOverride == null ? '' : ' (set)'} · {q.takeoff.totalSqFt.toFixed(1)} sq ft</span>
+            {incMat && <span className="text-slate-500"> · {q.materialSlabs} slab{q.materialSlabs === 1 ? '' : 's'} charged{pr.slabOverride == null ? '' : ' (set)'}</span>}
+            <span className="text-slate-500"> · {q.takeoff.totalSqFt.toFixed(1)} sq ft</span>
           </span>
           <button className="shrink-0 font-medium text-mint-700" onClick={() => setEditMaterial(!editMaterial)}>{editMaterial ? 'Done' : 'Edit'}</button>
         </div>
@@ -138,9 +158,9 @@ export function PricingPanel({ job, settings, onChange }: { job: Job; settings: 
                 onChange={v => set({ thicknessMm: +v as ThicknessMm })} />
             </div>
             <div className="flex items-end gap-2">
-              <NumInput id="slabs" className="flex-1" value={q.slabs} suffix="slabs" onChange={n => set({ slabOverride: Math.round(n) })} />
-              {pr.slabOverride != null && <Btn onClick={() => set({ slabOverride: null })}>Auto</Btn>}
-              {job.dsc && job.dsc.packedSlabs > 0 && job.dsc.packedSlabs !== q.slabs && (
+              <NumInput id="slabs" className="flex-1" value={incMat ? q.materialSlabs : q.slabs} suffix="slabs" onChange={n => set({ slabOverride: Math.round(n) })} />
+              {pr.slabOverride != null && <Btn onClick={() => set({ slabOverride: null })}>{slabs.length ? 'Use Layout' : 'Auto'}</Btn>}
+              {!slabs.length && job.dsc && job.dsc.packedSlabs > 0 && job.dsc.packedSlabs !== q.slabs && (
                 <Btn onClick={() => set({ slabOverride: job.dsc!.packedSlabs })}>Use layout ({job.dsc.packedSlabs})</Btn>
               )}
             </div>

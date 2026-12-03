@@ -6,7 +6,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 
 export interface CostLine { key: string; label: string; cost: number; price: number; clientVisible: boolean; detail: string[] }
 export interface Quote {
-  takeoff: Takeoff; slabs: number; installSqFt: number; tearOutSqFt: number;
+  takeoff: Takeoff; slabs: number; /** slabs charged as material (0 when the client buys the stone) */ materialSlabs: number; installSqFt: number; tearOutSqFt: number;
   lines: CostLine[]; vendorLines: { label: string; amount: number }[];
   /** True when your installer does the install (always for Slab Cutters, who don't install). */
   fabOnly: boolean;
@@ -22,10 +22,20 @@ export function slabsNeeded(sqft: number, slabW: number, slabH: number, waste: n
 
 /** A job's measurements: from the DSC Quoting drawing once it exists, else from simple pieces. */
 export const jobTakeoff = (job: Job): Takeoff => job.dsc?.takeoff ?? takeoff(job.pieces);
-export const quoteFor = (job: Job, s: Settings, pr: Pricing = job.pricing) => priceTakeoff(jobTakeoff(job), pr, s);
+/** A slab in the job's Layout: whether pieces sit on it, and whether it's charged. */
+export interface JobSlab { id: string; name: string; used: boolean; charged: boolean }
+export function jobSlabs(job: Job, pr: Pricing = job.pricing): JobSlab[] {
+  const lay = (job.dsc?.state as { layout?: { slabs?: { id: string; name: string }[] } } | null)?.layout;
+  const used = new Set((job.dsc?.render3d?.parts ?? []).map(p => p.slab).filter(Boolean));
+  return (lay?.slabs ?? []).map(sl => {
+    const u = used.has(sl.id), pick = pr.slabPick?.[sl.id];
+    return { id: sl.id, name: sl.name, used: u, charged: pick ?? u };
+  });
+}
+export const quoteFor = (job: Job, s: Settings, pr: Pricing = job.pricing) => priceTakeoff(jobTakeoff(job), pr, s, jobSlabs(job, pr));
 export const priceJob = (pieces: Piece[], pr: Pricing, s: Settings) => priceTakeoff(takeoff(pieces), pr, s);
 
-export function priceTakeoff(t: Takeoff, pr: Pricing, s: Settings): Quote {
+export function priceTakeoff(t: Takeoff, pr: Pricing, s: Settings, layoutSlabs: JobSlab[] = []): Quote {
   const mat = s.materials.find(m => m.id === pr.materialId) ?? s.materials[0];
   const slabs = pr.slabOverride ?? slabsNeeded(t.totalSqFt, mat.slabW, mat.slabH, s.wasteFactor);
   const sinks = t.cutouts.undermount + t.cutouts.topmount + t.cutouts.farmhouse;
@@ -68,9 +78,15 @@ export function priceTakeoff(t: Takeoff, pr: Pricing, s: Settings): Quote {
   }
   const fabCost = vendorLines.reduce((a, l) => a + l.amount, 0);
   const lines: CostLine[] = [];
-  const materialCost = slabs * mat.slabCost;
-  lines.push({ key: 'material', label: `Material: ${mat.name}`, cost: r2(materialCost), price: r2(applyMarkup(materialCost, pr.markups.material)), clientVisible: true,
-    detail: [`${slabs} slab${slabs === 1 ? '' : 's'} × $${mat.slabCost}`] });
+  // Material: the Layout's ticked slabs once there is a layout (unless the count was set by hand),
+  // else the estimate. Left out completely when the client buys the stone.
+  const includeMaterial = pr.includeMaterial !== false;
+  const matSlabs = !includeMaterial ? 0 : pr.slabOverride == null && layoutSlabs.length ? layoutSlabs.filter(x => x.charged).length : slabs;
+  if (includeMaterial) {
+    const materialCost = matSlabs * mat.slabCost;
+    lines.push({ key: 'material', label: `Material: ${mat.name}`, cost: r2(materialCost), price: r2(applyMarkup(materialCost, pr.markups.material)), clientVisible: true,
+      detail: [`${matSlabs} slab${matSlabs === 1 ? '' : 's'} × $${mat.slabCost}`] });
+  }
   lines.push({ key: 'fabrication', label: fabOnly ? 'Fabrication' : 'Fabrication & installation', cost: r2(fabCost),
     price: r2(applyMarkup(fabCost, pr.markups.fabrication)), clientVisible: true, detail: vendorLines.map(l => l.label) });
 
@@ -88,6 +104,6 @@ export function priceTakeoff(t: Takeoff, pr: Pricing, s: Settings): Quote {
   const totalCost = r2(lines.reduce((a, l) => a + l.cost, 0));
   const totalPrice = r2(lines.reduce((a, l) => a + l.price, 0));
   const profit = r2(totalPrice - totalCost);
-  return { takeoff: t, slabs, installSqFt, tearOutSqFt, lines, vendorLines, fabOnly, missingRates, totalCost, totalPrice, profit,
+  return { takeoff: t, slabs, materialSlabs: matSlabs, installSqFt, tearOutSqFt, lines, vendorLines, fabOnly, missingRates, totalCost, totalPrice, profit,
     marginPct: totalPrice > 0 ? (profit / totalPrice) * 100 : 0 };
 }
