@@ -46,7 +46,7 @@ export async function buildPdf(d: DocModel, drawing: { url: string; w: number; h
   if (d.kind !== 'layout') {
     // --- prices
     rule(y); y += 20;
-    d.lines.forEach(l => { text(l.label, M, y, { size: 11 }); text(usd(l.amount), R, y, { size: 11, align: 'right' }); y += 22; });
+    d.lines.forEach(l => { text(l.label, M, y, { size: 11 }); text(l.note ?? usd(l.amount), R, y, { size: 11, align: 'right', ...(l.note ? { color: MUTED } : {}) }); y += 22; });
     if (d.extras.length) {
       text('Extras', M, y, { size: 11 }); y += 18;
       d.extras.forEach(l => { text(l.label, M + 14, y, { size: 10, color: MUTED }); text(usd(l.amount), R, y, { size: 10, align: 'right' }); y += 16; });

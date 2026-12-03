@@ -1,10 +1,13 @@
 // Core data model. Dimensions are in inches; money is in USD.
-export type EdgeProfile = 'none' | 'flat_polish' | 'bevel' | 'bullnose' | 'ogee' | 'mitered';
+export type EdgeProfile = 'none' | 'flat_polish' | 'bevel' | 'half_bullnose' | 'demi_bullnose' | 'double_bevel' | 'bullnose'
+  | 'reverse_bevel' | 'cove' | 'dupont' | 'lamination' | 'ogee' | 'ritz' | 'mitered';
 export const EDGE_LABELS: Record<EdgeProfile, string> = {
-  none: 'Wall / seam (unfinished)', flat_polish: 'Flat Polish / Eased', bevel: 'Bevel',
-  bullnose: 'Bullnose', ogee: 'Ogee', mitered: 'Mitered',
+  none: 'Wall / seam (unfinished)', flat_polish: 'Eased / Square / 1/4 round', bevel: 'Bevel', half_bullnose: 'Half bullnose',
+  demi_bullnose: 'Demi bullnose', double_bevel: 'Double bevel', bullnose: 'Bullnose', reverse_bevel: 'Reverse bevel',
+  cove: 'Cove', dupont: 'DuPont', lamination: 'Lamination', ogee: 'Ogee', ritz: 'Ritz Carlton', mitered: 'Mitered',
 };
-export const FINISHED_EDGES: Exclude<EdgeProfile, 'none'>[] = ['flat_polish', 'bevel', 'bullnose', 'ogee', 'mitered'];
+export const FINISHED_EDGES: Exclude<EdgeProfile, 'none'>[] = ['flat_polish', 'bevel', 'half_bullnose', 'demi_bullnose', 'double_bevel',
+  'bullnose', 'reverse_bevel', 'cove', 'dupont', 'lamination', 'ogee', 'ritz', 'mitered'];
 
 export type CutoutType = 'undermount' | 'topmount' | 'farmhouse' | 'integrated' | 'cooktop' | 'faucet' | 'outlet';
 export const CUTOUT_LABELS: Record<CutoutType, string> = {
@@ -62,8 +65,22 @@ export interface VendorA { name: string; perSlab: Record<StoneType, number>;
   edgeLF: Record<Exclude<EdgeProfile, 'none'>, number>; // 0 = rate not known yet
   sinkCutout: number; integratedSink: number; cooktopCutout: number; outletHole: number; faucetHole: number;
   templateTransfer: number; veinMatchPerSlab: number; renderingPerSlab: number }
-export interface VendorB { name: string; sqftFabInstall: number; sqftFabOnly: number;
-  edgeLF: Record<Exclude<EdgeProfile, 'none'>, number>; sinkCutout: number } // flat_polish = 0 (included)
+/** A rate that can differ by stone type: the default, plus the types priced differently. */
+export interface ByStone { def: number; by: Partial<Record<StoneType, number>> }
+export const rateFor = (r: ByStone, t: StoneType) => r.by[t] ?? r.def;
+export interface SinkItem { id: string; name: string; price: number }
+/** Vendor B (GMP): per-square-foot fabrication by stone type, plus installation per square foot. */
+export interface VendorB { name: string;
+  fabSqft: ByStone; installSqft: number;
+  edgeLF: Record<Exclude<EdgeProfile, 'none'>, number>;  // finished edges; eased / square is $0
+  applianceLF: ByStone;                                   // appliance edges, per linear foot
+  waterfall: ByStone;                                     // per waterfall installed
+  arcOut: number; arcIn: number;                          // bump-out / bump-in arcs, each
+  undermount: ByStone; dropIn: number; farm: number; faucet: number; cooktop: ByStone; outlet: number; integrated: number;
+  sinks: SinkItem[];                                      // sinks they sell (customer sinks are $0)
+  removal: number; electric: number; plumbing: number;    // optional job extras
+  pureWhiteSqft: number;                                  // Pure White quartz, fabrication + installation per sq ft
+}
 export interface Installer { name: string; installRate: number; tearOutRate: number }
 /** Your company's details for the quote / invoice header (all optional). */
 export interface Business { phone: string; email: string; address: string; logo?: string }
@@ -88,9 +105,15 @@ export interface Pricing {
   includeMaterial?: boolean;
   /** Which of the Layout's slabs are charged, by slab id (missing = charged when pieces sit on it). */
   slabPick?: Record<string, boolean>;
+  /** This job's price per slab (null / missing = the material's price). */
+  slabCost?: number | null;
+  /** Granite & Marble Pro options for this job. */
+  gmp?: GmpOptions;
   /** Slab Cutters add-ons (per job). */
   addOns?: { templateTransfer: boolean; veinMatch: boolean; rendering: boolean };
 }
+
+export interface GmpOptions { removal: boolean; electric: boolean; plumbing: boolean; pureWhite: boolean; sinks: Record<string, number> }
 
 export type JobStatus = 'Draft' | 'Sent' | 'Approved' | 'Deposit Paid' | 'Paid in Full' | 'Overdue';
 export type PhaseKey = 'estimate' | 'waiting' | 'templating' | 'fabrication' | 'installation';

@@ -81,7 +81,21 @@
   });
   var depthLbl = $('depth') && $('depth').closest('label'); if (depthLbl) trBar.appendChild(depthLbl);
   if ($('tUnits')) trBar.appendChild($('tUnits'));
-  if ($('tMagnet')) trBar.appendChild($('tMagnet'));
+  // Snap: a floating button on the canvas, top right (styled like Fit and Undo); tap to cycle
+  // Both > Edges > Corners > Off.
+  if ($('tMagnet') && $('stage')) {
+    var snapCtl = document.createElement('div'); snapCtl.id = 'snapCtl'; snapCtl.className = 'floatCtl';
+    snapCtl.appendChild($('tMagnet')); $('stage').appendChild(snapCtl);
+    var MAG_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v8a6 6 0 0 0 12 0V3"/><path d="M6 7h4M14 7h4"/></svg>';
+    var MAG_TXT = { both: 'Snap', edge: 'Snap: edges', corner: 'Snap: corners', off: 'Snap off' };
+    var prevMag = applyMagnetUI;
+    applyMagnetUI = function () {
+      prevMag.apply(this, arguments);
+      var b = $('tMagnet'); b.innerHTML = MAG_ICON + '<span>' + MAG_TXT[S.magnetMode] + '</span>';
+      b.setAttribute('aria-label', b.title);
+    };
+    applyMagnetUI();
+  }
 
   // Edges: Finished first, then the rest, then the profile picker
   var eb = $('edgeSubBar');

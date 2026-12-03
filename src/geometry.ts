@@ -9,6 +9,8 @@ export interface Takeoff {
   counterSqFt: number; splashSqFt: number; totalSqFt: number;
   edgeLF: Partial<Record<Exclude<EdgeProfile, 'none'>, number>>; totalEdgeLF: number;
   cutouts: Record<CutoutType, number>;
+  /** From the drawing tool: appliance-edge feet, waterfalls, bump-out / bump-in arcs. */
+  applianceLF?: number; waterfalls?: number; arcsOut?: number; arcsIn?: number;
 }
 
 export function takeoff(pieces: Piece[]): Takeoff {

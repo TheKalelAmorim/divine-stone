@@ -58,24 +58,32 @@ export interface Render3dData { pieces: R3Piece[]; parts: R3Part[]; profile: str
 const patched = applyPatches(raw);
 
 // Maps the tool's edge profile names onto the vendor price sheets' profiles.
-const PROFILE_MAP = { 'Eased / Flat': 'flat_polish', Bullnose: 'bullnose', 'Half Bullnose': 'bullnose', Ogee: 'ogee', Bevel: 'bevel', 'Mitered 2"': 'mitered' };
+const PROFILE_MAP = { 'Eased / Flat': 'flat_polish', Bullnose: 'bullnose', 'Half Bullnose': 'half_bullnose', Ogee: 'ogee', Bevel: 'bevel', 'Mitered 2"': 'mitered',
+  'Demi Bullnose': 'demi_bullnose', 'Double Bevel': 'double_bevel', 'Reverse Bevel': 'reverse_bevel', Cove: 'cove', DuPont: 'dupont', Lamination: 'lamination', 'Ritz Carlton': 'ritz' };
 
 // Evaluated inside the tool's page. It references the tool's own globals (S, $, EDGES,
 // areaSqIn, edgeLen, edgeType, countCutouts, packPieces, calc) at call time.
 const BRIDGE = `
-window.DSC_BRIDGE = function(data){
+window.DSC_BRIDGE = function(data, tries){
+  // The tool saves once as it opens, before the Slabs & Layout module has started. Saving then
+  // would drop the job's layout (it was lost on the next visit), so wait for the module; if it
+  // never comes, keep the layout this job opened with.
+  if (!window.DSC_LAYOUT && (tries || 0) < 40) { setTimeout(function(){ window.DSC_BRIDGE(data, (tries || 0) + 1); }, 50); return; }
+  if (!window.DSC_LAYOUT && window.DSC_INIT && window.DSC_INIT.layout) data.layout = window.DSC_INIT.layout;
   var MAP = ${JSON.stringify(PROFILE_MAP)};
   var name = (EDGES[$("edgeSel").selectedIndex] || {}).name;
   var prof = MAP[name] || "flat_polish";
-  var counter = 0, drawnSplash = 0, lf = {}, total = 0;
+  var counter = 0, drawnSplash = 0, lf = {}, total = 0, appLF = 0, falls = 0, arcsOut = 0, arcsIn = 0;
   function add(k, v){ lf[k] = (lf[k] || 0) + v; total += v; }
   S.pieces.forEach(function(pc){
     // drawn backsplash pieces count as backsplash; tops, waterfalls and miter aprons as counter
+    if (pc.role === "waterfall") falls++;
+    (pc.arches || []).forEach(function(a){ if (a.h > 0) arcsOut++; else if (a.h < 0) arcsIn++; });
     if (pc.role === "backsplash") drawnSplash += areaSqIn(pc.pts) / 144; else counter += areaSqIn(pc.pts) / 144;
     pc.pts.forEach(function(p, i){
       var t = edgeType(pc.edged && pc.edged[i]);
       var L = edgeLen(p, pc.pts[(i + 1) % pc.pts.length]) / 12;
-      if (t === "finished") add(prof, L); else if (t === "mitered") add("mitered", L);
+      if (t === "finished") add(prof, L); else if (t === "mitered") add("mitered", L); else if (t === "appliance") appLF += L;
     });
   });
   var bs = (+$("bsLf").value || 0) * ((+$("bsH").value || 0) / 12) + drawnSplash;
@@ -89,7 +97,8 @@ window.DSC_BRIDGE = function(data){
   parent.postMessage({ type: "dsc-save", jobId: window.DSC_JOB, payload: {
     state: data,
     takeoff: { counterSqFt: r2(counter), splashSqFt: r2(bs), totalSqFt: r2(counter + bs), edgeLF: lf, totalEdgeLF: r2(total),
-      cutouts: { undermount: c.coUnder, topmount: c.coDrop, farmhouse: c.coFarm, integrated: c.coInteg || 0, cooktop: c.coCook, faucet: c.coFauc, outlet: c.coOutlet } },
+      cutouts: { undermount: c.coUnder, topmount: c.coDrop, farmhouse: c.coFarm, integrated: c.coInteg || 0, cooktop: c.coCook, faucet: c.coFauc, outlet: c.coOutlet },
+      applianceLF: r2(appLF), waterfalls: falls, arcsOut: arcsOut, arcsIn: arcsIn },
     packedSlabs: laid || (S.pieces.length ? packPieces(S.pieces, sw, sh, 2).length : 0),
     slabSize: [sw, sh],
     clientTotal: calc().total,

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, ReactNode } from 'react';
-import { Settings, Job, Client } from './types';
-import { defaultSettings, seedData } from './seed';
+import { Settings, Job, Client, VendorB, FINISHED_EDGES } from './types';
+import { defaultSettings, defaultVendorB, seedData } from './seed';
 
 interface Data { settings: Settings; clients: Client[]; jobs: Job[] }
 const KEY = 'divine-stone:v2'; // v2: jobs carry DSC Quoting drawings
@@ -11,6 +11,10 @@ function upgrade(d: Data): Data {
   const oldA = d.settings.vendorA as unknown as Record<string, unknown>; // pre-price-sheet rates
   if (oldA.templateTransfer === undefined) d.settings.vendorA = { ...defaultSettings().vendorA, name: String(oldA.name) };
   if (d.settings.vendorB.name === 'Vendor B (per sq ft)') d.settings.vendorB.name = 'Granite & Marble Pro (GMP)';
+  // GMP's contractor price list replaced the old two-rate sheet.
+  if (!(d.settings.vendorB as Partial<VendorB>).fabSqft) d.settings.vendorB = defaultVendorB(d.settings.vendorB.name);
+  // New edge profiles: rates start at $0 (not known yet).
+  FINISHED_EDGES.forEach(e => { d.settings.vendorA.edgeLF[e] ??= 0; });
   return d;
 }
 function loadLocal(): Data | null {

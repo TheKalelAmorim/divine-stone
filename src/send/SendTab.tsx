@@ -110,7 +110,7 @@ export function DocPreview({ d, svg }: { d: DocModel; svg: string }) {
       {d.kind !== 'layout' && (
         <div className="mt-5">
           <div className="divide-y divide-line border-y border-line">
-            {d.lines.map(l => <div key={l.label} className="flex justify-between gap-3 py-2.5"><span>{l.label}</span><span className="tabular-nums">{m(l.amount)}</span></div>)}
+            {d.lines.map(l => <div key={l.label} className="flex justify-between gap-3 py-2.5"><span>{l.label}</span>{l.note ? <span className="shrink-0 text-slate-500">{l.note}</span> : <span className="tabular-nums">{m(l.amount)}</span>}</div>)}
             {d.extras.length > 0 && (
               <div className="py-2.5">
                 <div>Extras</div>

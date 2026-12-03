@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { priceJob, priceTakeoff, applyMarkup, slabsNeeded } from './pricingEngine';
 import { takeoff, rotatePiece } from '../geometry';
 import { defaultSettings, piece, newPricing } from '../seed';
-import { jobThickness, thicknessOptions } from '../types';
+import { jobThickness, thicknessOptions, rateFor } from '../types';
 
 const s = defaultSettings();
 const p = () => { const x = piece('A', 0, 0, 144, 24, { bottom: 'flat_polish', right: 'bullnose' }); x.cutouts.push({ id: '1', type: 'undermount', x: 50, y: 12 }); return [x]; };
@@ -62,13 +62,42 @@ describe('pricing', () => {
     expect(q.lines.find(l => l.key === 'fabrication')!.cost).toBe(2 * 400 + 12 * 15 + 275 + 65 + 25 + 50 + 2 * 50 + 2 * 50);
     expect(q.missingRates).toEqual([]);
   });
-  it('Vendor B: flat polish included, specialty edges charged', () => {
-    const q = priceJob(p(), { ...newPricing(s), vendor: 'B', fabOnly: false }, s);
-    expect(q.lines.find(l => l.key === 'fabrication')!.cost).toBe(24 * 45 + 2 * 18 + 175); // flat polish / eased is free
+  it('GMP: fabrication by stone type + installation, eased free, bullnose $20/LF, undermount', () => {
+    const q = priceJob(p(), { ...newPricing(s), vendor: 'B', fabOnly: false, materialId: 'm1' }, s);
+    const fab = rateFor(s.vendorB.fabSqft, s.materials.find(m => m.id === 'm1')!.type);
+    expect(q.lines.find(l => l.key === 'fabrication')!.cost).toBe(24 * fab + 24 * 12 + 2 * 20 + 100);
+  });
+  it('GMP price list by stone type', () => {
+    const B = s.vendorB;
+    expect([rateFor(B.fabSqft, 'Granite'), rateFor(B.fabSqft, 'Marble'), rateFor(B.fabSqft, 'Porcelain'), rateFor(B.fabSqft, 'Quartz'), rateFor(B.fabSqft, 'Quartzite'), rateFor(B.fabSqft, 'Onyx')]).toEqual([14, 20, 45, 14, 25, 14]);
+    expect([rateFor(B.undermount, 'Granite'), rateFor(B.undermount, 'Quartzite'), rateFor(B.undermount, 'Dekton'), rateFor(B.undermount, 'Porcelain')]).toEqual([100, 150, 200, 200]);
+    expect([rateFor(B.cooktop, 'Quartz'), rateFor(B.cooktop, 'Dekton'), rateFor(B.cooktop, 'Porcelain'), rateFor(B.cooktop, 'Quartzite')]).toEqual([50, 100, 100, 100]);
+    expect([rateFor(B.waterfall, 'Granite'), rateFor(B.waterfall, 'Porcelain'), rateFor(B.waterfall, 'Quartzite')]).toEqual([100, 150, 150]);
+    expect([rateFor(B.applianceLF, 'Quartz'), rateFor(B.applianceLF, 'Porcelain')]).toEqual([0, 15]);
+    expect(B.edgeLF).toMatchObject({ flat_polish: 0, bevel: 5, half_bullnose: 5, demi_bullnose: 10, double_bevel: 10, mitered: 15, bullnose: 20, reverse_bevel: 25, cove: 30, dupont: 30, lamination: 30, ogee: 30, ritz: 40 });
+  });
+  it('GMP: waterfalls, arcs, appliance edges and every cutout (Porcelain)', () => {
+    const t = takeoff([piece('A', 0, 0, 144, 24, {})]);
+    t.cutouts = { undermount: 1, topmount: 1, farmhouse: 1, integrated: 1, cooktop: 1, faucet: 2, outlet: 1 };
+    Object.assign(t, { applianceLF: 3, waterfalls: 2, arcsOut: 1, arcsIn: 1 });
+    const s2 = { ...s, materials: [{ id: 'p', name: 'Porc', type: 'Porcelain' as const, slabCost: 1000, slabW: 126, slabH: 63 }] };
+    const q = priceTakeoff(t, { ...newPricing(s2), vendor: 'B', fabOnly: true, materialId: 'p' }, s2);
+    expect(q.lines.find(l => l.key === 'fabrication')!.cost).toBe(24 * 45 + 3 * 15 + 2 * 150 + 100 + 100 + 200 + 50 + 50 + 1200 + 100);
+  });
+  it('GMP: Pure White quartz rate, sinks they sell and extras', () => {
+    const pr = { ...newPricing(s), vendor: 'B' as const, fabOnly: false,
+      gmp: { pureWhite: true, removal: true, electric: false, plumbing: true, sinks: { 'k-std-sq': 1, 'b-oval': 2 } } };
+    const q = priceJob(p(), pr, s);
+    expect(q.lines.find(l => l.key === 'fabrication')!.cost).toBe(24 * 39 + 2 * 20 + 100);
+    expect(q.lines.find(l => l.key === 'gmp-sinks')!.cost).toBe(230 + 2 * 80);
+    expect(q.lines.find(l => l.key === 'gmp-removal')!.cost).toBe(450);
+    expect(q.lines.find(l => l.key === 'gmp-plumbing')!.cost).toBe(300);
+    expect(q.lines.some(l => l.key === 'gmp-electric')).toBe(false);
   });
   it('fab only routes install to independent installer with tear-out sq ft', () => {
-    const q = priceJob(p(), { ...newPricing(s), vendor: 'B', fabOnly: true, includeTearOut: true, tearOutSqFt: 30 }, s);
-    expect(q.lines.find(l => l.key === 'fabrication')!.cost).toBe(24 * 32 + 2 * 18 + 175);
+    const q = priceJob(p(), { ...newPricing(s), vendor: 'B', fabOnly: true, includeTearOut: true, tearOutSqFt: 30, materialId: 'm1' }, s);
+    const fab = rateFor(s.vendorB.fabSqft, s.materials.find(m => m.id === 'm1')!.type);
+    expect(q.lines.find(l => l.key === 'fabrication')!.cost).toBe(24 * fab + 2 * 20 + 100);
     expect(q.lines.find(l => l.key === 'installer')!.cost).toBe(24 * 8 + 30 * 12);
   });
   it('totals, profit and margin', () => {
@@ -107,11 +136,19 @@ describe('material on the quote', () => {
     const q = priceTakeoff(takeoff(p()), { ...newPricing(s), slabOverride: 4 }, s, layout);
     expect(q.materialSlabs).toBe(4);
   });
-  it('client buys the stone: no material line, cutting still priced per slab', () => {
+  it("this job's slab price overrides the material's", () => {
+    const q = priceTakeoff(takeoff(p()), { ...newPricing(s), slabOverride: 3, slabCost: 500 }, s);
+    expect(q.lines.find(l => l.key === 'material')!.cost).toBe(1500);
+  });
+  it('client supplies the stone: slab count still shown, material $0, cutting still priced per slab', () => {
     const pr = { ...newPricing(s), vendor: 'A' as const, includeMaterial: false, slabOverride: 2 };
     const q = priceTakeoff(takeoff(p()), pr, s, layout);
-    expect(q.lines.some(l => l.key === 'material')).toBe(false);
+    const m = q.lines.find(l => l.key === 'material')!;
+    expect([m.cost, m.price, m.note]).toEqual([0, 0, 'Client supplied']);
+    expect(m.detail[0]).toBe('2 slabs needed · client supplied');
     expect(q.materialSlabs).toBe(0);
+    expect(q.slabsShown).toBe(2);
+    expect(q.clientSupplied).toBe(true);
     expect(q.vendorLines[0].label).toMatch(/^2 slabs/);
   });
 });

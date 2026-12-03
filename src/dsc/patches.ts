@@ -7,6 +7,9 @@
 interface Patch { why: string; from: string; to: string; all?: boolean }
 
 export const PATCHES: Patch[] = [
+  { why: 'More edge profiles (GMP price list). Added after Custom: saved jobs store the list position.',
+    from: "  {name:\"Mitered 2\\\"\",   rate:35},\n  {name:\"Custom\",        rate:0}\n];",
+    to: "  {name:\"Mitered 2\\\"\",   rate:35},\n  {name:\"Custom\",        rate:0},\n  {name:\"Demi Bullnose\", rate:0},\n  {name:\"Double Bevel\", rate:0},\n  {name:\"Reverse Bevel\", rate:0},\n  {name:\"Cove\", rate:0},\n  {name:\"DuPont\", rate:0},\n  {name:\"Lamination\", rate:0},\n  {name:\"Ritz Carlton\", rate:0}\n];" },
   // --- app wiring -------------------------------------------------------------
   { why: 'Each job saves its own drawing through the app, not one shared slot',
     from: 'try{ localStorage.setItem(KEY, JSON.stringify(data)); }catch(e){}',

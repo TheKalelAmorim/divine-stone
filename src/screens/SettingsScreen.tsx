@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useStore } from '../store';
-import { Settings, EDGE_LABELS, FINISHED_EDGES, Material, StoneType, STONE_GROUPS, STONE_TYPES, THICKNESS_LABEL, ThicknessMm, thicknessOptions, jobThickness } from '../types';
+import { Settings, VendorB, ByStone, EDGE_LABELS, FINISHED_EDGES, Material, StoneType, STONE_GROUPS, STONE_TYPES, THICKNESS_LABEL, ThicknessMm, thicknessOptions, jobThickness } from '../types';
 import { uid } from '../seed';
 import { Card, Label, NumInput, Btn } from '../ui';
 
@@ -43,17 +43,7 @@ export function SettingsScreen() {
             <Row key={k} label={l}><NumInput prefix="$" value={A[k]} onChange={v => set({ vendorA: { ...A, [k]: v } })} /></Row>)}
         </Card>
 
-        <Card>
-          <input id="vb-name" value={B.name} onChange={e => set({ vendorB: { ...B, name: e.target.value } })} className="mb-2 w-full rounded-lg border border-line px-3 py-2 font-semibold" />
-          <Label>Per square foot</Label>
-          <Row label="Fab + install"><NumInput prefix="$" value={B.sqftFabInstall} onChange={v => set({ vendorB: { ...B, sqftFabInstall: v } })} /></Row>
-          <Row label="Fab only"><NumInput prefix="$" value={B.sqftFabOnly} onChange={v => set({ vendorB: { ...B, sqftFabOnly: v } })} /></Row>
-          <div className="mt-3"><Label>Specialty edges, per linear foot</Label></div>
-          <p className="mb-1 text-xs text-slate-500">Flat Polish is included in the sq ft rate.</p>
-          {FINISHED_EDGES.filter(e => e !== 'flat_polish').map(e =>
-            <Row key={e} label={EDGE_LABELS[e]}><NumInput prefix="$" value={B.edgeLF[e]} onChange={v => set({ vendorB: { ...B, edgeLF: { ...B.edgeLF, [e]: v } } })} /></Row>)}
-          <Row label="Sink cutout"><NumInput prefix="$" value={B.sinkCutout} onChange={v => set({ vendorB: { ...B, sinkCutout: v } })} /></Row>
-        </Card>
+        <GmpCard B={B} set={vendorB => set({ vendorB })} />
 
         <div className="space-y-4">
           <Card>
@@ -136,6 +126,73 @@ function BusinessCard({ s, set }: { s: Settings; set: (p: Partial<Settings>) => 
         </label>
         {b.logo && <Btn onClick={() => put({ logo: undefined })}>Remove</Btn>}
       </div>
+    </Card>
+  );
+}
+
+/** A rate with a default and the stone types priced differently. */
+function ByStoneRow({ label, r, onChange, suffix }: { label: string; r: ByStone; onChange: (r: ByStone) => void; suffix?: string }) {
+  const types = Object.keys(r.by) as StoneType[];
+  const unused = STONE_TYPES.filter(t => !(t in r.by));
+  return (
+    <div className="border-b border-line py-1.5 last:border-0">
+      <Row label={label}><NumInput prefix="$" suffix={suffix} value={r.def} onChange={def => onChange({ ...r, def })} /></Row>
+      {types.map(t => (
+        <div key={t} className="flex items-center justify-between gap-2 py-1 pl-3">
+          <span className="flex items-center gap-1 text-sm text-slate-500">
+            <button aria-label={`Remove ${t} rate`} className="flex h-11 w-9 items-center justify-center text-slate-400" onClick={() => { const by = { ...r.by }; delete by[t]; onChange({ ...r, by }); }}>✕</button>{t}
+          </span>
+          <div className="w-36 shrink-0"><NumInput prefix="$" suffix={suffix} value={r.by[t] ?? 0} onChange={v => onChange({ ...r, by: { ...r.by, [t]: v } })} /></div>
+        </div>
+      ))}
+      {unused.length > 0 && (
+        <select aria-label={`Add a stone type for ${label}`} value="" onChange={e => e.target.value && onChange({ ...r, by: { ...r.by, [e.target.value]: r.def } })}
+          className="ml-3 mt-1 min-h-[44px] rounded-lg border border-dashed border-line bg-white px-2 text-sm text-slate-500">
+          <option value="">+ Different price for…</option>{unused.map(t => <option key={t}>{t}</option>)}
+        </select>
+      )}
+    </div>
+  );
+}
+
+/** Granite & Marble Pro's contractor price list. */
+function GmpCard({ B, set }: { B: VendorB; set: (b: VendorB) => void }) {
+  const put = (patch: Partial<VendorB>) => set({ ...B, ...patch });
+  const num = (k: 'installSqft' | 'arcOut' | 'arcIn' | 'dropIn' | 'farm' | 'faucet' | 'outlet' | 'integrated' | 'removal' | 'electric' | 'plumbing' | 'pureWhiteSqft', l: string, suffix?: string) =>
+    <Row key={k} label={l}><NumInput prefix="$" suffix={suffix} value={B[k]} onChange={v => put({ [k]: v })} /></Row>;
+  return (
+    <Card>
+      <input id="vb-name" value={B.name} onChange={e => put({ name: e.target.value })} className="mb-2 w-full rounded-lg border border-line px-3 py-2 font-semibold" />
+      <p className="mb-2 text-xs text-slate-500">Contractor price list. Material is not included: slabs are bought separately.</p>
+      <Label>Fabrication &amp; installation, per sq ft</Label>
+      <ByStoneRow label="Fabrication" r={B.fabSqft} onChange={fabSqft => put({ fabSqft })} />
+      {num('installSqft', 'Installation')}
+      {num('pureWhiteSqft', 'Pure White quartz (fab + install)')}
+      <div className="mt-3"><Label>Finished edges, per linear foot</Label></div>
+      <p className="mb-1 text-xs text-slate-500">Eased / square / 1/4 round is included.</p>
+      {FINISHED_EDGES.filter(e => e !== 'flat_polish').map(e =>
+        <Row key={e} label={EDGE_LABELS[e]}><NumInput prefix="$" value={B.edgeLF[e]} onChange={v => put({ edgeLF: { ...B.edgeLF, [e]: v } })} /></Row>)}
+      <ByStoneRow label="Appliance edge" r={B.applianceLF} onChange={applianceLF => put({ applianceLF })} />
+      <div className="mt-3"><Label>Waterfalls &amp; curves, each</Label></div>
+      <ByStoneRow label="Waterfall" r={B.waterfall} onChange={waterfall => put({ waterfall })} />
+      {num('arcOut', 'Bump-out arc')}{num('arcIn', 'Bump-in arc')}
+      <div className="mt-3"><Label>Cutouts, each</Label></div>
+      <ByStoneRow label="Undermount sink" r={B.undermount} onChange={undermount => put({ undermount })} />
+      {num('dropIn', 'Drop-in sink')}{num('farm', 'Farmhouse sink')}
+      <ByStoneRow label="Cooktop" r={B.cooktop} onChange={cooktop => put({ cooktop })} />
+      {num('faucet', 'Faucet hole')}{num('outlet', 'Outlet')}{num('integrated', 'Integrated sink')}
+      <div className="mt-3"><Label>Sinks they sell</Label></div>
+      {B.sinks.map(k => (
+        <div key={k.id} className="flex items-center gap-2 py-1">
+          <input aria-label="Sink name" value={k.name} onChange={e => put({ sinks: B.sinks.map(x => x.id === k.id ? { ...x, name: e.target.value } : x) })} className="min-h-[44px] min-w-0 flex-1 rounded-lg border border-line px-2 text-sm" />
+          <div className="w-28 shrink-0"><NumInput prefix="$" value={k.price} onChange={price => put({ sinks: B.sinks.map(x => x.id === k.id ? { ...x, price } : x) })} /></div>
+          <button aria-label={`Remove ${k.name}`} className="flex h-11 w-9 items-center justify-center text-slate-400" onClick={() => put({ sinks: B.sinks.filter(x => x.id !== k.id) })}>✕</button>
+        </div>
+      ))}
+      <Btn onClick={() => put({ sinks: [...B.sinks, { id: uid(), name: 'New sink', price: 0 }] })}>+ Sink</Btn>
+      <p className="mt-1 text-xs text-slate-500">Customer sinks are $0.</p>
+      <div className="mt-3"><Label>Extras (off unless picked on the job)</Label></div>
+      {num('removal', 'Removal & disposal')}{num('electric', 'Electrical move')}{num('plumbing', 'Plumbing hook-up')}
     </Card>
   );
 }

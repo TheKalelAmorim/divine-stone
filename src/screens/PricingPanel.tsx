@@ -19,9 +19,12 @@ export function PricingPanel({ job, settings, onChange }: { job: Job; settings: 
   const [editMaterial, setEditMaterial] = useState(false);
   const [addingExtra, setAddingExtra] = useState(false);
   const [showBreakdown, setShowBreakdown] = useState(false);
+  const [showSinks, setShowSinks] = useState(false);
   const addOns = pr.addOns ?? { templateTransfer: false, veinMatch: false, rendering: false };
   const incMat = pr.includeMaterial !== false;
   const slabs = jobSlabs(job, pr);
+  const g = pr.gmp ?? { removal: false, electric: false, plumbing: false, pureWhite: false, sinks: {} };
+  const setG = (patch: Partial<typeof g>) => set({ gmp: { ...g, ...patch } });
 
   const options: { vendor: Pricing['vendor']; fabOnly: boolean; title: string; sub: string }[] = [
     { vendor: 'A', fabOnly: true, title: settings.vendorA.name, sub: `Cut + fab only · ${settings.installer.name} installs` },
@@ -45,7 +48,7 @@ export function PricingPanel({ job, settings, onChange }: { job: Job; settings: 
         <div className={`rounded-full px-2.5 py-1 text-sm font-semibold tabular-nums ${q.marginPct < 20 ? 'bg-amber-100 text-amber-800' : 'bg-mint-50 text-mint-700'}`}>{q.marginPct.toFixed(0)}% margin</div>
         <div className="text-sm text-slate-500 tabular-nums">{money(q.profit)} profit</div>
       </Card>
-      {/* 1. Who builds it */}
+      {/* 1. Who builds it, and 2. the material (stone, who buys it, price per slab) */}
       <Card className="space-y-2">
         <Label>Who's building it</Label>
         {priced.map(o => {
@@ -84,6 +87,32 @@ export function PricingPanel({ job, settings, onChange }: { job: Job; settings: 
             No {pr.vendor === 'A' ? settings.vendorA.name : settings.vendorB.name} rate yet for: <b>{q.missingRates.join(', ')}</b>. Priced at $0. Add it under Rates.
           </div>
         )}
+        {pr.vendor === 'B' && (
+          <div className="space-y-1 rounded-xl bg-slate-50 p-3">
+            <div className="text-xs font-semibold text-slate-500">{settings.vendorB.name} options</div>
+            <Toggle on={g.pureWhite} onChange={pureWhite => setG({ pureWhite })} label="Pure White quartz price"
+              hint={`${money(settings.vendorB.pureWhiteSqft)}/sq ft, fabrication + installation`} />
+            <Toggle on={g.removal} onChange={removal => setG({ removal })} label="Removal & disposal" hint={money(settings.vendorB.removal)} />
+            <Toggle on={g.electric} onChange={electric => setG({ electric })} label="Electrical move" hint={money(settings.vendorB.electric)} />
+            <Toggle on={g.plumbing} onChange={plumbing => setG({ plumbing })} label="Plumbing hook-up" hint={money(settings.vendorB.plumbing)} />
+            {(() => { const n = Object.values(g.sinks).reduce((a, x) => a + x, 0); return (
+              <button className="flex min-h-[44px] w-full items-center justify-between text-left text-sm" onClick={() => setShowSinks(!showSinks)}>
+                <span className="font-medium">Sinks they supply{n ? ` · ${n}` : ''} <span className="font-normal text-slate-500">(customer sinks: none)</span></span>
+                <span className="text-mint-700">{showSinks ? 'Done' : n ? 'Change' : 'Add'}</span>
+              </button>); })()}
+            {settings.vendorB.sinks.filter(k => showSinks || (g.sinks[k.id] ?? 0) > 0).map(k => {
+              const n = g.sinks[k.id] ?? 0, put = (v: number) => setG({ sinks: { ...g.sinks, [k.id]: Math.max(0, v) } });
+              return (
+                <div key={k.id} className="flex items-center gap-2 text-sm">
+                  <span className="min-w-0 flex-1">{k.name} <span className="text-slate-500">· {money(k.price)}</span></span>
+                  <button aria-label={`One less ${k.name}`} disabled={!n} onClick={() => put(n - 1)} className="h-11 w-11 rounded-lg border border-line bg-white text-lg disabled:opacity-40">−</button>
+                  <span className="w-6 text-center tabular-nums">{n}</span>
+                  <button aria-label={`One more ${k.name}`} onClick={() => put(n + 1)} className="h-11 w-11 rounded-lg border border-line bg-white text-lg">+</button>
+                </div>
+              );
+            })}
+          </div>
+        )}
         {q.fabOnly && (
           <div className="space-y-2 rounded-xl bg-slate-50 p-3">
             <Toggle on={pr.includeTearOut} onChange={includeTearOut => set({ includeTearOut })} label="Include tear-out"
@@ -93,12 +122,74 @@ export function PricingPanel({ job, settings, onChange }: { job: Job; settings: 
             )}
           </div>
         )}
+
+        {/* Material: the stone, who buys it, the price per slab, and which of the Layout's slabs */}
+        <div id="material-section" className="space-y-2 border-t border-line pt-3">
+          <div className="flex items-center justify-between gap-2">
+            <Label>Material</Label>
+            <button className="min-h-[44px] shrink-0 text-sm font-medium text-mint-700" onClick={() => setEditMaterial(!editMaterial)}>{editMaterial ? 'Done' : 'Change stone'}</button>
+          </div>
+          <div className="text-sm">
+            <span className="font-medium">{mat.name}</span>
+            <span className="text-slate-500"> · {mat.type} · {THICKNESS_LABEL[jobThickness(mat, pr.thicknessMm)]} · {q.takeoff.totalSqFt.toFixed(1)} sq ft</span>
+          </div>
+          {editMaterial && (
+            <div className="space-y-2">
+              <select id="material" value={pr.materialId} onChange={e => set({ materialId: e.target.value, slabOverride: null, slabCost: null })}
+                className="w-full rounded-xl border border-line bg-white px-3 py-2.5">
+                {settings.materials.map(m => <option key={m.id} value={m.id}>{m.name} · {m.type} · {money(m.slabCost)}/slab</option>)}
+              </select>
+              {/* thickness: what this stone type comes in (doesn't change price) */}
+              <div>
+                <div className="mb-1 text-xs text-slate-500">Thickness · {mat.type}</div>
+                <Segmented value={String(jobThickness(mat, pr.thicknessMm))}
+                  options={thicknessOptions(mat.type).map(t => ({ v: String(t), label: THICKNESS_LABEL[t] }))}
+                  onChange={v => set({ thicknessMm: +v as ThicknessMm })} />
+              </div>
+            </div>
+          )}
+          <Toggle on={!incMat} onChange={sup => set({ includeMaterial: !sup })} label="Client supplies the slabs"
+            hint={incMat ? 'You buy the slabs and charge for them' : `The quote shows ${q.slabsShown} slab${q.slabsShown === 1 ? '' : 's'} needed, at $0`} />
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <div className="mb-1 text-xs text-slate-500">Slabs {incMat ? 'charged' : 'needed'}{pr.slabOverride == null ? (slabs.length ? ' (from Layout)' : ' (estimate)') : ' (set)'}</div>
+              <NumInput id="slabs" value={q.slabsShown} suffix="slabs" onChange={n => set({ slabOverride: Math.round(n) })} />
+            </div>
+            {incMat && (
+              <div>
+                <div className="mb-1 text-xs text-slate-500">Price per slab{pr.slabCost == null ? '' : ' (this job)'}</div>
+                <NumInput id="slab-cost" value={pr.slabCost ?? mat.slabCost} prefix="$" onChange={slabCost => set({ slabCost })} />
+              </div>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {pr.slabOverride != null && <Btn onClick={() => set({ slabOverride: null })}>{slabs.length ? 'Use Layout' : 'Auto'}</Btn>}
+            {!slabs.length && job.dsc && job.dsc.packedSlabs > 0 && job.dsc.packedSlabs !== q.slabs && (
+              <Btn onClick={() => set({ slabOverride: job.dsc!.packedSlabs })}>Use layout ({job.dsc.packedSlabs})</Btn>
+            )}
+            {incMat && pr.slabCost != null && <Btn onClick={() => set({ slabCost: null })}>Use {money(mat.slabCost)} (Rates)</Btn>}
+            {incMat && <span className="ml-auto text-sm tabular-nums text-slate-500">Your cost {money(q.lines.find(l => l.key === 'material')?.cost ?? 0)}</span>}
+          </div>
+          {slabs.length > 0 && pr.slabOverride == null && (
+            <div className="space-y-1.5">
+              <div className="text-xs text-slate-500">Slabs from the Layout</div>
+              {slabs.map(sl => (
+                <label key={sl.id} className="flex min-h-[44px] items-center gap-3 rounded-xl border border-line px-3 text-sm">
+                  <input type="checkbox" checked={sl.charged} className="h-5 w-5 accent-mint-600"
+                    onChange={e => set({ slabPick: { ...(pr.slabPick ?? {}), [sl.id]: e.target.checked } })} />
+                  <span className="flex-1 font-medium">{sl.name}</span>
+                  <span className="text-xs text-slate-500">{sl.used ? 'pieces on it' : 'empty'}</span>
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
       </Card>
 
-      {/* 2. Markup */}
+      {/* 3. Markup: the price adjustment on top of your costs */}
       <Card className="space-y-3">
         <div className="flex items-center justify-between">
-          <Label>Markup</Label>
+          <Label>Markup (price adjustment)</Label>
           <button className="text-sm font-medium text-mint-700" onClick={() => {
             if (customMarkup) { const m = { mode: 'pct' as const, value: mm.mode === 'pct' ? mm.value : settings.defaultMarkupPct }; set({ markups: { material: m, fabrication: m, installer: m } }); }
             setCustomMarkup(!customMarkup);
@@ -117,58 +208,9 @@ export function PricingPanel({ job, settings, onChange }: { job: Job; settings: 
           }} />
         )}
 
-        {/* Material: charged, or bought by the client; which of the Layout's slabs are charged */}
-        <div className="border-t border-line pt-1">
-          <Toggle on={incMat} onChange={includeMaterial => set({ includeMaterial })} label="Include material"
-            hint={incMat ? 'The stone is on the quote and invoice' : 'The client buys the stone: no material line'} />
-          {incMat && slabs.length > 0 && pr.slabOverride == null && (
-            <div className="mt-1 space-y-1.5">
-              <div className="text-xs text-slate-500">Slabs charged, from the Layout</div>
-              {slabs.map(sl => (
-                <label key={sl.id} className="flex min-h-[44px] items-center gap-3 rounded-xl border border-line px-3 text-sm">
-                  <input type="checkbox" checked={sl.charged} className="h-5 w-5 accent-mint-600"
-                    onChange={e => set({ slabPick: { ...(pr.slabPick ?? {}), [sl.id]: e.target.checked } })} />
-                  <span className="flex-1 font-medium">{sl.name}</span>
-                  <span className="text-xs text-slate-500">{sl.used ? 'pieces on it' : 'empty'}</span>
-                </label>
-              ))}
-            </div>
-          )}
-        </div>
-        <div className="flex items-center justify-between gap-2 border-t border-line pt-3 text-sm">
-          <span className="min-w-0">
-            <span className="font-medium">{mat.name}</span>
-            <span className="text-slate-500"> · {THICKNESS_LABEL[jobThickness(mat, pr.thicknessMm)]}</span>
-            {incMat && <span className="text-slate-500"> · {q.materialSlabs} slab{q.materialSlabs === 1 ? '' : 's'} charged{pr.slabOverride == null ? '' : ' (set)'}</span>}
-            <span className="text-slate-500"> · {q.takeoff.totalSqFt.toFixed(1)} sq ft</span>
-          </span>
-          <button className="shrink-0 font-medium text-mint-700" onClick={() => setEditMaterial(!editMaterial)}>{editMaterial ? 'Done' : 'Edit'}</button>
-        </div>
-        {editMaterial && (
-          <div className="space-y-2">
-            <select id="material" value={pr.materialId} onChange={e => set({ materialId: e.target.value, slabOverride: null })}
-              className="w-full rounded-xl border border-line bg-white px-3 py-2.5">
-              {settings.materials.map(m => <option key={m.id} value={m.id}>{m.name} · {m.type} · {money(m.slabCost)}/slab</option>)}
-            </select>
-            {/* thickness: what this stone type comes in (kept for a 3D view later; doesn't change price) */}
-            <div>
-              <div className="mb-1 text-xs text-slate-500">Thickness · {mat.type}</div>
-              <Segmented value={String(jobThickness(mat, pr.thicknessMm))}
-                options={thicknessOptions(mat.type).map(t => ({ v: String(t), label: THICKNESS_LABEL[t] }))}
-                onChange={v => set({ thicknessMm: +v as ThicknessMm })} />
-            </div>
-            <div className="flex items-end gap-2">
-              <NumInput id="slabs" className="flex-1" value={incMat ? q.materialSlabs : q.slabs} suffix="slabs" onChange={n => set({ slabOverride: Math.round(n) })} />
-              {pr.slabOverride != null && <Btn onClick={() => set({ slabOverride: null })}>{slabs.length ? 'Use Layout' : 'Auto'}</Btn>}
-              {!slabs.length && job.dsc && job.dsc.packedSlabs > 0 && job.dsc.packedSlabs !== q.slabs && (
-                <Btn onClick={() => set({ slabOverride: job.dsc!.packedSlabs })}>Use layout ({job.dsc.packedSlabs})</Btn>
-              )}
-            </div>
-          </div>
-        )}
       </Card>
 
-      {/* 3. Extra work */}
+      {/* 4. Extra work */}
       <Card className="space-y-2">
         <Label>Extra work</Label>
         {pr.ancillary.map(l => (
@@ -210,7 +252,7 @@ export function PricingPanel({ job, settings, onChange }: { job: Job; settings: 
               <div key={l.key} className="py-2">
                 <div className="flex justify-between gap-2">
                   <span className="min-w-0">{l.label}</span>
-                  <span className="shrink-0 tabular-nums"><span className="text-slate-400">{money(l.cost)}</span> → <b>{money(l.price)}</b></span>
+                  <span className="shrink-0 tabular-nums">{l.note ? <span className="text-slate-500">{l.note}</span> : <><span className="text-slate-400">{money(l.cost)}</span> → <b>{money(l.price)}</b></>}</span>
                 </div>
                 {l.detail.length > 0 && <ul className="mt-1 space-y-0.5 pl-2 text-xs text-slate-500">{l.detail.map((d, i) => <li key={i}>{d}</li>)}</ul>}
               </div>

@@ -10,7 +10,7 @@ export const COMPANY = 'Divine Stone Concepts';
 export const PAYMENT_METHODS = 'Zelle, check, card or cash';
 export const VALID_DAYS = 30;
 
-export interface DocLine { label: string; amount: number }
+export interface DocLine { label: string; amount: number; /** shown instead of the amount */ note?: string }
 export interface DocModel {
   kind: DocKind; title: string; no: string; date: string; validUntil: string;
   company: { name: string; phone: string; email: string; address: string; logo?: string };
@@ -33,8 +33,9 @@ export function buildDoc(kind: DocKind, job: Job, client: Client | undefined, s:
   const isMain = (k: string) => k === 'material' || k === 'fabrication' || k === 'installer';
   const hidden = q.lines.filter(l => !isMain(l.key) && !l.clientVisible).reduce((a, l) => a + l.price, 0);
   const lines: DocLine[] = q.lines.filter(l => isMain(l.key)).map(l => ({
-    label: l.key === 'material' ? `Material: ${stone}` : l.label,
+    label: l.key === 'material' ? `Material: ${stone} · ${q.slabsShown} slab${q.slabsShown === 1 ? '' : 's'}` : l.label,
     amount: r2(l.price + (l.key === 'fabrication' ? hidden : 0)),
+    ...(l.note ? { note: l.note } : {}),
   }));
   const extras = q.lines.filter(l => !isMain(l.key) && l.clientVisible && l.price).map(l => ({ label: l.label, amount: l.price }));
   const total = q.totalPrice, deposit = r2(total / 2);

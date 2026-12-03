@@ -1,18 +1,46 @@
-import { Settings, Job, Client, Piece, Side, EdgeProfile, Pricing, CutoutType, DscData } from './types';
+import { Settings, Job, Client, Piece, Side, EdgeProfile, Pricing, CutoutType, DscData, VendorB, FINISHED_EDGES } from './types';
 import { takeoff } from './geometry';
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
+
+const noEdgeRates = (): Record<Exclude<EdgeProfile, 'none'>, number> => Object.fromEntries(FINISHED_EDGES.map(e => [e, 0])) as Record<Exclude<EdgeProfile, 'none'>, number>;
+
+/** Granite & Marble Pro's contractor price list. */
+export const defaultVendorB = (name = 'Granite & Marble Pro (GMP)'): VendorB => ({
+  name,
+  fabSqft: { def: 14, by: { Granite: 14, Marble: 20, Porcelain: 45, Quartz: 14, Quartzite: 25 } },
+  installSqft: 12,
+  edgeLF: { flat_polish: 0, bevel: 5, half_bullnose: 5, demi_bullnose: 10, double_bevel: 10, mitered: 15, bullnose: 20,
+    reverse_bevel: 25, cove: 30, dupont: 30, lamination: 30, ogee: 30, ritz: 40 },
+  applianceLF: { def: 0, by: { Porcelain: 15 } },
+  waterfall: { def: 100, by: { Porcelain: 150, Quartzite: 150 } },
+  arcOut: 100, arcIn: 100,
+  undermount: { def: 100, by: { Quartzite: 150, Dekton: 200, Porcelain: 200 } },
+  dropIn: 50, farm: 50, faucet: 0,
+  cooktop: { def: 50, by: { Dekton: 100, Porcelain: 100, Quartzite: 100 } },
+  outlet: 0, integrated: 1200,
+  sinks: [
+    { id: 'k-std-sq', name: 'Kitchen standard, square corners (30" × 18")', price: 230 },
+    { id: 'k-sm-sq', name: 'Kitchen small, square corners (23" × 18")', price: 180 },
+    { id: 'k-std-rd', name: 'Kitchen standard, round (30" × 18")', price: 120 },
+    { id: 'k-sm-rd', name: 'Kitchen small stainless, round corner (23" × 18")', price: 110 },
+    { id: 'b-oval', name: 'Bathroom oval porcelain (17" × 14")', price: 80 },
+    { id: 'b-std-sq', name: 'Bathroom standard square porcelain (18" × 13")', price: 60 },
+    { id: 'b-sm-sq', name: 'Bathroom small square porcelain (16" × 11")', price: 55 },
+  ],
+  removal: 450, electric: 450, plumbing: 300,
+  pureWhiteSqft: 39,
+});
 
 export const defaultSettings = (): Settings => ({
   // From Slab Cutters' posted price sheet. Bevel/bullnose/ogee and faucet rates aren't known yet (0).
   vendorA: { name: 'Slab Cutters',
     perSlab: { Dolomite: 300, Granite: 300, Limestone: 300, Marble: 300, Quartz: 300, Travertine: 300,
       Caesarstone: 350, Neolith: 350, Porcelain: 350, Dekton: 400, Onyx: 400, Quartzite: 400 },
-    edgeLF: { flat_polish: 10, bevel: 0, bullnose: 0, ogee: 0, mitered: 15 },
+    edgeLF: { ...noEdgeRates(), flat_polish: 10, mitered: 15 },
     sinkCutout: 65, integratedSink: 275, cooktopCutout: 65, outletHole: 25, faucetHole: 0,
     templateTransfer: 50, veinMatchPerSlab: 50, renderingPerSlab: 50 },
-  vendorB: { name: 'Granite & Marble Pro (GMP)', sqftFabInstall: 45, sqftFabOnly: 32,
-    edgeLF: { flat_polish: 0, bevel: 12, bullnose: 18, ogee: 30, mitered: 40 }, sinkCutout: 175 },
+  vendorB: defaultVendorB(),
   installer: { name: 'Independent installer', installRate: 8, tearOutRate: 12 },
   materials: [
     { id: 'm1', name: 'Calacatta Laza (Quartz)', type: 'Quartz', slabCost: 1150, slabW: 126, slabH: 63 },
@@ -37,7 +65,8 @@ export const newPricing = (s: Settings): Pricing => ({
 });
 
 // The DSC Quoting tool's edge profile list, in its order (EDGES in dsc-quoting.html).
-const DSC_EDGES = ['Eased / Flat', 'Bullnose', 'Half Bullnose', 'Ogee', 'Bevel', 'Mitered 2"', 'Custom'];
+const DSC_EDGES = ['Eased / Flat', 'Bullnose', 'Half Bullnose', 'Ogee', 'Bevel', 'Mitered 2"', 'Custom',
+  'Demi Bullnose', 'Double Bevel', 'Reverse Bevel', 'Cove', 'DuPont', 'Lamination', 'Ritz Carlton'];
 const DSC_CUTOUT: Record<CutoutType, string | null> = { undermount: 'coUnder', topmount: 'coDrop', farmhouse: 'coFarm', integrated: 'coInteg', cooktop: 'coCook', faucet: 'coFauc', outlet: 'coOutlet' };
 
 /** Turn simple rectangles into a saved DSC Quoting drawing (polygon pieces with typed edges). */
