@@ -1,13 +1,28 @@
 # Next updates — notes
 
-## 1. Cloud sync across devices
-- Everything entered in the app (jobs, clients, drawings, layouts, slabs and photos, prices, settings) is saved to the cloud, not just on the device.
-- Open the app on the phone, iPad or computer and see the same, up-to-date data.
-- Changes on one device show up on the others.
-- Planned stack per CLAUDE.md: Supabase (database plus photo storage); the schema already exists in `supabase/`.
-- Open questions for later:
-  - Sign-in: just the owner, or employees too?
-  - Offline: keep working with no signal and sync when back online?
+## 1. Cloud sync across devices (built, December 2026)
+- **Status:** built. It turns on once the free Supabase project exists (setup steps below).
+- **What syncs:** jobs, clients, rates, settings and photos, to every device signed in to the same account.
+- **How it works:**
+  - Each device keeps its own copy, so the app works with no signal and syncs when back online.
+  - Syncs run after each change, when the app comes back to the front, and every 30 seconds.
+  - If the same job is changed on two devices before syncing, the latest save wins.
+- **First sign-in on a device:**
+  - Jobs only on that device are uploaded, so nothing already on a phone or computer is lost.
+  - Copies already in the cloud win over that device's copy of the same job (the sample jobs).
+  - Sample jobs deleted on one device stay deleted.
+- **Photos:** stored as files in the private "photos" bucket. Records only hold a reference, so each photo uploads once.
+- **Code:** `src/cloud/` (api.ts, images.ts, sync.ts, useCloud.ts). Database setup: `supabase/cloud-sync.sql`.
+- **Supabase setup:**
+  1. Create a free project at supabase.com.
+  2. In the SQL Editor, run `supabase/cloud-sync.sql`.
+  3. Under Authentication → Email, turn off "Confirm email".
+  4. Copy the Project URL and the anon / publishable key. Put them in `BUILT_IN` in `src/cloud/api.ts`, or paste them under Rates → Cloud sync.
+  5. Create the account on the device that has the jobs, then sign in on the others.
+  6. Optional: turn off new sign-ups.
+- **Free plan:**
+  - 500 MB database and 1 GB of photo storage.
+  - The project pauses after a week of no use. Nothing is lost: press Restore in Supabase.
 
 ## 2. Fabricator price list: Granite & Marble Pro (contractors)
 Built into Rates and the pricing engine (all editable under Rates). Material is not included: slabs are bought separately.

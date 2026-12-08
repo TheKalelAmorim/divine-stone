@@ -10,7 +10,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 }
 
 export function SettingsScreen() {
-  const { settings: s, setSettings, reset } = useStore();
+  const { settings: s, setSettings, reset, cloud } = useStore();
   const [confirmReset, setConfirmReset] = useState(false);
   const set = (patch: Partial<Settings>) => setSettings({ ...s, ...patch });
   const A = s.vendorA, B = s.vendorB, I = s.installer;
@@ -21,6 +21,7 @@ export function SettingsScreen() {
         <h1 className="font-display text-2xl font-semibold">Rates</h1>
         <p className="text-sm text-slate-500">Your vendor rates. Every quote recalculates from these.</p>
       </div>
+      <CloudCard />
       <BusinessCard s={s} set={set} />
       <div className="grid gap-4 lg:grid-cols-3">
         <Card>
@@ -87,7 +88,7 @@ export function SettingsScreen() {
       <Card className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-slate-600">Sample data: 3 example jobs and clients (not real people).</p>
         {confirmReset ? (
-          <div className="flex gap-2"><Btn kind="danger" onClick={() => { reset(); setConfirmReset(false); }}>Erase everything and reload samples</Btn><Btn onClick={() => setConfirmReset(false)}>Cancel</Btn></div>
+          <div className="flex gap-2"><Btn kind="danger" onClick={() => { reset(); setConfirmReset(false); }}>{cloud.email ? 'Erase everything on every device' : 'Erase everything and reload samples'}</Btn><Btn onClick={() => setConfirmReset(false)}>Cancel</Btn></div>
         ) : <Btn onClick={() => setConfirmReset(true)}>Reset to sample data</Btn>}
       </Card>
     </div>
@@ -193,6 +194,57 @@ function GmpCard({ B, set }: { B: VendorB; set: (b: VendorB) => void }) {
       <p className="mt-1 text-xs text-slate-500">Customer sinks are $0.</p>
       <div className="mt-3"><Label>Extras (off unless picked on the job)</Label></div>
       {num('removal', 'Removal & disposal')}{num('electric', 'Electrical move')}{num('plumbing', 'Plumbing hook-up')}
+    </Card>
+  );
+}
+
+/** Cloud sync: the same jobs on the phone, iPad and computer. */
+function CloudCard() {
+  const { cloud } = useStore();
+  const [email, setEmail] = useState(''), [pw, setPw] = useState('');
+  const [url, setUrl] = useState(''), [key, setKey] = useState('');
+  const [busy, setBusy] = useState(false), [msg, setMsg] = useState('');
+  const input = 'w-full rounded-xl border border-line px-3 py-2.5 text-base';
+  const act = async (f: () => Promise<void>) => { setBusy(true); setMsg(''); try { await f(); setPw(''); } catch (e) { setMsg((e as Error).message); } finally { setBusy(false); } };
+  const when = (d: Date | null) => !d ? '' : (Date.now() - d.getTime() < 60000 ? 'just now' : d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
+  const line = cloud.status === 'syncing' ? 'Syncing…' : cloud.status === 'offline' ? 'No connection: changes are saved here and sync when you’re back online'
+    : cloud.status === 'error' ? `Couldn’t sync: ${cloud.error}` : cloud.lastSync ? `Synced ${when(cloud.lastSync)}` : 'Connecting…';
+
+  return (
+    <Card className="space-y-3">
+      <Label>Cloud sync</Label>
+      {!cloud.configured ? (
+        <>
+          <p className="text-sm text-slate-600">Connect your free Supabase project to see the same jobs on your phone, iPad and computer. Paste the two values from Supabase → Project Settings → API.</p>
+          <input aria-label="Project URL" placeholder="Project URL (https://….supabase.co)" value={url} onChange={e => setUrl(e.target.value)} className={input} autoCapitalize="off" autoCorrect="off" />
+          <input aria-label="Anon public key" placeholder="anon public key" value={key} onChange={e => setKey(e.target.value)} className={input} autoCapitalize="off" autoCorrect="off" />
+          <Btn kind="primary" onClick={() => url.trim() && key.trim() && cloud.connect({ url, anonKey: key })}>Connect</Btn>
+        </>
+      ) : !cloud.email ? (
+        <>
+          <p className="text-sm text-slate-600">Sign in with the same email and password on each device. Jobs already on this device are kept and uploaded.</p>
+          <input aria-label="Email" type="email" placeholder="Email" value={email} onChange={e => setEmail(e.target.value)} className={input} autoCapitalize="off" autoComplete="username" />
+          <input aria-label="Password" type="password" placeholder="Password" value={pw} onChange={e => setPw(e.target.value)} className={input} autoComplete="current-password" />
+          <div className="flex flex-wrap gap-2">
+            <Btn kind="primary" onClick={() => act(() => cloud.signIn(email, pw))}>{busy ? 'Signing in…' : 'Sign in'}</Btn>
+            <Btn onClick={() => act(() => cloud.signUp(email, pw))}>Create account</Btn>
+            {!cloud.builtIn && <Btn onClick={cloud.disconnect}>Change project</Btn>}
+          </div>
+          {msg && <p className="text-sm text-red-700">{msg}</p>}
+        </>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className={`h-2.5 w-2.5 rounded-full ${cloud.status === 'error' ? 'bg-red-500' : cloud.status === 'offline' ? 'bg-amber-500' : 'bg-mint-500'}`} aria-hidden="true" />
+            <span id="cloud-status" className="min-w-0 flex-1">{line}</span>
+          </div>
+          <p className="text-xs text-slate-500">Signed in as {cloud.email}. Jobs, clients, rates and photos sync to every device signed in to this account.</p>
+          <div className="flex flex-wrap gap-2">
+            <Btn onClick={cloud.syncNow}>Sync now</Btn>
+            <Btn onClick={cloud.signOut}>Sign out</Btn>
+          </div>
+        </>
+      )}
     </Card>
   );
 }

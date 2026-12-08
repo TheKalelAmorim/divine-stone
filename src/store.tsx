@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, ReactNode } from 'react';
 import { Settings, Job, Client, VendorB, FINISHED_EDGES } from './types';
 import { defaultSettings, defaultVendorB, seedData } from './seed';
+import { useCloud, CloudState } from './cloud/useCloud';
 
 interface Data { settings: Settings; clients: Client[]; jobs: Job[] }
 const KEY = 'divine-stone:v2'; // v2: jobs carry DSC Quoting drawings
@@ -50,6 +51,8 @@ interface Store extends Data {
   reset: () => void;
   /** Set when the last save didn't fit in this device's storage (usually slab photos). */
   saveFailed: boolean;
+  /** Cloud sync: sign-in and status. */
+  cloud: CloudState;
 }
 const Ctx = createContext<Store>(null!);
 export const useStore = () => useContext(Ctx);
@@ -85,6 +88,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         });
     }, 300);
   }, [data]);
+  const cloud = useCloud(data, setData);
   if (!data) return null;   // a blink while the saved jobs load
   const upsert = <T extends { id: string }>(list: T[], item: T) => list.some(x => x.id === item.id) ? list.map(x => x.id === item.id ? item : x) : [item, ...list];
   const store: Store = {
@@ -94,7 +98,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     deleteJob: id => setData(d => d && ({ ...d, jobs: d.jobs.filter(j => j.id !== id) })),
     saveClient: c => setData(d => d && ({ ...d, clients: upsert(d.clients, c) })),
     reset: () => setData(fresh()),
-    saveFailed,
+    saveFailed, cloud,
   };
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }
