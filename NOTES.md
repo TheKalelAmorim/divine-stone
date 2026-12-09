@@ -17,7 +17,7 @@
   1. Create a free project at supabase.com.
   2. In the SQL Editor, run `supabase/cloud-sync.sql`.
   3. Under Authentication → Email, turn off "Confirm email".
-  4. Copy the Project URL and the anon / publishable key. Put them in `BUILT_IN` in `src/cloud/api.ts`, or paste them under Rates → Cloud sync.
+  4. Done: the project (yavjqxowsknsyqsgfskf) and its publishable key are built in (`BUILT_IN` in `src/cloud/api.ts`).
   5. Create the account on the device that has the jobs, then sign in on the others.
   6. Optional: turn off new sign-ups.
 - **Free plan:**

@@ -8,7 +8,7 @@ export interface Session { access_token: string; refresh_token: string; expires_
 export interface Row { owner_id?: string; kind: string; id: string; data: unknown; deleted: boolean; updated_at: string; server_at?: string }
 
 /** Built in once the Supabase project exists, so every device connects with no typing. */
-export const BUILT_IN: CloudConfig = { url: '', anonKey: '' };
+export const BUILT_IN: CloudConfig = { url: 'https://yavjqxowsknsyqsgfskf.supabase.co', anonKey: 'sb_publishable_oa4agvWtoIGbu9kuiQvjNw_r_dDo7mW' };
 const CFG = 'dsc-cloud-config', SES = 'dsc-cloud-session';
 export const BUCKET = 'photos';
 
