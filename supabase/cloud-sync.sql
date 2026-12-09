@@ -21,6 +21,10 @@ begin new.server_at := clock_timestamp(); return new; end $$;
 drop trigger if exists dsc_touch on public.dsc_records;
 create trigger dsc_touch before insert or update on public.dsc_records for each row execute function public.dsc_touch();
 
+-- Newer Supabase projects don't give signed-in users access to new tables by default.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on table public.dsc_records to authenticated;
+
 alter table public.dsc_records enable row level security;
 drop policy if exists "own records" on public.dsc_records;
 create policy "own records" on public.dsc_records for all to authenticated
