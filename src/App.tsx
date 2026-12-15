@@ -20,7 +20,7 @@ function Mark() {
 function Shell() {
   const [view, setView] = useState<View>({ name: 'home' });
   const { saveFailed } = useStore();
-  const nav = [{ k: 'home', label: 'Home' }, { k: 'jobs', label: 'Jobs' }, { k: 'quotes', label: 'Quotes' }, { k: 'clients', label: 'Clients' }, { k: 'settings', label: 'Rates' }] as const;
+  const nav = [{ k: 'home', label: 'Home' }, { k: 'quotes', label: 'Quotes' }, { k: 'jobs', label: 'Jobs' }, { k: 'clients', label: 'Clients' }, { k: 'settings', label: 'Rates' }] as const;
   const current = view.name === 'job' ? (view.fromClient ? 'clients' : view.fromQuotes ? 'quotes' : view.fromHome ? 'home' : 'jobs') : view.name;
   return (
     <div className="min-h-full bg-canvas text-ink">
