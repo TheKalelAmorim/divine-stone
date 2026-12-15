@@ -61,7 +61,7 @@ export const piece = (name: string, x: number, y: number, w: number, d: number,
 
 export const newPricing = (s: Settings): Pricing => ({
   vendor: BRAND.slabCutters ? 'A' : 'B', fabOnly: BRAND.slabCutters, materialId: s.materials[0].id, slabOverride: null, includeTearOut: false, tearOutSqFt: null,
-  markups: { material: { mode: 'pct', value: 20 }, fabrication: { mode: 'pct', value: s.defaultMarkupPct }, installer: { mode: 'pct', value: s.defaultMarkupPct } },
+  markups: { material: { mode: 'pct', value: 20 }, fabrication: { mode: 'pct', value: BRAND.listPrices ? 0 : s.defaultMarkupPct }, installer: { mode: 'pct', value: s.defaultMarkupPct } },
   ancillary: [], addOns: { templateTransfer: false, veinMatch: false, rendering: false },
 });
 

@@ -15,7 +15,7 @@ export function PricingPanel({ job, settings, onChange }: { job: Job; settings: 
   const mat = settings.materials.find(m => m.id === pr.materialId) ?? settings.materials[0];
 
   const { material: mm, fabrication: mf, installer: mi } = pr.markups;
-  const uniform = mm.mode === 'pct' && sameMarkup(mm, mf) && sameMarkup(mm, mi);
+  const uniform = mm.mode === 'pct' && (BRAND.listPrices || sameMarkup(mm, mf)) && sameMarkup(mm, mi);
   const [customMarkup, setCustomMarkup] = useState(!uniform);
   const [editMaterial, setEditMaterial] = useState(false);
   const [addingExtra, setAddingExtra] = useState(false);
@@ -202,22 +202,23 @@ export function PricingPanel({ job, settings, onChange }: { job: Job; settings: 
         <div className="flex items-center justify-between">
           <Label>Markup (price adjustment)</Label>
           <button className="text-sm font-medium text-mint-700" onClick={() => {
-            if (customMarkup) { const m = { mode: 'pct' as const, value: mm.mode === 'pct' ? mm.value : settings.defaultMarkupPct }; set({ markups: { material: m, fabrication: m, installer: m } }); }
+            if (customMarkup) { const m = { mode: 'pct' as const, value: mm.mode === 'pct' ? mm.value : settings.defaultMarkupPct }; set({ markups: { material: m, fabrication: BRAND.listPrices ? mf : m, installer: m } }); }
             setCustomMarkup(!customMarkup);
           }}>{customMarkup ? 'Use one markup' : 'Customize per category'}</button>
         </div>
         {customMarkup ? (
-          markupRows.filter(([k]) => k !== 'installer' || q.fabOnly).map(([k, l]) => (
+          markupRows.filter(([k]) => (k !== 'installer' || q.fabOnly) && !(BRAND.listPrices && k === 'fabrication')).map(([k, l]) => (
             <div key={k}>
               <div className="mb-1 text-sm font-medium">{l}</div>
               <MarkupInput m={pr.markups[k]} onChange={m => set({ markups: { ...pr.markups, [k]: m } })} />
             </div>
           ))
         ) : (
-          <NumInput id="markup" value={mm.value} prefix="+" suffix="% on everything" onChange={value => {
-            const m = { mode: 'pct' as const, value }; set({ markups: { material: m, fabrication: m, installer: m } });
+          <NumInput id="markup" value={mm.value} prefix="+" suffix={BRAND.listPrices ? (q.fabOnly ? '% on slabs & installer' : '% on slabs') : '% on everything'} onChange={value => {
+            const m = { mode: 'pct' as const, value }; set({ markups: { material: m, fabrication: BRAND.listPrices ? mf : m, installer: m } });
           }} />
         )}
+        {BRAND.listPrices && <p className="text-xs text-slate-500">Your price list is the selling price, so {BRAND.name} work has no markup.</p>}
 
       </Card>
 
