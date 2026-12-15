@@ -48,11 +48,11 @@ export function SettingsScreen() {
         <GmpCard B={B} set={vendorB => set({ vendorB })} />
 
         <div className="space-y-4">
-          <Card>
+          {BRAND.installer && <Card>
             <input id="inst-name" value={I.name} onChange={e => set({ installer: { ...I, name: e.target.value } })} className="mb-2 w-full rounded-lg border border-line px-3 py-2 font-semibold" />
             <Row label="Installation"><NumInput prefix="$" suffix="/sq ft" value={I.installRate} onChange={v => set({ installer: { ...I, installRate: v } })} /></Row>
             <Row label="Tear-out / removal"><NumInput prefix="$" suffix="/sq ft" value={I.tearOutRate} onChange={v => set({ installer: { ...I, tearOutRate: v } })} /></Row>
-          </Card>
+          </Card>}
           <Card>
             <Label>Defaults</Label>
             <Row label="Slab waste factor"><NumInput suffix="%" value={Math.round(s.wasteFactor * 100)} onChange={v => set({ wasteFactor: v / 100 })} /></Row>

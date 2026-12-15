@@ -19,6 +19,8 @@ function upgrade(d: Data): Data {
   FINISHED_EDGES.forEach(e => { d.settings.vendorA.edgeLF[e] ??= 0; });
   // The GMP edition has no Slab Cutters: any job set to them goes to GMP (fabricate + install).
   if (!BRAND.slabCutters) d.jobs = d.jobs.map(j => j.pricing.vendor === 'A' ? { ...j, pricing: { ...j.pricing, vendor: 'B', fabOnly: false } } : j);
+  // ...and without independent installers, GMP always installs.
+  if (!BRAND.installer) d.jobs = d.jobs.map(j => j.pricing.fabOnly ? { ...j, pricing: { ...j.pricing, fabOnly: false } } : j);
   // The GMP edition sells at its own price list: no markup on GMP's work.
   if (BRAND.listPrices) d.jobs = d.jobs.map(j => j.pricing.markups.fabrication.value === 0 ? j : { ...j, pricing: { ...j.pricing, markups: { ...j.pricing.markups, fabrication: { mode: 'pct', value: 0 } } } });
   return d;

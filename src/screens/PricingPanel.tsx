@@ -32,7 +32,7 @@ export function PricingPanel({ job, settings, onChange }: { job: Job; settings: 
     { vendor: 'B', fabOnly: false, title: settings.vendorB.name, sub: 'They fabricate + install' },
     { vendor: 'B', fabOnly: true, title: settings.vendorB.name, sub: `Fab only · ${settings.installer.name} installs` },
   ];
-  const priced = options.filter(o => BRAND.slabCutters || o.vendor !== 'A').map(o => ({ ...o, q: quoteFor(job, settings, { ...pr, vendor: o.vendor, fabOnly: o.fabOnly }) }));
+  const priced = options.filter(o => (BRAND.slabCutters || o.vendor !== 'A') && (BRAND.installer || !o.fabOnly)).map(o => ({ ...o, q: quoteFor(job, settings, { ...pr, vendor: o.vendor, fabOnly: o.fabOnly }) }));
   const best = Math.max(...priced.map(o => o.q.profit));
 
   const setLine = (l: AncillaryLine) => set({ ancillary: pr.ancillary.map(x => (x.id === l.id ? l : x)) });
@@ -51,8 +51,8 @@ export function PricingPanel({ job, settings, onChange }: { job: Job; settings: 
       </Card>
       {/* 1. Who builds it, and 2. the material (stone, who buys it, price per slab) */}
       <Card className="space-y-2">
-        <Label>Who's building it</Label>
-        {priced.map(o => {
+        {priced.length > 1 && <Label>Who's building it</Label>}
+        {priced.length > 1 && priced.map(o => {
           const on = o.vendor === pr.vendor && o.fabOnly === q.fabOnly;
           return (
             <button key={o.vendor + String(o.fabOnly)} onClick={() => set({ vendor: o.vendor, fabOnly: o.fabOnly })}
@@ -71,7 +71,7 @@ export function PricingPanel({ job, settings, onChange }: { job: Job; settings: 
             </button>
           );
         })}
-        <p className="text-xs text-slate-500">Right column is your profit at the current markup.</p>
+        {priced.length > 1 && <p className="text-xs text-slate-500">Right column is your profit at the current markup.</p>}
         {pr.vendor === 'A' && (
           <div className="space-y-1 rounded-xl bg-slate-50 p-3">
             <div className="text-xs font-semibold text-slate-500">{settings.vendorA.name} add-ons</div>

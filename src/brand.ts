@@ -14,14 +14,15 @@ interface Brand {
   /** Documents and header */ logo: string; mark: string;
   /** Primary color on PDFs (RGB) */ pdfColor: [number, number, number];
   /** Slab Cutters as a vendor option */ slabCutters: boolean;
+  /** "Fab only, independent installer installs" as an option */ installer: boolean;
   /** The vendor price list is the selling price (no markup on that work) */ listPrices: boolean;
   /** Where this edition's data is kept */ dbName: string; storeKey: string; cloudTable: string; prefix: string;
 }
 
 export const BRAND: Brand = BRAND_ID === 'gmp'
-  ? { id: 'gmp', name: 'Granite & Marble Pro', logo: gmp.LOGO, mark: gmp.MARK, pdfColor: [68, 84, 106], slabCutters: false, listPrices: true,
+  ? { id: 'gmp', name: 'Granite & Marble Pro', logo: gmp.LOGO, mark: gmp.MARK, pdfColor: [68, 84, 106], slabCutters: false, listPrices: true, installer: false,
       dbName: 'gmp-app', storeKey: 'gmp-app:v2', cloudTable: 'gmp_records', prefix: 'gmp' }
-  : { id: 'dsc', name: 'Divine Stone Concepts', logo: dsc.LOGO, mark: dsc.MARK, pdfColor: [5, 150, 105], slabCutters: true, listPrices: false,
+  : { id: 'dsc', name: 'Divine Stone Concepts', logo: dsc.LOGO, mark: dsc.MARK, pdfColor: [5, 150, 105], slabCutters: true, listPrices: false, installer: true,
       dbName: 'divine-stone', storeKey: 'divine-stone:v2', cloudTable: 'dsc_records', prefix: 'dsc' };
 
 export const LOGO = BRAND.logo;
