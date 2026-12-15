@@ -140,4 +140,6 @@ export interface Job {
   dsc?: DscData; notes: string;
   /** Quote / invoice number, given the first time the job is sent. */
   docNo?: number;
+  /** The day the quote was first sent (ISO date). */
+  sentAt?: string;
 }

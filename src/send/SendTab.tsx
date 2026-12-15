@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Client, Job, JobStatus, Settings } from '../types';
 import { Card, Label, Segmented, Toggle, money } from '../ui';
+import { statusPatch } from '../lib/quotes';
 import { buildDoc, docFileName, DocKind, DocModel, PAYMENT_METHODS, VALID_DAYS } from './doc';
 import { hasDrawing, layoutPng, layoutSvg } from './layoutSvg';
 
@@ -46,7 +47,7 @@ export function SendTab({ job, client, settings, save, setSettings }: {
         setTimeout(() => URL.revokeObjectURL(url), 30000);
         setNote('Saved as ' + name);
       }
-      if (kind === 'quote' && job.status === 'Draft') save({ status: 'Sent' });
+      if (kind === 'quote' && job.status === 'Draft') save(statusPatch(job, 'Sent'));
     } catch (e) {
       setNote("Couldn't make the PDF: " + ((e as Error).message || e));
     } finally { setBusy(false); }
@@ -74,7 +75,7 @@ export function SendTab({ job, client, settings, save, setSettings }: {
         <Label>Status</Label>
         <div className="flex flex-wrap gap-2">
           {STATUSES.map(s => (
-            <button key={s} onClick={() => save({ status: s })} className={`min-h-[44px] rounded-full px-3 text-sm ${job.status === s ? 'bg-mint-600 text-white' : 'bg-slate-100 text-slate-600'}`}>{s}</button>
+            <button key={s} onClick={() => save(statusPatch(job, s))} className={`min-h-[44px] rounded-full px-3 text-sm ${job.status === s ? 'bg-mint-600 text-white' : 'bg-slate-100 text-slate-600'}`}>{s}</button>
           ))}
         </div>
         <p className="text-xs text-slate-500">Invoices show the deposit as received once the job is Deposit Paid.</p>

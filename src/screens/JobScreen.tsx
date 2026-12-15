@@ -9,7 +9,7 @@ import { Render3D } from '../render3d/Render3D';
 import { SendTab } from '../send/SendTab';
 import { Card, Label, Segmented, Btn, money } from '../ui';
 
-type Tab = 'draw' | 'slabs' | 'render' | 'pricing' | 'send' | 'details';
+export type Tab = 'draw' | 'slabs' | 'render' | 'pricing' | 'send' | 'details';
 // Draw and Layout share one drawing tool (the iframe), so switching keeps its state and undo history.
 const onCanvas = (t: Tab) => t === 'draw' || t === 'slabs';
 // Draw, Layout and 3D fill the screen below the step bar; the page itself never scrolls there.
@@ -19,9 +19,9 @@ const STEPS: { v: Tab; short: string }[] = [
 ];
 const STATUSES: JobStatus[] = ['Draft', 'Sent', 'Approved', 'Deposit Paid', 'Paid in Full', 'Overdue'];
 
-export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) {
+export function JobScreen({ jobId, back, startTab = 'draw', backLabel = 'Jobs' }: { jobId: string; back: () => void; startTab?: Tab; backLabel?: string }) {
   const { jobs, clients, settings, saveJob, saveClient, deleteJob, setSettings } = useStore();
-  const [tab, setTab] = useState<Tab>('draw');
+  const [tab, setTab] = useState<Tab>(startTab);
   const [confirmDelete, setConfirmDelete] = useState(false);
   // Inside a job the iPhone layout goes full-screen on every step (see .app-header in index.css),
   // so the step bar sits in the same place throughout.
@@ -54,9 +54,9 @@ export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) 
           Undo / Redo float on the canvas itself, on Draw and Layout. */}
       <div className="bleed safe-top sticky top-0 z-10 border-b border-line bg-white/95 backdrop-blur">
         <div className="mx-auto flex min-h-[52px] max-w-7xl items-center gap-0.5 px-1 py-1 sm:gap-3 sm:px-4">
-        <button onClick={back} aria-label="Back to jobs" className="grid shrink-0 place-items-center rounded-xl text-xl text-mint-700 sm:hidden">←</button>
+        <button onClick={back} aria-label={`Back to ${backLabel.toLowerCase()}`} className="grid shrink-0 place-items-center rounded-xl text-xl text-mint-700 sm:hidden">←</button>
         <div className="hidden min-w-0 shrink sm:block">
-          <button onClick={back} className="text-sm font-medium text-mint-700" style={{ minHeight: 0 }}>← Jobs</button>
+          <button onClick={back} className="text-sm font-medium text-mint-700" style={{ minHeight: 0 }}>← {backLabel}</button>
           <div className="truncate font-display text-lg font-semibold leading-tight">{job.title}</div>
           <div className="truncate text-xs text-slate-500">{client?.name}</div>
         </div>
