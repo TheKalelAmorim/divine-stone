@@ -1,0 +1,11 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Light mode only (CLAUDE.md §3); 44px tap targets. */
+:root { color-scheme: light; }
+html, body, #root { height: 100%; }
+body { margin: 0; overflow: hidden; background: #F8FAFC; color: #0F172A; font-family: Inter, system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+:where(button, input, select):focus-visible { outline: 2px solid #059669; outline-offset: 2px; }
+#options::-webkit-scrollbar { display: none; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
