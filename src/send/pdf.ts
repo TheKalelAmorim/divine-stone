@@ -1,9 +1,10 @@
 // The client document as a one-page (letter) PDF, drawn from the same DocModel as the preview.
 import { jsPDF } from 'jspdf';
+import { BRAND } from '../brand';
 import { DocModel, PAYMENT_METHODS, VALID_DAYS } from './doc';
 
 const INK: [number, number, number] = [15, 23, 42], MUTED: [number, number, number] = [100, 116, 139];
-const LINE: [number, number, number] = [226, 232, 240], MINT: [number, number, number] = [5, 150, 105];
+const LINE: [number, number, number] = [226, 232, 240], MINT: [number, number, number] = BRAND.pdfColor;
 const usd = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 function imgSize(url: string): Promise<{ w: number; h: number }> {

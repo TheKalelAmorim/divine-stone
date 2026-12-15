@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { BRAND } from '../brand';
 import { useStore } from '../store';
 import { Settings, VendorB, ByStone, EDGE_LABELS, FINISHED_EDGES, Material, StoneType, STONE_GROUPS, STONE_TYPES, THICKNESS_LABEL, ThicknessMm, thicknessOptions, jobThickness } from '../types';
 import { uid } from '../seed';
@@ -23,8 +24,8 @@ export function SettingsScreen() {
       </div>
       <CloudCard />
       <BusinessCard s={s} set={set} />
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card>
+      <div className={`grid gap-4 ${BRAND.slabCutters ? 'lg:grid-cols-3' : 'lg:grid-cols-2'}`}>
+        {BRAND.slabCutters && <Card>
           <input id="va-name" value={A.name} onChange={e => set({ vendorA: { ...A, name: e.target.value } })} className="mb-2 w-full rounded-lg border border-line px-3 py-2 font-semibold" />
           <p className="mb-2 text-xs text-slate-500">Cuts and fabricates only. Your installer always installs.</p>
           <Label>Cutting, per slab (blade only)</Label>
@@ -42,7 +43,7 @@ export function SettingsScreen() {
           <div className="mt-3"><Label>Add-ons</Label></div>
           {([['templateTransfer', 'Template transfer (per job)'], ['veinMatchPerSlab', 'Vein matching (per slab)'], ['renderingPerSlab', '3D rendering (per slab)']] as const).map(([k, l]) =>
             <Row key={k} label={l}><NumInput prefix="$" value={A[k]} onChange={v => set({ vendorA: { ...A, [k]: v } })} /></Row>)}
-        </Card>
+        </Card>}
 
         <GmpCard B={B} set={vendorB => set({ vendorB })} />
 
@@ -121,7 +122,7 @@ function BusinessCard({ s, set }: { s: Settings; set: (p: Partial<Settings>) => 
       <Label>Your business (on quotes and invoices)</Label>
       <div className="grid gap-3 sm:grid-cols-3">{field('phone', 'Phone', 'tel')}{field('email', 'Email', 'email')}{field('address', 'Address')}</div>
       <div className="flex flex-wrap items-center gap-3">
-        {b.logo ? <img src={b.logo} alt="Your logo" className="h-12 w-auto max-w-[180px] rounded border border-line object-contain p-1" /> : <span className="text-sm text-slate-500">Using the Divine Stone Concepts logo.</span>}
+        {b.logo ? <img src={b.logo} alt="Your logo" className="h-12 w-auto max-w-[180px] rounded border border-line object-contain p-1" /> : <span className="text-sm text-slate-500">Using the {BRAND.name} logo.</span>}
         <label className="cursor-pointer rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-700">
           {b.logo ? 'Change logo' : 'Use a different logo'}<input type="file" accept="image/*" className="hidden" onChange={e => pickLogo(e.target.files?.[0])} />
         </label>

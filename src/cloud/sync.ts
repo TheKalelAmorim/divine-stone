@@ -9,6 +9,7 @@
 // job (sample jobs, mostly), and everything only on this device is uploaded. So the jobs already
 // on a phone or computer are kept, whichever signs in first.
 import { Client, Job, Settings } from '../types';
+import { BRAND } from '../brand';
 import { defaultSettings, seedData } from '../seed';
 import { Cloud, CloudError, Row } from './api';
 import { packImages, sha256, unpackImages } from './images';
@@ -18,7 +19,7 @@ type Kind = 'job' | 'client' | 'settings';
 interface Rec { key: string; kind: Kind; id: string; obj: unknown }
 interface Meta { uid: string; cursor: string; fp: Record<string, string>; at: Record<string, string>; up: string[] }
 
-const META = 'dsc-cloud-meta';
+const META = BRAND.prefix + '-cloud-meta';
 const keyOf = (kind: Kind, id: string) => kind + ':' + id;
 
 function records(d: Data): Map<string, Rec> {

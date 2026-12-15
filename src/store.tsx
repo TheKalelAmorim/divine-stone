@@ -1,10 +1,11 @@
 import { createContext, useContext, useEffect, useRef, useState, ReactNode } from 'react';
+import { BRAND } from './brand';
 import { Settings, Job, Client, VendorB, FINISHED_EDGES } from './types';
 import { defaultSettings, defaultVendorB, seedData } from './seed';
 import { useCloud, CloudState } from './cloud/useCloud';
 
 interface Data { settings: Settings; clients: Client[]; jobs: Job[] }
-const KEY = 'divine-stone:v2'; // v2: jobs carry DSC Quoting drawings
+const KEY = BRAND.storeKey; // v2: jobs carry DSC Quoting drawings
 
 /** Old saves: swap placeholder vendor names / pre-price-sheet rates for the current ones. */
 function upgrade(d: Data): Data {
@@ -16,6 +17,8 @@ function upgrade(d: Data): Data {
   if (!(d.settings.vendorB as Partial<VendorB>).fabSqft) d.settings.vendorB = defaultVendorB(d.settings.vendorB.name);
   // New edge profiles: rates start at $0 (not known yet).
   FINISHED_EDGES.forEach(e => { d.settings.vendorA.edgeLF[e] ??= 0; });
+  // The GMP edition has no Slab Cutters: any job set to them goes to GMP (fabricate + install).
+  if (!BRAND.slabCutters) d.jobs = d.jobs.map(j => j.pricing.vendor === 'A' ? { ...j, pricing: { ...j.pricing, vendor: 'B', fabOnly: false } } : j);
   return d;
 }
 function loadLocal(): Data | null {
@@ -25,7 +28,7 @@ function loadLocal(): Data | null {
 
 // Saved in IndexedDB: localStorage holds only ~5 MB, and a few slab photos (about 1.5 MB per slab)
 // filled it, so layouts with photos stopped saving. IndexedDB holds hundreds of MB.
-const DB = 'divine-stone', STORE = 'kv';
+const DB = BRAND.dbName, STORE = 'kv';
 function db(): Promise<IDBDatabase> {
   return new Promise((res, rej) => {
     const r = indexedDB.open(DB, 1);
@@ -42,7 +45,7 @@ async function idbSet(v: Data): Promise<void> {
   return new Promise((res, rej) => { const t = d.transaction(STORE, 'readwrite'); t.objectStore(STORE).put(v, KEY); t.oncomplete = () => res(); t.onerror = t.onabort = () => rej(t.error); });
 }
 
-export function fresh(): Data { const settings = defaultSettings(); return { settings, ...seedData(settings) }; }
+export function fresh(): Data { const settings = defaultSettings(); return upgrade({ settings, ...seedData(settings) }); }
 
 interface Store extends Data {
   setSettings: (s: Settings) => void;

@@ -1,4 +1,5 @@
 import { Settings, Job, Client, Piece, Side, EdgeProfile, Pricing, CutoutType, DscData, VendorB, FINISHED_EDGES } from './types';
+import { BRAND } from './brand';
 import { takeoff } from './geometry';
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
@@ -59,7 +60,7 @@ export const piece = (name: string, x: number, y: number, w: number, d: number,
 });
 
 export const newPricing = (s: Settings): Pricing => ({
-  vendor: 'A', fabOnly: true, materialId: s.materials[0].id, slabOverride: null, includeTearOut: false, tearOutSqFt: null,
+  vendor: BRAND.slabCutters ? 'A' : 'B', fabOnly: BRAND.slabCutters, materialId: s.materials[0].id, slabOverride: null, includeTearOut: false, tearOutSqFt: null,
   markups: { material: { mode: 'pct', value: 20 }, fabrication: { mode: 'pct', value: s.defaultMarkupPct }, installer: { mode: 'pct', value: s.defaultMarkupPct } },
   ancillary: [], addOns: { templateTransfer: false, veinMatch: false, rendering: false },
 });

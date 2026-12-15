@@ -3,13 +3,15 @@
 // "anon" key are not secrets: each person only reaches their own rows (row level
 // security in supabase/cloud-sync.sql).
 
+import { BRAND } from '../brand';
 export interface CloudConfig { url: string; anonKey: string }
 export interface Session { access_token: string; refresh_token: string; expires_at: number; user: { id: string; email: string } }
 export interface Row { owner_id?: string; kind: string; id: string; data: unknown; deleted: boolean; updated_at: string; server_at?: string }
 
 /** Built in once the Supabase project exists, so every device connects with no typing. */
 export const BUILT_IN: CloudConfig = { url: 'https://yavjqxowsknsyqsgfskf.supabase.co', anonKey: 'sb_publishable_oa4agvWtoIGbu9kuiQvjNw_r_dDo7mW' };
-const CFG = 'dsc-cloud-config', SES = 'dsc-cloud-session';
+const CFG = BRAND.prefix + '-cloud-config', SES = BRAND.prefix + '-cloud-session';
+const TABLE = BRAND.cloudTable;
 export const BUCKET = 'photos';
 
 export function normalizeUrl(u: string) {
@@ -91,7 +93,7 @@ export class Cloud {
     const out: Row[] = [];
     let cur = since;
     for (;;) {
-      const q = `/rest/v1/dsc_records?select=kind,id,data,deleted,updated_at,server_at&order=server_at.asc&limit=200${cur ? '&server_at=gt.' + encodeURIComponent(cur) : ''}`;
+      const q = `/rest/v1/${TABLE}?select=kind,id,data,deleted,updated_at,server_at&order=server_at.asc&limit=200${cur ? '&server_at=gt.' + encodeURIComponent(cur) : ''}`;
       const rows: Row[] = await (await this.call(q)).json();
       out.push(...rows);
       if (rows.length < 200) return out;
@@ -100,7 +102,7 @@ export class Cloud {
   }
   async upsert(rows: Row[]) {
     const uid = this.session!.user.id;
-    await this.call('/rest/v1/dsc_records?on_conflict=owner_id,kind,id', {
+    await this.call(`/rest/v1/${TABLE}?on_conflict=owner_id,kind,id`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
       body: JSON.stringify(rows.map(r => ({ ...r, owner_id: uid }))),
     });

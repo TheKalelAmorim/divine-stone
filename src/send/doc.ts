@@ -3,11 +3,11 @@
 // (DocPreview) and as a PDF (pdf.ts), so the two always match.
 import { Client, Job, Settings, THICKNESS_LABEL, jobThickness } from '../types';
 import { quoteFor } from '../lib/pricingEngine';
-import { LOGO } from '../brand';
+import { LOGO, BRAND } from '../brand';
 
 export type DocKind = 'quote' | 'invoice' | 'layout';
 export const DOC_TITLE: Record<DocKind, string> = { quote: 'Quote', invoice: 'Invoice', layout: 'Layout' };
-export const COMPANY = 'Divine Stone Concepts';
+export const COMPANY = BRAND.name;
 export const PAYMENT_METHODS = 'Zelle, check, card or cash';
 export const VALID_DAYS = 30;
 

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { BRAND } from '../brand';
 import { Job, Settings, Pricing, AncillaryLine, Markup, THICKNESS_LABEL, ThicknessMm, thicknessOptions, jobThickness } from '../types';
 import { quoteFor, jobSlabs, gmpMeasuredSqFt } from '../lib/pricingEngine';
 import { uid } from '../seed';
@@ -31,7 +32,7 @@ export function PricingPanel({ job, settings, onChange }: { job: Job; settings: 
     { vendor: 'B', fabOnly: false, title: settings.vendorB.name, sub: 'They fabricate + install' },
     { vendor: 'B', fabOnly: true, title: settings.vendorB.name, sub: `Fab only · ${settings.installer.name} installs` },
   ];
-  const priced = options.map(o => ({ ...o, q: quoteFor(job, settings, { ...pr, vendor: o.vendor, fabOnly: o.fabOnly }) }));
+  const priced = options.filter(o => BRAND.slabCutters || o.vendor !== 'A').map(o => ({ ...o, q: quoteFor(job, settings, { ...pr, vendor: o.vendor, fabOnly: o.fabOnly }) }));
   const best = Math.max(...priced.map(o => o.q.profit));
 
   const setLine = (l: AncillaryLine) => set({ ancillary: pr.ancillary.map(x => (x.id === l.id ? l : x)) });

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MARK } from './brand';
+import { MARK, BRAND } from './brand';
 import { StoreProvider, useStore } from './store';
 import { JobsList } from './screens/JobsList';
 import { JobScreen } from './screens/JobScreen';
@@ -25,7 +25,7 @@ function Shell() {
           <button className="flex min-w-0 items-center gap-2.5" onClick={() => setView({ name: 'jobs' })}>
             <Mark />
             <span className="min-w-0 text-left leading-tight">
-              <span className="block truncate whitespace-nowrap font-display text-[15px] font-semibold tracking-tight">Divine Stone Concepts</span>
+              <span className="block truncate whitespace-nowrap font-display text-[15px] font-semibold tracking-tight">{BRAND.name}</span>
               <span className="hidden text-[11px] uppercase tracking-[.14em] text-slate-500 sm:block">Operations</span>
             </span>
           </button>
