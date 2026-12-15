@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Job, JobStatus, THICKNESS_LABEL, jobThickness } from '../types';
 import { ClientFields } from './ClientsScreen';
+import { installDate, withInstallDate } from '../lib/quotes';
 import { useStore } from '../store';
 import { quoteFor } from '../lib/pricingEngine';
 import { DscQuoting } from './DscQuoting';
@@ -75,6 +76,11 @@ export function JobScreen({ jobId, back, startTab = 'draw', backLabel = 'Jobs' }
           <Card className="space-y-3">
             <Label>Job</Label>
             <input id="job-title" value={job.title} onChange={e => save({ title: e.target.value })} className="w-full rounded-xl border border-line px-3 py-2.5 font-semibold" />
+            <label className="block">
+              <Label>Installation date</Label>
+              <input id="install-date" type="date" value={installDate(job) ?? ''} onChange={e => save(withInstallDate(job, e.target.value))}
+                className="w-full rounded-xl border border-line bg-white px-3 py-2.5" />
+            </label>
             <div>
               <Label>Notes</Label>
               <textarea id="job-notes" value={job.notes} rows={4} onChange={e => save({ notes: e.target.value })} className="w-full rounded-xl border border-line px-3 py-2.5" placeholder="Site access, cabinet install date, client preferences…" />

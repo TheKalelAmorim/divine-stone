@@ -2,21 +2,16 @@ import { useState } from 'react';
 import { useStore } from '../store';
 import { quoteFor } from '../lib/pricingEngine';
 import { uid, blankJob } from '../seed';
+import { jobMoney } from '../lib/quotes';
 import { Client, Job, Settings, REFERRALS, Referral } from '../types';
 import { Card, Btn, Label, StatusPill, money } from '../ui';
 import { LayoutThumb } from './LayoutThumb';
 
 const field = 'block w-full min-w-0 rounded-xl border border-line px-3 py-2.5 text-base';
 
-/** What a job is worth and what has come in, from its status (50% deposit, 50% at installation). */
-function jobMoney(j: Job, s: Settings) {
-  const total = quoteFor(j, s).totalPrice;
-  const paid = j.status === 'Paid in Full' ? total : j.status === 'Deposit Paid' ? Math.round(total / 2 * 100) / 100 : 0;
-  const owed = j.status === 'Approved' || j.status === 'Deposit Paid' || j.status === 'Overdue' ? total - paid : 0;
-  return { total, paid, owed };
-}
+const moneyOf = (j: Job, s: Settings) => jobMoney(quoteFor(j, s).totalPrice, j.status);
 function totals(jobs: Job[], s: Settings) {
-  return jobs.reduce((a, j) => { const m = jobMoney(j, s); return { total: a.total + m.total, paid: a.paid + m.paid, owed: a.owed + m.owed }; }, { total: 0, paid: 0, owed: 0 });
+  return jobs.reduce((a, j) => { const m = moneyOf(j, s); return { total: a.total + m.total, paid: a.paid + m.paid, owed: a.owed + m.owed }; }, { total: 0, paid: 0, owed: 0 });
 }
 
 /** A client's contact details, referral source and notes (used here and on a job's Details step). */
@@ -110,7 +105,7 @@ export function ClientsScreen({ openJob, clientId, setClientId }: { openJob: (id
                 <div className="text-xs text-slate-500">{j.createdAt}</div>
               </div>
               <div className="text-right">
-                <div className="font-semibold tabular-nums">{money(jobMoney(j, settings).total)}</div>
+                <div className="font-semibold tabular-nums">{money(moneyOf(j, settings).total)}</div>
                 <StatusPill s={j.status} />
               </div>
             </button>

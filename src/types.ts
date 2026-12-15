@@ -142,4 +142,6 @@ export interface Job {
   docNo?: number;
   /** The day the quote was first sent (ISO date). */
   sentAt?: string;
+  /** The day the client approved (ISO date): counts toward that month's revenue. */
+  approvedAt?: string;
 }

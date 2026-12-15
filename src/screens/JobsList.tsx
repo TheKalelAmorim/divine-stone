@@ -7,9 +7,9 @@ import { LayoutThumb } from './LayoutThumb';
 
 const PHASE_LABEL: Record<string, string> = { estimate: 'Estimate', waiting: 'Waiting', templating: 'Templating', fabrication: 'Fabrication', installation: 'Install' };
 
-export function JobsList({ open }: { open: (id: string) => void }) {
+export function JobsList({ open, startAdding = false }: { open: (id: string) => void; startAdding?: boolean }) {
   const { jobs, clients, settings, saveJob, saveClient } = useStore();
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(startAdding);
   const [title, setTitle] = useState('');
   const [clientId, setClientId] = useState('new');
   const [clientName, setClientName] = useState('');

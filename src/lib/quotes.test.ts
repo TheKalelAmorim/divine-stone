@@ -7,9 +7,10 @@ const day = (s: string) => new Date(s + 'T12:00:00');
 
 describe('quotes', () => {
   it('remembers the first day a quote was sent', () => {
-    expect(statusPatch(job({}), 'Sent', day('2026-12-10'))).toEqual({ status: 'Sent', sentAt: '2026-12-10' });
-    expect(statusPatch(job({ sentAt: '2026-12-02' }), 'Sent', day('2026-12-10'))).toEqual({ status: 'Sent' });
-    expect(statusPatch(job({}), 'Approved')).toEqual({ status: 'Approved' });
+    expect(statusPatch(job({}), 'Sent', day('2026-12-10'))).toEqual({ status: 'Sent', sentAt: '2026-12-10', approvedAt: undefined });
+    expect(statusPatch(job({ sentAt: '2026-12-02' }), 'Sent', day('2026-12-10'))).toEqual({ status: 'Sent', approvedAt: undefined });
+    expect(statusPatch(job({}), 'Approved', day('2026-12-12'))).toEqual({ status: 'Approved', approvedAt: '2026-12-12' });
+    expect(statusPatch(job({ approvedAt: '2026-12-01' }), 'Paid in Full', day('2026-12-20'))).toEqual({ status: 'Paid in Full' });
   });
   it('counts the 30 days from sending', () => {
     expect(daysLeft(job({ status: 'Sent', sentAt: '2026-12-01' }), day('2026-12-01'))).toBe(30);
