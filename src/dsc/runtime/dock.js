@@ -38,7 +38,7 @@
     $('dockHandle').setAttribute('aria-label', on ? 'Show tools (edit mode)' : 'Hide tools (move mode)');
     try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (_) {}
     if (on) { S.sel = null; S.hover = null; }
-    if (!quiet && was !== on) flash(on ? 'Move mode · swipe up to edit' : 'Edit mode');
+    if (!quiet && was !== on) flash(on ? 'Move' : 'Edit');
     if (frozen) draw(); else { resize(); draw(); }   // mid-slide the canvas keeps its tall size
   }
 

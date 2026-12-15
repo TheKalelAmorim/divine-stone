@@ -35,7 +35,7 @@
   // zoom buttons are gone (pinch or double-tap-and-drag instead); kept hidden for the tool's code
   $('zOut').hidden = true; $('zIn').hidden = true;
   var fitCtl = document.createElement('div'); fitCtl.id = 'fitCtl'; fitCtl.className = 'floatCtl';
-  $('btnFit').innerHTML = ICON.fit + '<span>Fit</span>'; $('btnFit').setAttribute('aria-label', 'Fit all pieces on screen');
+  $('btnFit').innerHTML = ICON.fit; $('btnFit').setAttribute('aria-label', 'Fit all pieces on screen');
   fitCtl.appendChild($('btnFit'));
   stage.appendChild(fitCtl);
 

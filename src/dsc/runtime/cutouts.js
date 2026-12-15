@@ -263,21 +263,20 @@
     var round = co.shape === 'round';
     var p = presetOf(co.preset) || {};
     panel.innerHTML = '<div class="coHead"><b>' + (p.label || 'Cutout') + '</b><button type="button" class="coX" aria-label="Done">✕</button></div>'
-      + '<label class="coF wide"><span>Type (for pricing)</span><select id="coType">' + TYPES.map(function (t) {
+      + '<label class="coF wide"><span>Type</span><select id="coType">' + TYPES.map(function (t) {
         return '<option value="' + t[0] + '"' + (t[0] === co.type ? ' selected' : '') + '>' + t[1] + '</option>'; }).join('') + '</select></label>'
       + '<div class="coSeg" role="group" aria-label="Shape">' + [['rect', 'Rectangle'], ['oval', 'Oval'], ['round', 'Round']].map(function (sh) {
         return '<button type="button" data-shape="' + sh[0] + '" class="' + (co.shape === sh[0] ? 'on' : '') + '">' + sh[1] + '</button>'; }).join('') + '</div>'
       + '<div class="coRow">' + (round ? field('coW', 'Diameter', fmtIn(co.w))
           : field('coW', 'Width', fmtIn(co.w)) + field('coD', 'Length', fmtIn(co.d))) + '</div>'
-      + '<div class="coRow">' + (co.shape === 'rect' ? field('coR', 'Corner radius', fmtIn(co.r || 0), '0 = sharp') : '')
-          + (SINKS[co.type] ? field('coB', 'Basin depth', fmtIn(co.basin || 0)) : '') + '</div>'
-      + '<div class="coSub">Position</div>'
+      + '<div class="coRow">' + (co.shape === 'rect' ? field('coR', 'Radius', fmtIn(co.r || 0)) : '')
+          + (SINKS[co.type] ? field('coB', 'Depth', fmtIn(co.basin || 0)) : '') + '</div>'
       + '<div class="coRow">'
-          + (ed.uNeg !== null ? field('coU', 'Centreline from ' + screenDirName({ x: -ed.ax.u.x, y: -ed.ax.u.y }, 'end'), fmtIn(ed.uNeg)) : '')
-          + (sb ? field('coV', sb.known ? 'Front edge to ' + (SINKS[co.type] ? 'sink' : 'cutout')
-                : 'Setback from ' + screenDirName({ x: ed.ax.v.x * sb.side, y: ed.ax.v.y * sb.side }, 'edge'), fmtIn(Math.max(0, sb.value))) : '')
+          + (ed.uNeg !== null ? field('coU', 'From ' + screenDirName({ x: -ed.ax.u.x, y: -ed.ax.u.y }, 'end'), fmtIn(ed.uNeg)) : '')
+          + (sb ? field('coV', sb.known ? 'From front'
+                : 'From ' + screenDirName({ x: ed.ax.v.x * sb.side, y: ed.ax.v.y * sb.side }, 'edge'), fmtIn(Math.max(0, sb.value))) : '')
       + '</div>'
-      + '<div class="coActions"><button type="button" id="coRot">Rotate 90°</button><button type="button" id="coCenter">Center across</button>'
+      + '<div class="coActions"><button type="button" id="coRot">Rotate</button><button type="button" id="coCenter">Center</button>'
       + '<button type="button" id="coDel" class="danger">Delete</button><button type="button" id="coDone" class="primary">Done</button></div>';
     if (!panel.classList.contains('on')) openedAt = Date.now();
     panel.classList.add('on'); placePanel();

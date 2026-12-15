@@ -1,12 +1,12 @@
-// Drawing toolbar, four top-level tools. Every existing tool keeps its behaviour; this only
-// moves it into a hierarchy (the tool's own buttons stay in the page, hidden, and are what the
-// new buttons press):
+// Drawing toolbar: one flat row of the bare essentials. Each button presses the tool's own
+// (hidden) button, so every tool keeps its behaviour:
 //
-//   Draw            Tops · Backsplash · Waterfall   (the normal run drawing; each new piece is
-//                                                    tagged with that role: pc.role) · Run/Poly
-//   Configurations  Bumps · Curves · Fillet · Offset · Cutouts   (each opens its own options row)
-//   Edges           Finished · Unfinished · Appliance · Mitered · Edge profile
-//   Transform       Rotate · Parallel · Align · Straighten · Depth · Units · Snapping
+//   Draw     Tops · Backsplash · Waterfall · Depth / Height   (each new piece is tagged pc.role)
+//   Edges    Finished · Unfinished · Appliance · Mitered · Profile
+//   Cutouts  ·  Curves (corner / arch)  ·  Bumps (length × width)  ·  Rotate
+//
+// Hidden but still in the page (bring one back by un-hiding it here): Fillet, Offset, Parallel,
+// Align, Straighten, the units toggle, Run/Poly, Draw by hand, bump Edit and every hint line.
 //
 // Roles: Backsplash and Waterfall are added from an edge: pick one, set its Height, tap a counter
 // edge — the piece appears 1" off that edge, as long as the edge and as tall as the height (the
@@ -30,27 +30,27 @@
   // ---------- top level ----------
   ['tRect', 'tBump', 'tCurve', 'tFillet', 'tOffset', 'tEdge', 'tCutout'].forEach(function (id) { if ($(id)) $(id).classList.add('tbHidden'); });
   var G = {
-    draw: btn('gDraw', 'Draw', 'Draw tops, backsplashes and waterfalls'),
-    config: btn('gConfig', 'Configurations', 'Bumps, curves, fillets, offsets and cutouts'),
-    edges: btn('gEdges', 'Edges', 'Finished, unfinished, appliance and mitered edges; edge profile'),
-    transform: btn('gTransform', 'Transform', 'Rotate, parallel, align, straighten; depth, units, snapping'),
+    draw: btn('gDraw', 'Draw'),
+    edges: btn('gEdges', 'Edges'),
+    cutout: btn('gCutout', 'Cutouts'),
+    curve: btn('gCurve', 'Curves'),
+    bump: btn('gBump', 'Bumps'),
+    rotate: btn('gRotate', 'Rotate'),
   };
-  mainBar.insertBefore(G.transform, mainBar.firstChild);
-  mainBar.insertBefore(G.edges, G.transform);
-  mainBar.insertBefore(G.config, G.edges);
-  mainBar.insertBefore(G.draw, G.config);
+  var first = mainBar.firstChild;
+  Object.keys(G).forEach(function (k) { mainBar.insertBefore(G[k], first); });
 
   // ---------- second-level rows ----------
   function row(id) { var r = el('div', { id: id, class: 'toolbar groupBar' }); return r; }
-  var drawBar = row('drawGroupBar'), cfgBar = row('configGroupBar'), trBar = row('transformGroupBar');
-  mainBar.insertAdjacentElement('afterend', trBar);
-  mainBar.insertAdjacentElement('afterend', cfgBar);
+  var drawBar = row('drawGroupBar');
   mainBar.insertAdjacentElement('afterend', drawBar);
 
   // Draw: roles, then the existing Run / Poly method button, then the quick splash estimate
   var ROLES = [['counter', 'Tops'], ['backsplash', 'Backsplash'], ['waterfall', 'Waterfall']];
   ROLES.forEach(function (r) { var b = btn('role-' + r[0], r[1], 'Draw ' + r[1].toLowerCase() + ' pieces'); b.dataset.role = r[0]; drawBar.appendChild(b); });
-  var hLbl = el('label', { class: 'subField roleH' }, '<span class="dimLabel">Height (in)</span><input id="roleH" type="text" inputmode="decimal" autocomplete="off">');
+  var depthLbl = $('depth') && $('depth').closest('label');
+  if (depthLbl) { depthLbl.classList.add('roleDepth'); var dl = depthLbl.querySelector('.dimLabel'); if (dl) dl.textContent = 'Depth'; drawBar.appendChild(depthLbl); }
+  var hLbl = el('label', { class: 'subField roleH' }, '<span class="dimLabel">Height</span><input id="roleH" type="text" inputmode="decimal" autocomplete="off">');
   drawBar.appendChild(hLbl);
   var handBtn = btn('roleHand', 'Draw by hand', 'Draw it as a run instead of from an edge');
   handBtn.classList.add('roleHand'); drawBar.appendChild(handBtn);
@@ -64,36 +64,28 @@
   if (splashH) splashH.querySelector('.dimLabel').textContent = 'ht (in)';
   function legacySplash() { return (+($('bsLf') && $('bsLf').value) || 0) > 0; }
 
-  // Configurations: proxies for the tools' own (hidden) buttons; each then shows its options row
-  var CFG = [['tBump', 'Bumps'], ['tCurve', 'Curves'], ['tFillet', 'Fillet'], ['tOffset', 'Offset'], ['tCutout', 'Cutouts']];
-  var CFG_TOOL = { tBump: 'bump', tCurve: 'curve', tFillet: 'fillet', tOffset: 'offset', tCutout: 'cutout' };
-  var lastCfg = 'tBump';
-  CFG.forEach(function (c) { var b = btn('c-' + c[0], c[1]); b.dataset.tool = c[0]; cfgBar.appendChild(b); });
-  ['bumpSubBar', 'curveSubBar', 'filletSubBar', 'offsetSubBar'].forEach(function (id) { if ($(id)) $(id).classList.add('lvl3'); });
-
-  // Transform: the rotate family (moved), then Depth, Units, Snapping
-  var ROT = { mRotateFree: 'rotate', mRotateParallel: 'parallel', mRotateAlign: 'align', mRotateStraighten: 'straighten' };
-  var lastRot = 'rotate';
-  Object.keys(ROT).forEach(function (id) {
-    var b = $(id); if (!b) return;
-    trBar.appendChild(b);
-    b.onclick = function () { lastRot = ROT[id]; if (!(S.tool === 'rotate' && S.rotateMode === ROT[id])) setRotateMode(ROT[id]); };
-  });
-  var depthLbl = $('depth') && $('depth').closest('label'); if (depthLbl) trBar.appendChild(depthLbl);
-  if ($('tUnits')) trBar.appendChild($('tUnits'));
+  // Hidden extras (see the top of this file)
+  ['tCurve', 'mBump', 'mCurve', 'mBumpEdit', 'mRotateFree', 'mRotateParallel', 'mRotateAlign', 'mRotateStraighten', 'tUnits', 'mApex', 'roleHand', 'mDrawMode']
+    .forEach(function (id) { if ($(id)) $(id).classList.add('tbHidden'); });
+  // Short labels on the options rows
+  [['mCurveCorner', 'Corner'], ['mCurveArch', 'Arch']].forEach(function (x) { if ($(x[0])) $(x[0]).textContent = x[1]; });
+  document.querySelectorAll('#curveSubBar .dimLabel').forEach(function (l) { l.textContent = l.textContent.replace(/\s*\(in\)/, ''); });
+  if ($('miterHeightLabel')) $('miterHeightLabel').textContent = 'Height';
   // Snap: a floating button on the canvas, top right (styled like Fit and Undo); tap to cycle
   // Both > Edges > Corners > Off.
   if ($('tMagnet') && $('stage')) {
     var snapCtl = document.createElement('div'); snapCtl.id = 'snapCtl'; snapCtl.className = 'floatCtl';
     snapCtl.appendChild($('tMagnet')); $('stage').appendChild(snapCtl);
     var MAG_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v8a6 6 0 0 0 12 0V3"/><path d="M6 7h4M14 7h4"/></svg>';
-    var MAG_TXT = { both: 'Snap', edge: 'Snap: edges', corner: 'Snap: corners', off: 'Snap off' };
     var prevMag = applyMagnetUI;
     applyMagnetUI = function () {
       prevMag.apply(this, arguments);
-      var b = $('tMagnet'); b.innerHTML = MAG_ICON + '<span>' + MAG_TXT[S.magnetMode] + '</span>';
-      b.setAttribute('aria-label', b.title);
+      var b = $('tMagnet'); b.innerHTML = MAG_ICON;
+      b.setAttribute('aria-label', S.magnetMode === 'off' ? 'Snap off' : 'Snap on');
+      b.setAttribute('aria-pressed', String(S.magnetMode !== 'off'));
     };
+    // Snap is just on / off (on = edges + corners)
+    $('tMagnet').onclick = function () { S.magnetMode = S.magnetMode === 'off' ? 'both' : 'off'; applyMagnetUI(); S.snapHits = null; refresh(); };
     applyMagnetUI();
   }
 
@@ -102,16 +94,14 @@
   if (eb && $('mEdgeFinished')) {
     eb.insertBefore($('mEdgeFinished'), eb.firstChild);
     var prof = $('edgeSel') && $('edgeSel').closest('label');
-    if (prof) { prof.querySelector('.dimLabel').textContent = 'Edge profile'; eb.appendChild(prof); }
+    if (prof) { prof.querySelector('.dimLabel').textContent = 'Profile'; eb.appendChild(prof); }
   }
 
   // ---------- which group is on ----------
   function group() {
     if (S.tool === 'rect') return 'draw';
-    if (S.tool === 'edge' && S.attachRole) return 'draw';
-    if (S.tool === 'rotate') return 'transform';
-    if (S.tool === 'edge') return 'edges';
-    return 'config';
+    if (S.tool === 'edge') return S.attachRole ? 'draw' : 'edges';
+    return S.tool;                                   // cutout · curve · bump · rotate
   }
   var counterDepth = null;
   function setRole(r) {
@@ -137,9 +127,11 @@
   }
 
   G.draw.onclick = function () { enterRole(); };
-  G.config.onclick = function () { S.attachRole = null; if (group() !== 'config') $(lastCfg).click(); };
   G.edges.onclick = function () { S.attachRole = null; if (S.tool !== 'edge') $('tEdge').click(); else syncToolUI(); };
-  G.transform.onclick = function () { S.attachRole = null; if (S.tool !== 'rotate') setRotateMode(lastRot); };
+  G.cutout.onclick = function () { S.attachRole = null; if (S.tool !== 'cutout') $('tCutout').click(); };
+  G.curve.onclick = function () { S.attachRole = null; if (S.tool !== 'curve') $('tCurve').click(); };
+  G.bump.onclick = function () { S.attachRole = null; if (S.tool !== 'bump') $('tBump').click(); if (S.bumpMode !== 'bump') setBumpMode('bump'); };
+  G.rotate.onclick = function () { S.attachRole = null; if (!(S.tool === 'rotate' && S.rotateMode === 'rotate')) setRotateMode('rotate'); };
   drawBar.addEventListener('click', function (e) {
     if (e.target.closest('#roleHand')) { byHand = !byHand; setRole(S.drawRole); return enterRole(); }
     var b = e.target.closest('button[data-role]'); if (!b) return;
@@ -155,11 +147,6 @@
     draw();
   });
   $('roleH').addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter') this.blur(); });
-  cfgBar.addEventListener('click', function (e) {
-    var b = e.target.closest('button[data-tool]'); if (!b) return;
-    lastCfg = b.dataset.tool;
-    if (S.tool !== CFG_TOOL[b.dataset.tool]) $(b.dataset.tool).click();
-  });
 
   var prevSync = syncToolUI;
   syncToolUI = function () {
@@ -173,15 +160,8 @@
     drawBar.classList.toggle('legacySplash', S.drawRole === 'backsplash' && legacySplash());
     Object.keys(G).forEach(function (k) { G[k].classList.toggle('on', k === g); G[k].setAttribute('aria-pressed', String(k === g)); });
     drawBar.classList.toggle('show', g === 'draw');
-    cfgBar.classList.toggle('show', g === 'config');
-    trBar.classList.toggle('show', g === 'transform');
     drawBar.querySelectorAll('button[data-role]').forEach(function (b) { b.classList.toggle('on', b.dataset.role === S.drawRole); });
 
-    cfgBar.querySelectorAll('button[data-tool]').forEach(function (b) { b.classList.toggle('on', S.tool === CFG_TOOL[b.dataset.tool]); });
-    if (g === 'draw' && S.drawRole !== 'counter') $('hint').textContent = byHand
-      ? (S.drawRole === 'backsplash' ? 'Draw the backsplash as a run along the wall edge — its width is the height.' : 'Draw the waterfall as a run off the end it drops from — its width is the drop.')
-      : (S.drawRole === 'backsplash' ? 'Set the height, then tap the wall edge of a counter — the backsplash appears 1" off it, as long as that edge.'
-        : 'Set the height, then tap the counter edge it drops from — the waterfall appears 1" off it and that edge turns Mitered.');
   };
 
   // ---------- adding a backsplash / waterfall from an edge (Edges › Mitered's doMiter) ----------
