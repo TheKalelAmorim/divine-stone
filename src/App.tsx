@@ -28,10 +28,6 @@ function Shell() {
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 py-2 gutter sm:py-3">
           <button className="flex min-w-0 items-center gap-2.5" aria-label={BRAND.name} onClick={() => setView({ name: 'home' })}>
             <Mark />
-            <span className="hidden min-w-0 text-left leading-tight sm:block">
-              <span className="block truncate whitespace-nowrap font-display text-[15px] font-semibold tracking-tight">{BRAND.name}</span>
-              <span className="hidden text-[11px] uppercase tracking-[.14em] text-slate-500 sm:block">Operations</span>
-            </span>
           </button>
           <nav className="flex shrink-0 gap-0.5 sm:gap-1">
             {nav.map(n => (
@@ -48,7 +44,7 @@ function Shell() {
       )}
       <main className="app-main mx-auto max-w-7xl py-3 gutter sm:py-5">
         {view.name === 'home' && <HomeScreen openJob={(id, step) => setView({ name: 'job', id, step, fromHome: true })}
-          go={to => setView(to === 'clients' ? { name: 'clients', id: null } : to === 'quotes' ? { name: 'quotes' } : { name: 'jobs' })} newQuote={() => setView({ name: 'jobs', adding: true })} />}
+          newQuote={() => setView({ name: 'jobs', adding: true })} />}
         {view.name === 'jobs' && <JobsList startAdding={view.adding} open={id => setView({ name: 'job', id })} />}
         {view.name === 'job' && <JobScreen jobId={view.id} startTab={view.step ?? (view.fromQuotes ? 'send' : 'draw')}
           backLabel={view.fromClient ? 'Client' : view.fromQuotes ? 'Quotes' : view.fromHome ? 'Home' : 'Jobs'}

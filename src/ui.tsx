@@ -73,3 +73,65 @@ export function ToolButton({ label, icon, onClick, disabled, divider }: { label:
 const svg = { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true };
 export const IconUndo = () => <svg {...svg}><path d="M9 14 4 9l5-5" /><path d="M4 9h11a5 5 0 0 1 0 10h-3" /></svg>;
 export const IconRedo = () => <svg {...svg}><path d="m15 14 5-5-5-5" /><path d="M20 9H9a5 5 0 0 0 0 10h3" /></svg>;
+
+/* ---------- Bare-bones page parts: every tab is built from these ---------- */
+
+/** Page title with an optional action on the right. */
+export const PageHead = ({ title, sub, action }: { title: string; sub?: string; action?: ReactNode }) => (
+  <div className="flex min-h-[52px] items-center justify-between gap-3">
+    <div className="min-w-0">
+      <h1 className="font-display text-xl font-semibold">{title}</h1>
+      {sub && <p className="text-sm text-slate-500">{sub}</p>}
+    </div>
+    {action}
+  </div>
+);
+
+/** A small grey heading above a list or group. */
+export const Section = ({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) => (
+  <section className="space-y-1.5">
+    <div className="flex min-h-11 items-end justify-between gap-2"><h2 className="pb-1 text-sm font-medium text-slate-500">{title}</h2>{action}</div>
+    {children}
+  </section>
+);
+
+/** A plain white list with hairline dividers. */
+export const List = ({ children, empty }: { children: ReactNode; empty?: string }) => {
+  const has = Array.isArray(children) ? children.some(Boolean) : !!children;
+  return has
+    ? <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-white">{children}</ul>
+    : <p className="py-2 text-sm text-slate-500">{empty ?? 'Nothing here.'}</p>;
+};
+
+/** One list row: title, a muted second line, something on the right. Tappable when onClick is given. */
+export function Row({ title, sub, right, onClick, id }: { title: ReactNode; sub?: ReactNode; right?: ReactNode; onClick?: () => void; id?: string }) {
+  const body = (
+    <>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate">{title}</span>
+        {sub && <span className="block truncate text-sm text-slate-500">{sub}</span>}
+      </span>
+      {right != null && <span className="shrink-0 text-right text-sm tabular-nums">{right}</span>}
+    </>
+  );
+  return (
+    <li id={id}>
+      {onClick
+        ? <button onClick={onClick} className="flex min-h-[52px] w-full items-center gap-3 px-4 py-2.5 text-left active:bg-slate-50">{body}</button>
+        : <div className="flex min-h-[52px] items-center gap-3 px-4 py-2.5">{body}</div>}
+    </li>
+  );
+}
+
+/** Labeled text box. */
+export function Field({ label, value, onChange, type = 'text', id, placeholder, autoComplete }: {
+  label: string; value: string; onChange: (v: string) => void; type?: string; id?: string; placeholder?: string; autoComplete?: string;
+}) {
+  return (
+    <label className="block">
+      <span className="mb-1 block text-sm text-slate-500">{label}</span>
+      <input id={id} type={type} value={value} placeholder={placeholder} autoComplete={autoComplete} onChange={e => onChange(e.target.value)}
+        className="block w-full min-w-0 rounded-xl border border-line bg-white px-3 py-2.5 text-base" />
+    </label>
+  );
+}

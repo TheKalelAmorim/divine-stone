@@ -3,7 +3,7 @@ import { BRAND } from '../brand';
 import { useStore } from '../store';
 import { Settings, VendorB, ByStone, EDGE_LABELS, FINISHED_EDGES, Material, StoneType, STONE_GROUPS, STONE_TYPES, THICKNESS_LABEL, ThicknessMm, thicknessOptions, jobThickness } from '../types';
 import { uid } from '../seed';
-import { Card, Label, NumInput, Btn } from '../ui';
+import { Card, Label, NumInput, Btn, PageHead } from '../ui';
 
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -17,17 +17,11 @@ export function SettingsScreen() {
   const A = s.vendorA, B = s.vendorB, I = s.installer;
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="font-display text-2xl font-semibold">Rates</h1>
-        <p className="text-sm text-slate-500">Your vendor rates. Every quote recalculates from these.</p>
-      </div>
-      <CloudCard />
-      <BusinessCard s={s} set={set} />
-      <div className={`grid gap-4 ${BRAND.slabCutters ? 'lg:grid-cols-3' : 'lg:grid-cols-2'}`}>
+    <div className="mx-auto max-w-2xl space-y-4 pb-8">
+      <PageHead title="Rates" />
+      <div className="space-y-4">
         {BRAND.slabCutters && <Card>
           <input id="va-name" value={A.name} onChange={e => set({ vendorA: { ...A, name: e.target.value } })} className="mb-2 w-full rounded-lg border border-line px-3 py-2 font-semibold" />
-          <p className="mb-2 text-xs text-slate-500">Cuts and fabricates only. Your installer always installs.</p>
           <Label>Cutting, per slab (blade only)</Label>
           {STONE_GROUPS.map(g => (
             <Row key={g[0]} label={g.join(', ')}>
@@ -35,7 +29,6 @@ export function SettingsScreen() {
             </Row>
           ))}
           <div className="mt-3"><Label>Edges, per linear foot</Label></div>
-          <p className="mb-1 text-xs text-slate-500">$0 means not known yet. Jobs using it get flagged.</p>
           {FINISHED_EDGES.map(e => <Row key={e} label={EDGE_LABELS[e]}><NumInput prefix="$" value={A.edgeLF[e]} onChange={v => set({ vendorA: { ...A, edgeLF: { ...A.edgeLF, [e]: v } } })} /></Row>)}
           <div className="mt-3"><Label>Cutouts, each</Label></div>
           {([['sinkCutout', 'Sink'], ['integratedSink', 'Integrated sink'], ['cooktopCutout', 'Cooktop'], ['outletHole', 'Outlet'], ['faucetHole', 'Faucet hole']] as const).map(([k, l]) =>
@@ -47,7 +40,7 @@ export function SettingsScreen() {
 
         <GmpCard B={B} set={vendorB => set({ vendorB })} />
 
-        <div className="space-y-4">
+        <>
           {BRAND.installer && <Card>
             <input id="inst-name" value={I.name} onChange={e => set({ installer: { ...I, name: e.target.value } })} className="mb-2 w-full rounded-lg border border-line px-3 py-2 font-semibold" />
             <Row label="Installation"><NumInput prefix="$" suffix="/sq ft" value={I.installRate} onChange={v => set({ installer: { ...I, installRate: v } })} /></Row>
@@ -58,7 +51,7 @@ export function SettingsScreen() {
             <Row label="Slab waste factor"><NumInput suffix="%" value={Math.round(s.wasteFactor * 100)} onChange={v => set({ wasteFactor: v / 100 })} /></Row>
             <Row label="Default markup"><NumInput suffix="%" value={s.defaultMarkupPct} onChange={v => set({ defaultMarkupPct: v })} /></Row>
           </Card>
-        </div>
+        </>
       </div>
 
       <Card>
@@ -86,12 +79,12 @@ export function SettingsScreen() {
         </div>
       </Card>
 
-      <Card className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-slate-600">Sample data: 3 example jobs and clients (not real people).</p>
-        {confirmReset ? (
-          <div className="flex gap-2"><Btn kind="danger" onClick={() => { reset(); setConfirmReset(false); }}>{cloud.email ? 'Erase everything on every device' : 'Erase everything and reload samples'}</Btn><Btn onClick={() => setConfirmReset(false)}>Cancel</Btn></div>
-        ) : <Btn onClick={() => setConfirmReset(true)}>Reset to sample data</Btn>}
-      </Card>
+      <BusinessCard s={s} set={set} />
+      <CloudCard />
+
+      {confirmReset ? (
+        <div className="flex flex-wrap gap-2"><Btn kind="danger" onClick={() => { reset(); setConfirmReset(false); }}>{cloud.email ? 'Erase everything on every device' : 'Erase everything and reload samples'}</Btn><Btn onClick={() => setConfirmReset(false)}>Cancel</Btn></div>
+      ) : <button onClick={() => setConfirmReset(true)} className="min-h-11 text-sm text-slate-500">Reset to sample data</button>}
     </div>
   );
 }
@@ -119,7 +112,7 @@ function BusinessCard({ s, set }: { s: Settings; set: (p: Partial<Settings>) => 
   );
   return (
     <Card className="space-y-3">
-      <Label>Your business (on quotes and invoices)</Label>
+      <Label>Your business</Label>
       <div className="grid gap-3 sm:grid-cols-3">{field('phone', 'Phone', 'tel')}{field('email', 'Email', 'email')}{field('address', 'Address')}</div>
       <div className="flex flex-wrap items-center gap-3">
         {b.logo ? <img src={b.logo} alt="Your logo" className="h-12 w-auto max-w-[180px] rounded border border-line object-contain p-1" /> : <span className="text-sm text-slate-500">Using the {BRAND.name} logo.</span>}
@@ -165,13 +158,11 @@ function GmpCard({ B, set }: { B: VendorB; set: (b: VendorB) => void }) {
   return (
     <Card>
       <input id="vb-name" value={B.name} onChange={e => put({ name: e.target.value })} className="mb-2 w-full rounded-lg border border-line px-3 py-2 font-semibold" />
-      <p className="mb-2 text-xs text-slate-500">Contractor price list. Material is not included: slabs are bought separately.</p>
       <Label>Fabrication &amp; installation, per sq ft</Label>
       <ByStoneRow label="Fabrication" r={B.fabSqft} onChange={fabSqft => put({ fabSqft })} />
       {num('installSqft', 'Installation')}
       {num('pureWhiteSqft', 'Pure White quartz (fab + install)')}
       <div className="mt-3"><Label>Finished edges, per linear foot</Label></div>
-      <p className="mb-1 text-xs text-slate-500">Eased / square / 1/4 round is included.</p>
       {FINISHED_EDGES.filter(e => e !== 'flat_polish').map(e =>
         <Row key={e} label={EDGE_LABELS[e]}><NumInput prefix="$" value={B.edgeLF[e]} onChange={v => put({ edgeLF: { ...B.edgeLF, [e]: v } })} /></Row>)}
       <ByStoneRow label="Appliance edge" r={B.applianceLF} onChange={applianceLF => put({ applianceLF })} />
@@ -192,7 +183,6 @@ function GmpCard({ B, set }: { B: VendorB; set: (b: VendorB) => void }) {
         </div>
       ))}
       <Btn onClick={() => put({ sinks: [...B.sinks, { id: uid(), name: 'New sink', price: 0 }] })}>+ Sink</Btn>
-      <p className="mt-1 text-xs text-slate-500">Customer sinks are $0.</p>
       <div className="mt-3"><Label>Extras (off unless picked on the job)</Label></div>
       {num('removal', 'Removal & disposal')}{num('electric', 'Electrical move')}{num('plumbing', 'Plumbing hook-up')}
     </Card>
