@@ -197,7 +197,7 @@
   draw = function () {
     prevDraw.apply(this, arguments);
     var s = selected();
-    if (s && S.tool === 'cutout') drawEdgeDims(s.pc, s.co);
+    if (s && (S.tool === 'cutout' || S.tool === 'rect')) drawEdgeDims(s.pc, s.co);
     guides.forEach(function (g) {
       var a = toScreen(g.a), b = toScreen(g.b);
       ctx.strokeStyle = 'rgba(5,150,105,.7)'; ctx.lineWidth = 1; ctx.setLineDash([2, 4]);
@@ -344,16 +344,20 @@
   function pos(e) { var r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
   function busy() { return window.DSC_GESTURE && DSC_GESTURE.busy(); }
   stage.addEventListener('pointerdown', function (e) {
-    if (e.target !== cv || S.tool !== 'cutout' || e.button !== 0) return;
+    // Cutouts tool, or Draw (where only a finger on a cutout is ours; everything else draws)
+    var onDraw = S.tool === 'rect' && !(window.DSC_DOCK && DSC_DOCK.moveOnly());
+    if (e.target !== cv || !(S.tool === 'cutout' || onDraw) || e.button !== 0) return;
     if (busy()) { if (drag) { drag.co.x = drag.x0; drag.co.y = drag.y0; drag = null; draw(); } return; }
     var w = toWorld(pos(e)), hit = hitTest(w, e.pointerType === 'touch' ? 8 : 2);
     if (hit) {
       e.stopPropagation();
       sel = { pieceId: hit.pc.id, id: hit.co.id };
+      if (onDraw) S.sel = hit.pc.id;                    // its piece stays selected (piece panel)
       drag = { pc: hit.pc, co: hit.co, start: w, x0: hit.co.x, y0: hit.co.y, moved: false, sx: e.clientX, sy: e.clientY };
       try { cv.setPointerCapture(e.pointerId); } catch (_) {}
       draw(); return;
     }
+    if (onDraw) { if (mode || sel) { sel = null; close(true); } return; }
     var pc = pieceAt(w);
     if (pc) { e.stopPropagation(); openAdd(pc, w); draw(); return; }
     if (mode) { sel = null; close(true); }
@@ -380,10 +384,10 @@
 
   // Leaving the Cutouts tool closes the panel.
   document.querySelectorAll('.toolbar button').forEach(function (b) {
-    b.addEventListener('click', function () { if (S.tool !== 'cutout' && mode) { sel = null; close(true); } });
+    b.addEventListener('click', function () { if (S.tool !== 'cutout' && (mode || sel)) { sel = null; close(true); } });
   });
   window.addEventListener('keydown', function (e) {
-    if (S.tool !== 'cutout' || !sel || mode === 'add') return;
+    if (!(S.tool === 'cutout' || S.tool === 'rect') || !sel || mode === 'add') return;
     if ((e.key === 'Delete' || e.key === 'Backspace') && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) {
       var s = selected(); if (s) { removeCutout(s.pc, s.co.id); sel = null; close(false); }
     }
@@ -397,8 +401,24 @@
   });
 
   /** Screen boxes of a piece's cutouts, so piece names can steer around them. */
+  /** A point inside the piece to add a cutout at: its middle, or the middle of its run. */
+  function middleOf(pc) {
+    var xs = pc.pts.map(function (q) { return q.x; }), ys = pc.pts.map(function (q) { return q.y; });
+    var c = { x: (Math.min.apply(null, xs) + Math.max.apply(null, xs)) / 2, y: (Math.min.apply(null, ys) + Math.max.apply(null, ys)) / 2 };
+    if (pointIn(c, pc.pts)) return c;
+    var path = pc.path || pc.pts, k = Math.floor((path.length - 1) / 2), a = path[k], b = path[k + 1] || path[0];
+    var m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    return pointIn(m, pc.pts) ? m : c;
+  }
   window.DSC_CUTOUTS = {
     presets: PRESETS,
+    /** Piece panel: open the add picker for this piece (lands in its middle). */
+    add: function (pc) { openAdd(pc, middleOf(pc)); draw(); },
+    /** Piece panel: open the editor for one of its cutouts. */
+    edit: function (pc, co) { sel = { pieceId: pc.id, id: co.id }; openEdit(); draw(); },
+    close: function () { if (mode || sel) { sel = null; close(true); } },
+    label: function (co) { norm(co); var p = presetOf(co.preset) || presetOf(BY_TYPE[co.type]); return p ? p.label : 'Cutout'; },
+    size: function (co) { norm(co); return co.shape === 'round' ? 'Ø ' + fmtIn(co.w) : fmtIn(co.w) + ' × ' + fmtIn(co.d); },
     marks: function (pc) {
       return (pc.cutouts || []).map(function (co) {
         norm(co); var s = toScreen(co), a = Math.abs(Math.cos(co.ang || 0)), b = Math.abs(Math.sin(co.ang || 0));

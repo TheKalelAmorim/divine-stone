@@ -1,9 +1,13 @@
 // Drawing toolbar: one flat row of the bare essentials. Each button presses the tool's own
 // (hidden) button, so every tool keeps its behaviour:
 //
-//   Draw     Tops · Backsplash · Waterfall · Depth / Height   (each new piece is tagged pc.role)
+//   Draw     Depth
 //   Edges    Finished · Unfinished · Appliance · Mitered · Profile
-//   Cutouts  ·  Curves (corner / arch)  ·  Bumps (length × width)  ·  Rotate
+//   Curves (corner / arch)  ·  Bumps (length × width)  ·  Rotate
+//
+// Cutouts, backsplash and waterfall are added from the piece panel (piecePanel.js): tap a piece.
+// A backsplash / waterfall goes on from an edge: DSC_TOOLBAR.attach(role, pieceId) waits for the
+// edge tap, then comes back to Draw with that piece selected.
 //
 // Hidden but still in the page (bring one back by un-hiding it here): Fillet, Offset, Parallel,
 // Align, Straighten, the units toggle, Run/Poly, Draw by hand, bump Edit and every hint line.
@@ -32,7 +36,6 @@
   var G = {
     draw: btn('gDraw', 'Draw'),
     edges: btn('gEdges', 'Edges'),
-    cutout: btn('gCutout', 'Cutouts'),
     curve: btn('gCurve', 'Curves'),
     bump: btn('gBump', 'Bumps'),
     rotate: btn('gRotate', 'Rotate'),
@@ -50,7 +53,7 @@
   ROLES.forEach(function (r) { var b = btn('role-' + r[0], r[1], 'Draw ' + r[1].toLowerCase() + ' pieces'); b.dataset.role = r[0]; drawBar.appendChild(b); });
   var depthLbl = $('depth') && $('depth').closest('label');
   if (depthLbl) { depthLbl.classList.add('roleDepth'); var dl = depthLbl.querySelector('.dimLabel'); if (dl) dl.textContent = 'Depth'; drawBar.appendChild(depthLbl); }
-  var hLbl = el('label', { class: 'subField roleH' }, '<span class="dimLabel">Height</span><input id="roleH" type="text" inputmode="decimal" autocomplete="off">');
+  var hLbl = el('label', { class: 'subField roleH tbHidden' }, '<span class="dimLabel">Height</span><input id="roleH" type="text" inputmode="decimal" autocomplete="off">');
   drawBar.appendChild(hLbl);
   var handBtn = btn('roleHand', 'Draw by hand', 'Draw it as a run instead of from an edge');
   handBtn.classList.add('roleHand'); drawBar.appendChild(handBtn);
@@ -65,7 +68,7 @@
   function legacySplash() { return (+($('bsLf') && $('bsLf').value) || 0) > 0; }
 
   // Hidden extras (see the top of this file)
-  ['tCurve', 'mBump', 'mCurve', 'mBumpEdit', 'mRotateFree', 'mRotateParallel', 'mRotateAlign', 'mRotateStraighten', 'tUnits', 'mApex', 'roleHand', 'mDrawMode']
+  ['role-counter', 'role-backsplash', 'role-waterfall', 'tCurve', 'mBump', 'mCurve', 'mBumpEdit', 'mRotateFree', 'mRotateParallel', 'mRotateAlign', 'mRotateStraighten', 'tUnits', 'mApex', 'roleHand', 'mDrawMode']
     .forEach(function (id) { if ($(id)) $(id).classList.add('tbHidden'); });
   // Short labels on the options rows
   [['mCurveCorner', 'Corner'], ['mCurveArch', 'Arch']].forEach(function (x) { if ($(x[0])) $(x[0]).textContent = x[1]; });
@@ -126,9 +129,8 @@
     }
   }
 
-  G.draw.onclick = function () { enterRole(); };
+  G.draw.onclick = function () { byHand = false; returnTo = null; setRole('counter'); enterRole(); };
   G.edges.onclick = function () { S.attachRole = null; if (S.tool !== 'edge') $('tEdge').click(); else syncToolUI(); };
-  G.cutout.onclick = function () { S.attachRole = null; if (S.tool !== 'cutout') $('tCutout').click(); };
   G.curve.onclick = function () { S.attachRole = null; if (S.tool !== 'curve') $('tCurve').click(); };
   G.bump.onclick = function () { S.attachRole = null; if (S.tool !== 'bump') $('tBump').click(); if (S.bumpMode !== 'bump') setBumpMode('bump'); };
   G.rotate.onclick = function () { S.attachRole = null; if (!(S.tool === 'rotate' && S.rotateMode === 'rotate')) setRotateMode('rotate'); };
@@ -151,7 +153,10 @@
   var prevSync = syncToolUI;
   syncToolUI = function () {
     prevSync.apply(this, arguments);
-    if (S.tool !== 'edge') S.attachRole = null;            // left for another tool
+    if (S.tool !== 'edge') {                               // left for another tool
+      S.attachRole = null;
+      if (S.drawRole !== 'counter') { returnTo = null; setRole('counter'); }
+    }
     var g = group();
     document.body.classList.toggle('attachMode', !!S.attachRole);
     drawBar.classList.toggle('role', S.drawRole !== 'counter');
@@ -173,7 +178,7 @@
     var before = S.pieces.map(function (p) { return (p.edged || []).slice(); });
     mh.value = roleDepth[role];
     try { prevMiter.call(this, pc, edgeIdx); } finally { mh.value = keep; S.miterPreview = null; }   // no stale preview left on a phone
-    if (S.pieces.length === count) return;               // didn't fit there
+    if (S.pieces.length === count) return;               // didn't fit there: still waiting for an edge
     var np = S.pieces[S.pieces.length - 1], R = np.miterRoles || {};
     np.role = role;
     np.name = ROLE_NAME[role] + ' ' + S.pieces.filter(function (p) { return p.role === role; }).length;
@@ -186,6 +191,7 @@
       if (R.far != null) np.edged[R.far] = 'finished';
     }
     refresh();
+    backToPiece();
   };
   // the preview shows a backsplash in blue (a waterfall keeps the miter purple)
   var prevPreview = drawMiterPreview;
@@ -234,7 +240,23 @@
     ctx.restore();
   };
 
+  // ---------- piece panel: add a backsplash / waterfall to a piece ----------
+  var returnTo = null;              // the piece to come back to once it's placed (or cancelled)
+  function attach(role, pieceId) { byHand = false; returnTo = pieceId; setRole(role); enterRole(); draw(); }
+  function backToPiece() {
+    var back = returnTo; returnTo = null;
+    S.attachRole = null; setRole('counter');
+    if (S.tool !== 'rect') $('tRect').click();
+    S.sel = back; syncToolUI(); draw();
+  }
+  function setHeight(role, v) {
+    v = parseFloat(String(v).replace(/["”]|in(ches)?/gi, ''));
+    if (isFinite(v) && v > 0 && v <= 120) roleDepth[role] = v;
+    draw(); return roleDepth[role];
+  }
+
   syncToolUI(); draw();
   setRole(S.drawRole);
-  window.DSC_TOOLBAR = { group: group, setRole: setRole, enterRole: enterRole, heights: roleDepth };
+  window.DSC_TOOLBAR = { group: group, setRole: setRole, enterRole: enterRole, heights: roleDepth,
+    attach: attach, cancel: backToPiece, setHeight: setHeight, attaching: function () { return S.attachRole && returnTo != null ? S.attachRole : null; } };
 })();
