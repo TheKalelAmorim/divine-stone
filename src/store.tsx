@@ -54,7 +54,7 @@ export function fresh(): Data { const settings = defaultSettings(); return upgra
 interface Store extends Data {
   setSettings: (s: Settings) => void;
   saveJob: (j: Job) => void; deleteJob: (id: string) => void;
-  saveClient: (c: Client) => void;
+  saveClient: (c: Client) => void; deleteClient: (id: string) => void;
   reset: () => void;
   /** Set when the last save didn't fit in this device's storage (usually slab photos). */
   saveFailed: boolean;
@@ -104,6 +104,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     saveJob: j => setData(d => d && ({ ...d, jobs: upsert(d.jobs, j) })),
     deleteJob: id => setData(d => d && ({ ...d, jobs: d.jobs.filter(j => j.id !== id) })),
     saveClient: c => setData(d => d && ({ ...d, clients: upsert(d.clients, c) })),
+    deleteClient: id => setData(d => d && ({ ...d, clients: d.clients.filter(c => c.id !== id) })),
     reset: () => setData(fresh()),
     saveFailed, cloud,
   };

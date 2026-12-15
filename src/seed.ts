@@ -59,6 +59,13 @@ export const piece = (name: string, x: number, y: number, w: number, d: number,
   edges: { top: 'none', right: 'none', bottom: 'none', left: 'none', ...edges }, cutouts: [],
 });
 
+/** A new, empty quote for a client. */
+export const blankJob = (s: Settings, clientId: string, title: string): Job => {
+  const today = new Date().toISOString().slice(0, 10);
+  return { id: uid(), title: title.trim() || 'New quote', clientId, createdAt: today, status: 'Draft', pieces: [],
+    pricing: newPricing(s), phases: [{ key: 'estimate', start: today, end: today }], notes: '' };
+};
+
 export const newPricing = (s: Settings): Pricing => ({
   vendor: BRAND.slabCutters ? 'A' : 'B', fabOnly: BRAND.slabCutters, materialId: s.materials[0].id, slabOverride: null, includeTearOut: false, tearOutSqFt: null,
   markups: { material: { mode: 'pct', value: 20 }, fabrication: { mode: 'pct', value: BRAND.listPrices ? 0 : s.defaultMarkupPct }, installer: { mode: 'pct', value: s.defaultMarkupPct } },

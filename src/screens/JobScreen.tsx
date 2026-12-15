@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Job, JobStatus, REFERRALS, Referral, THICKNESS_LABEL, jobThickness } from '../types';
+import { Job, JobStatus, THICKNESS_LABEL, jobThickness } from '../types';
+import { ClientFields } from './ClientsScreen';
 import { useStore } from '../store';
 import { quoteFor } from '../lib/pricingEngine';
 import { DscQuoting } from './DscQuoting';
@@ -87,23 +88,9 @@ export function JobScreen({ jobId, back }: { jobId: string; back: () => void }) 
             ) : <Btn kind="danger" onClick={() => setConfirmDelete(true)}>Delete job</Btn>}
           </Card>
           {client && (
-            <Card className="space-y-3">
+            <Card>
               <Label>Client</Label>
-              {(['name', 'address', 'phone', 'email'] as const).map(k => (
-                <div key={k}>
-                  <div className="mb-1 text-xs capitalize text-slate-500">{k}</div>
-                  <input id={`client-${k}`} value={client[k]} onChange={e => saveClient({ ...client, [k]: e.target.value })} className="w-full rounded-xl border border-line px-3 py-2.5" />
-                </div>
-              ))}
-              <div>
-                <div className="mb-1 text-xs text-slate-500">Referral source</div>
-                <div className="flex flex-wrap gap-2">
-                  {REFERRALS.map(r => (
-                    <button key={r} onClick={() => saveClient({ ...client, referral: (client.referral === r ? '' : r) as Referral })}
-                      className={`min-h-11 rounded-full px-4 text-sm ${client.referral === r ? 'bg-mint-600 text-white' : 'bg-slate-100 text-slate-600'}`}>{r}</button>
-                  ))}
-                </div>
-              </div>
+              <ClientFields client={client} save={saveClient} withNotes={false} />
             </Card>
           )}
         </div>

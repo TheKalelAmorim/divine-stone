@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { useStore } from '../store';
 import { quoteFor } from '../lib/pricingEngine';
-import { uid, newPricing } from '../seed';
-import { Job } from '../types';
+import { uid, blankJob } from '../seed';
 import { Card, Btn, Label, StatusPill, money } from '../ui';
 import { LayoutThumb } from './LayoutThumb';
 
@@ -24,8 +23,7 @@ export function JobsList({ open }: { open: (id: string) => void }) {
       cid = uid();
       saveClient({ id: cid, name: clientName.trim() || 'New client', address: clientAddress.trim(), phone: clientPhone.trim(), email: '', referral: '', notes: '' });
     }
-    const job: Job = { id: uid(), title: title.trim() || 'New quote', clientId: cid, createdAt: today, status: 'Draft', pieces: [],
-      pricing: newPricing(settings), phases: [{ key: 'estimate', start: today, end: today }], notes: '' };
+    const job = blankJob(settings, cid, title);
     saveJob(job); setAdding(false); setTitle(''); setClientName(''); setClientPhone(''); setClientAddress(''); open(job.id);
   };
 
