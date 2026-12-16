@@ -1,0 +1,324 @@
+/* The drawing tool inside the app: the app's look, laid out per device.
+   iPhone (portrait):  canvas on top, tools at the bottom (main tools first,
+                       the selected tool's options beneath), details in a pull-up sheet.
+   iPad / landscape:   tool rail on the left, details panel on the right. */
+:root{color-scheme:light;
+  --bg:#F8FAFC!important;--panel:#FFFFFF!important;--ink:#0F172A!important;--muted:#64748B!important;--line:#E2E8F0!important;
+  --accent:#059669!important;--accent-ink:#FFFFFF!important;--grid:#EEF2F6!important;--grid-major:#DDE3EA!important;
+  --shape:#047857!important;--shape-fill:rgba(16,185,129,.12)!important;--good:#059669!important}
+/* The tool sits inside the app, under its step bar and above its price bar: the app handles
+   the iPhone notch / home-bar space, so the tool's own safe-area padding would only add empty
+   bands above the drawing and below the tools. */
+:root{padding-top:0!important;padding-bottom:0!important}
+body{font:15px/1.45 Inter,system-ui,-apple-system,sans-serif!important;background:var(--bg)!important}
+
+/* The app owns pricing, undo/redo and the job header; deleting is on the piece itself. */
+header,#tDel{display:none!important}
+.sec:has(#matSel),.sec:has(#instRate),.sec:has(#quote),.row:has(#edgeRate){display:none!important}
+
+/* App-style controls: sentence case, rounded, 44px touch targets. */
+button{border-radius:10px;min-height:44px;padding:8px 12px;font-weight:500;letter-spacing:0!important;text-transform:none!important;border-color:var(--line)}
+button:hover{border-color:var(--line)}
+button.on{font-weight:600}
+button.danger{background:#fff;color:#B91C1C}
+input,select{border-radius:10px;background:#fff!important;min-height:44px}
+.toolStack{background:#fff;border:0;padding:8px}
+.toolbar{border:0!important;box-shadow:none!important;background:transparent!important;padding:0!important}
+.toolbar button{overflow:hidden;text-overflow:ellipsis}
+.hint{border-radius:10px;box-shadow:0 2px 10px rgba(15,23,42,.06)}
+#angleDial,#cutoutPicker,#bumpDial,#pieceRotateDial{border-radius:16px;box-shadow:0 12px 32px rgba(15,23,42,.18);padding:12px}
+.sec h2{font-size:12px;letter-spacing:.08em;font-weight:600}
+.piece{border-radius:12px;padding:12px}
+.piece.sel{border-color:#10B981;box-shadow:0 0 0 1px #10B981;background:#ECFDF5}
+aside{background:#fff;border-color:var(--line)!important}
+#stage{overflow:hidden}
+#dimEdit{min-height:40px;width:110px!important;font:600 16px Inter,system-ui,sans-serif!important;border-radius:10px;box-shadow:0 6px 20px rgba(15,23,42,.18)}
+
+/* Floating canvas controls: Fit bottom-left, Undo / Redo bottom-right (no zoom buttons:
+   pinch, or double-tap and drag up / down). */
+.floatCtl{position:absolute;bottom:56px;z-index:4;display:flex;background:#fff;border:1px solid var(--line);
+  border-radius:14px;box-shadow:0 4px 16px rgba(15,23,42,.1);overflow:hidden}
+#fitCtl{left:12px}
+#histCtl{right:12px}
+/* Snap: top right of the canvas, the same look; green while snapping is on */
+#snapCtl{right:12px;top:12px;bottom:auto!important}
+#snapCtl button{color:#047857}
+#snapCtl button:not(.on){color:var(--muted,#64748B)}
+.floatCtl button{position:static!important;border:0;border-radius:0;min-width:48px;min-height:44px;padding:0 12px;background:#fff;
+  box-shadow:none!important;display:flex;align-items:center;justify-content:center;gap:6px;color:var(--ink);font-weight:600;font-size:14px}
+.floatCtl button+button{border-left:1px solid var(--line)}
+.floatCtl button:active{background:#ECFDF5}
+.floatCtl button:disabled{color:#CBD5E1;background:#fff}
+/* iPad: sit above the tool's help text at the bottom of the canvas */
+@media (min-width:700px) and (min-height:501px){.floatCtl{bottom:92px}}
+
+/* Floating actions on the selected piece. */
+#pieceActions{position:absolute;z-index:5;display:none;align-items:center;gap:6px;padding:4px 4px 4px 12px;background:#fff;
+  border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 24px rgba(15,23,42,.16)}
+#pieceActions.on{display:flex}
+#pieceActions .paName{font-size:13px;font-weight:600;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pieceActions button{display:flex;align-items:center;gap:6px;font-weight:600}
+#pieceActions button.danger{background:#FEF2F2;border-color:#FECACA;color:#B91C1C}
+
+/* One-time gesture tip. */
+#gestureTip{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:6;background:#0F172A;color:#fff;font-size:13px;
+  font-weight:500;padding:8px 14px;border-radius:999px;width:max-content;max-width:calc(100% - 24px);text-align:center;pointer-events:none;transition:opacity .4s}
+#gestureTip.gone{opacity:0}
+
+/* Slab layout: opens like the app's own panels. */
+#layoutModal{background:var(--bg)}
+#layoutModal .lhead{background:#fff;padding:12px 16px}
+#layoutModal h2{font:600 18px "Space Grotesk",Inter,sans-serif}
+#layoutModal .lctl input{min-height:44px;width:72px;border-radius:10px;background:#fff}
+#slabSummary{background:#fff;padding:10px 16px}
+#slabScroll{padding:16px}
+.slabCard{background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px}
+.slabCard canvas{border-radius:10px}
+
+/* iPhone portrait */
+@media (max-width:699px){
+  main{flex-direction:column}
+  .toolStack{order:2;border-top:1px solid var(--line);gap:6px;align-items:stretch;padding:8px 10px}
+  .toolbar{flex-wrap:nowrap!important;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .toolbar::-webkit-scrollbar{display:none}
+  .toolbar>*{flex-shrink:0}
+  /* the selected tool's options sit under the main tools, set off by a divider */
+  .toolStack .toolbar:not(:first-child){border-top:1px solid var(--line)!important;padding-top:6px!important;border-radius:0}
+  .bumpHint{display:none!important}
+  #canvasRow{flex-direction:column}
+  #stage{min-height:0!important;flex:1}
+  .floatCtl{bottom:12px}
+  aside,aside.collapsed{width:100%!important;max-height:none!important;border:0!important;border-top:1px solid var(--line)!important;transition:none}
+  #asideToggle{position:static!important;width:100%;height:44px;border-radius:0;border:0;box-shadow:none;background:#fff;color:var(--ink);
+    font-size:14px;font-weight:600;justify-content:space-between;padding:0 16px}
+  aside:not(.collapsed){position:fixed;left:0;right:0;bottom:0;height:78%;z-index:30;border-top:0!important;
+    border-radius:18px 18px 0 0;box-shadow:0 -10px 30px rgba(15,23,42,.18);overflow:hidden}
+  aside:not(.collapsed) #asideToggle{border-bottom:1px solid var(--line)}
+  aside:not(.collapsed) #asideContent{padding:12px 16px 28px}
+  body.sheet-open #sheetScrim{display:block;position:fixed;inset:0;background:rgba(15,23,42,.32);z-index:29}
+}
+#sheetScrim{display:none}
+
+/* iPad, and iPhone in landscape */
+@media (min-width:700px){
+  main{flex-direction:row}
+  .toolStack{order:0;width:150px;flex-shrink:0;overflow-y:auto;border-right:1px solid var(--line);align-items:stretch;gap:10px;padding:10px 8px}
+  .toolbar{flex-direction:column;flex-wrap:nowrap!important;align-items:stretch}
+  .toolStack .toolbar{align-items:stretch!important}
+  .toolStack .toolbar:not(:first-child){border-top:1px solid var(--line)!important;padding-top:10px!important;border-radius:0}
+  .toolbar button{text-align:left;padding-left:10px;padding-right:8px;font-size:14px}
+  .toolbar input{width:100%!important}
+  .bumpHint{font-size:12px;margin:0!important;line-height:1.35}
+  #canvasRow{flex:1;min-width:0;flex-direction:row!important}
+  #stage{min-height:0!important}
+  #layoutModal.on{flex:1;min-width:0}
+  aside{width:320px;max-height:none!important;border-top:0!important;border-left:1px solid var(--line)!important}
+  aside.collapsed{width:26px!important}
+  #asideToggle{background:#fff;color:var(--accent);border:1px solid var(--line);box-shadow:-2px 2px 10px rgba(15,23,42,.08)}
+}
+@media (min-width:700px) and (max-height:500px){
+  aside:not(.collapsed){width:270px}
+  .toolStack{padding:6px}
+  .floatCtl{bottom:12px}
+  .hint{display:none}
+}
+
+/* ---- Cutout tool ------------------------------------------------------------ */
+#cutoutPicker{display:none!important}          /* replaced by #coPanel (cutouts.js) */
+#coPanel{position:absolute;z-index:8;display:none;width:300px;max-height:calc(100% - 16px);overflow-y:auto;background:#fff;
+  border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 32px rgba(15,23,42,.18);padding:12px}
+#coPanel.on{display:block}
+#coPanel .coHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+#coPanel .coHead b{font:600 16px "Space Grotesk",Inter,sans-serif}
+#coPanel .coX{min-width:44px;border:0;background:transparent;color:var(--muted);font-size:16px}
+#coPanel .coGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#coPanel .coGrid button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:10px 12px;min-height:56px}
+#coPanel .coGrid small{color:var(--muted);font-size:12px}
+#coPanel .coSeg{display:flex;gap:4px;background:#F1F5F9;border-radius:12px;padding:4px;margin:8px 0}
+#coPanel .coSeg button{flex:1;border:0;background:transparent;min-height:40px;font-size:14px}
+#coPanel .coSeg button.on{background:#fff;color:var(--accent);box-shadow:0 1px 3px rgba(15,23,42,.12)}
+#coPanel .coRow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#coPanel .coRow:empty{display:none}
+#coPanel .coF{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted);margin-bottom:8px}
+#coPanel .coF.wide{grid-column:1/-1}
+#coPanel .coF input,#coPanel .coF select{font-size:16px;color:var(--ink);padding:8px 10px;width:100%}
+#coPanel .coF small{font-size:11px}
+#coPanel .coSub{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:4px 0 6px}
+#coPanel .coActions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
+#coPanel .coActions .danger{background:#FEF2F2;border-color:#FECACA}
+
+/* ---- iPhone: swipeable dock, details sheet, docked cutout panel ---------------- */
+#dock{display:none}
+#toolWrap{display:contents}   /* iPad: no drawer, the tools are a side rail */
+@media (max-width:699px){
+  #canvasRow{order:1} #dock{order:2} #toolWrap{order:3}
+  /* a slim pull handle, no text; its touch area reaches a little above it */
+  #dock{display:flex;position:relative;height:22px;background:#fff;border-top:1px solid var(--line);touch-action:none}
+  #dockHandle{position:absolute;inset:0;min-height:0;min-width:0;width:100%;padding:0;border:0;border-radius:0;background:transparent}
+  #dockHandle::before{content:"";position:absolute;left:0;right:0;top:-14px;bottom:-8px}
+  #dockHandle span{display:block;width:40px;height:5px;border-radius:3px;background:#CBD5E1;margin:8px auto 0}
+  /* the drawer: dock.js animates #toolWrap's height (drag, flick or tap) */
+  #toolWrap{display:block;overflow:hidden;flex-shrink:0;background:#fff;will-change:height}
+  .toolStack{border-top:0!important;padding-top:2px!important;padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))!important}
+  body.dock-min #toolWrap{height:0}
+  body.dock-min #dock{height:calc(30px + env(safe-area-inset-bottom,0px))}
+  body.dock-min #dockHandle span{background:#94A3B8}
+  #coPanel{left:0!important;right:0;bottom:0;top:auto!important;width:auto;max-height:70%;border-radius:18px 18px 0 0;
+    border-bottom:0;box-shadow:0 -10px 30px rgba(15,23,42,.18)}
+  #coPanel .coGrid button{min-height:52px}
+}
+
+/* ---- Tool hierarchy: main tools vs. the selected tool's options ---------------------
+   Main tools: white buttons, solid green when selected. Options: a recessed tray under
+   them, labelled with their parent ("Draw ›"), lighter text, white pill when selected. */
+.toolStack .toolbar:not(:first-child){background:#F1F5F9!important;border:0!important;border-left:3px solid #10B981!important;
+  border-radius:4px 12px 12px 4px!important;padding:3px 4px!important;gap:4px}
+.toolStack .toolbar:not(:first-child) .subOf{align-self:center;flex-shrink:0;padding:0 6px 0 4px;font-size:11px;font-weight:600;
+  letter-spacing:.06em;text-transform:uppercase;color:#64748B;white-space:nowrap}
+.toolStack .toolbar:not(:first-child) button{background:transparent;border-color:transparent;color:#475569;font-size:13px;font-weight:500;
+  padding:6px 10px;box-shadow:none}
+.toolStack .toolbar:not(:first-child) button.on:not(.edgeModeBtn){background:#fff;color:#047857;font-weight:600;
+  border-color:#E2E8F0;box-shadow:0 1px 3px rgba(15,23,42,.12)}
+.toolStack .toolbar:not(:first-child) .edgeModeBtn.on{box-shadow:0 1px 3px rgba(15,23,42,.18)}
+.toolStack .toolbar:not(:first-child) input{min-height:40px;font-size:14px}
+@media (max-width:699px){
+  .toolStack .toolbar:not(:first-child){margin-left:10px;padding-top:3px!important}
+}
+@media (min-width:700px){
+  .toolStack .toolbar:not(:first-child){margin-left:10px;padding-top:4px!important}
+  .toolStack .toolbar:not(:first-child) .subOf{padding:4px 6px 2px}
+}
+/* Edge types keep their colours (they match the edge lines on the drawing) inside the options tray */
+.toolStack .toolbar:not(:first-child) .edgeModeBtn.unfinished.on{background:var(--danger);border-color:var(--danger);color:#fff}
+.toolStack .toolbar:not(:first-child) .edgeModeBtn.finished.on{background:var(--good);border-color:var(--good);color:#fff}
+.toolStack .toolbar:not(:first-child) .edgeModeBtn.appliance.on{background:var(--edge-appliance);border-color:var(--edge-appliance);color:#1c1b19}
+.toolStack .toolbar:not(:first-child) .edgeModeBtn.mitered.on{background:var(--edge-mitered);border-color:var(--edge-mitered);color:#fff}
+
+/* ---- No details panel: pieces are on the canvas; its settings live in the tool rows ---- */
+aside,#asideToggle,#sheetScrim{display:none!important}
+.subField{display:flex;align-items:center;gap:6px;flex-shrink:0;font-size:13px;color:var(--muted)}
+.subField .dimLabel{white-space:nowrap}
+.subField select{min-height:40px;font-size:14px;max-width:150px}
+@media (min-width:700px){
+  .subField{flex-direction:column;align-items:stretch;gap:2px;padding:2px 4px}
+  .subField input,.subField select{width:100%!important;max-width:none}
+  .subField select{font-size:13px;padding:6px 4px}
+}
+
+/* Move mode note (tools folded away on iPhone) */
+#modeNote{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:6;background:#0F172A;color:#fff;font-size:13px;font-weight:500;
+  padding:7px 14px;border-radius:999px;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .25s}
+#modeNote.on{opacity:1}
+
+/* ---- Touch locks: no text selection, copy callout, loupe, bounce or page zoom ---- */
+html,body{overscroll-behavior:none;-webkit-text-size-adjust:100%}
+*{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:text}
+#stage,#cv,#lwCv,#lwPv,#crCv,#dock,#lwHandle{touch-action:none}
+
+/* ---- Curves tool options row (curves.js) ---- */
+#curveSubBar{display:none;align-items:center}
+#curveSubBar.show{display:flex}
+#curveSubBar .crvArch,#curveSubBar .crvApex{display:none}
+#curveSubBar.arch .crvArch{display:flex}
+#curveSubBar.arch .crvCorner{display:none}
+#curveSubBar.apex .crvApex{display:flex}
+#curveSubBar input{min-height:40px;font-size:14px;border-radius:10px;border:1px solid var(--line);padding:4px 8px}
+.toolStack .toolbar:not(:first-child) #mApex{font-size:12px;color:var(--muted)}
+.toolStack .toolbar:not(:first-child) #mApex.on{color:#047857}
+#mCurve,#curveComingSoon{display:none!important}
+
+/* Curves: edit / remove an existing radius or arch (curves.js) — same look as the cutout panel */
+#crvPanel{position:absolute;z-index:8;display:none;width:280px;background:#fff;border:1px solid var(--line);border-radius:16px;
+  box-shadow:0 12px 32px rgba(15,23,42,.18);padding:12px}
+#crvPanel.on{display:block}
+#crvPanel .crvHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+#crvPanel .crvHead b{font:600 16px "Space Grotesk",Inter,sans-serif}
+#crvPanel .crvX{min-width:44px;border:0;background:transparent;color:var(--muted);font-size:16px}
+#crvPanel .crvF{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted);margin-bottom:8px}
+#crvPanel .crvF input{font-size:16px;color:var(--ink);padding:8px 10px;width:100%;box-sizing:border-box;border:1px solid var(--line)}
+#crvPanel .crvSeg{display:flex;gap:4px;background:#F1F5F9;border-radius:12px;padding:4px;margin:0 0 8px}
+#crvPanel .crvSeg button{flex:1;border:0;background:transparent;min-height:40px;font-size:14px}
+#crvPanel .crvSeg button.on{background:#fff;color:var(--accent);font-weight:600;box-shadow:0 1px 3px rgba(15,23,42,.12)}
+#crvPanel .crvMsg{min-height:0;margin:0 0 6px;font-size:12px;color:#B91C1C}
+#crvPanel .crvMsg:empty{display:none}
+#crvPanel .crvActions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#crvPanel .crvActions .danger{background:#FEF2F2;border-color:#FECACA;color:#B91C1C}
+#crvPanel .crvActions .primary{background:#059669;border-color:#059669;color:#fff;font-weight:600}
+@media (max-width:699px){
+  #crvPanel{left:0!important;right:0;bottom:0;top:auto!important;width:auto;border-radius:18px 18px 0 0;border-bottom:0;
+    box-shadow:0 -10px 30px rgba(15,23,42,.18);padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+}
+
+/* ---- Toolbar hierarchy (toolbar.js): Draw · Configurations · Edges · Transform ---- */
+.tbHidden,#drawSubBar{display:none!important}
+.toolStack .groupBar{display:none}
+.toolStack .groupBar.show{display:flex}
+#drawGroupBar .splashEst{display:none}
+#drawGroupBar.legacySplash .splashEst{display:flex}
+/* Backsplash / Waterfall: a Height field and "Draw by hand"; Run/Poly only when drawing runs */
+#drawGroupBar .roleH,#drawGroupBar .roleHand{display:none}
+#drawGroupBar.role .roleH,#drawGroupBar.role .roleHand{display:flex;align-items:center}
+#drawGroupBar.role:not(.hand) #mDrawMode{display:none}
+#drawGroupBar .roleH input{width:64px}
+body.attachMode #edgeSubBar{display:none!important}
+.toolStack .toolbar.lvl3{margin-left:14px}
+@media (min-width:700px){ .toolStack .toolbar.lvl3{margin-left:8px} }
+/* iPhone: the four top-level tools share the row and all fit */
+@media (max-width:699px){
+  .toolStack .toolbar:first-child{gap:6px}
+  .toolStack .toolbar:first-child button:not(.tbHidden){flex:1 1 auto;font-size:14px;padding:8px 8px}
+}
+/* Run / Poly is a switch, not a selection: plain, with its current method shown */
+.toolStack .toolbar:not(:first-child) #mDrawMode,.toolStack .toolbar:not(:first-child) #mDrawMode.on{background:transparent;box-shadow:none;color:#475569;font-weight:500;border-left:1px solid #CBD5E1!important;border-radius:0}
+#drawGroupBar .roleH input{min-height:40px;font-size:16px;border:1px solid var(--border,#E2E8F0);border-radius:10px;padding:4px 8px;background:#fff;color:#0F172A}
+
+/* ---------- Bare bones: no hint lines or tips; extras hidden (toolbar.js lists them) ---------- */
+#hint,.hint,#gestureTip,.bumpHint,#edgeHint{display:none!important}
+#drawGroupBar.role .roleDepth{display:none!important}
+#drawGroupBar .roleDepth{display:flex;align-items:center;gap:6px}
+#drawGroupBar .roleDepth input{width:64px;min-height:40px;font-size:16px;border:1px solid var(--border,#E2E8F0);border-radius:10px;padding:4px 8px;background:#fff;color:#0F172A}
+/* the corner-bend dial: just the angle (the pivot choice stays on its default) */
+#angleDial .row,#angleDial .row + .presets{display:none}
+/* iPhone: six tools share the row, full words, no ellipsis */
+@media (max-width:699px){
+  .toolStack .toolbar:first-child{gap:4px}
+  .toolStack .toolbar:first-child button:not(.tbHidden){flex:1 1 auto;min-width:0;font-size:13px;padding:8px 4px;text-overflow:clip}
+}
+@media (max-width:359px){
+  .toolStack .toolbar:first-child{gap:3px}
+  .toolStack .toolbar:first-child button:not(.tbHidden){font-size:12px;padding:8px 2px}
+}
+
+/* ---------- Piece panel (piecePanel.js) ---------- */
+#piecePanel{display:none;background:#fff;color:#0F172A;font-size:14px}
+#piecePanel.on{display:block}
+#piecePanel button{min-height:44px;border-radius:10px;font-weight:600}
+#piecePanel .ppHead{display:flex;align-items:center;gap:8px}
+#piecePanel .ppTitle{display:flex;align-items:center;gap:6px;min-width:0;flex:1 1 auto;border:0;background:transparent;padding:0 4px;text-align:left}
+#piecePanel .ppTitle b{font:600 16px "Space Grotesk",Inter,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#piecePanel .ppTitle span{color:var(--muted,#64748B);font-weight:400}
+#piecePanel .ppHead > b{flex:1 1 auto;font:600 16px "Space Grotesk",Inter,sans-serif;padding:0 4px}
+#piecePanel .ppName{flex:1 1 auto;min-width:0;min-height:44px;font-size:16px;font-weight:600;border:1px solid var(--line,#E2E8F0);border-radius:10px;padding:4px 10px}
+#piecePanel .ppSq{color:var(--muted,#64748B);font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#piecePanel .ppX{min-width:44px;border:0;background:transparent;color:var(--muted,#64748B);font-size:16px}
+#piecePanel .ppRow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}
+#piecePanel .ppLbl{color:var(--muted,#64748B);font-size:13px;margin-right:2px}
+#piecePanel .ppChip{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:0;padding:4px 10px;background:#F1F5F9;border:1px solid var(--line,#E2E8F0);line-height:1.15;text-align:left}
+#piecePanel .ppChip small{color:var(--muted,#64748B);font-size:11px;font-weight:500}
+#piecePanel .ppAdd{padding:0 12px;background:#ECFDF5;border:1px solid #A7F3D0;color:#047857}
+#piecePanel .ppDel{display:grid;place-items:center;min-width:44px;padding:0;background:transparent;border:0;color:#B91C1C}
+#piecePanel .ppRow .ppAdd{flex:1 1 auto;font-size:13px;padding:0 8px;white-space:nowrap}
+#piecePanel .ppF{display:flex;align-items:center;gap:6px;color:var(--muted,#64748B);font-size:13px}
+#piecePanel .ppF input{width:72px;min-height:44px;font-size:16px;border:1px solid var(--line,#E2E8F0);border-radius:10px;padding:4px 8px;color:#0F172A}
+#piecePanel .ppNote{color:var(--muted,#64748B);font-size:13px}
+/* iPad: a card pinned top-left of the drawing */
+@media (min-width:700px){
+  #piecePanel{position:absolute;left:12px;top:12px;z-index:7;width:300px;max-height:calc(100% - 24px);overflow-y:auto;
+    padding:10px 12px 12px;border:1px solid var(--line,#E2E8F0);border-radius:16px;box-shadow:0 8px 24px rgba(15,23,42,.10)}
+}
+/* iPhone: the panel takes the tools' place at the bottom */
+@media (max-width:699px){
+  #piecePanel{padding:8px 12px calc(10px + env(safe-area-inset-bottom))}
+  body.piece-open .toolStack{display:none!important}
+}

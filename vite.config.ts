@@ -23,8 +23,10 @@ function gmpEdition(): Plugin {
 // jsPDF pulls in html2canvas / DOMPurify / canvg for its HTML and SVG features; the PDFs here are
 // drawn directly, so those are replaced with an empty module to keep the single-file app small.
 const empty = fileURLToPath(new URL('./src/stubs/empty.ts', import.meta.url));
+// Countertop studio (npm run build:studio): the drawing + 3D tools on their own page, from studio.html.
+const studio = process.env.VITE_APP === 'studio';
 export default defineConfig({
-  plugins: [react(), viteSingleFile(), ...(brandId() === 'gmp' ? [gmpEdition()] : [])],
-  build: brandId() === 'gmp' ? { outDir: 'dist-gmp' } : undefined,
+  plugins: [react(), viteSingleFile(), ...(brandId() === 'gmp' && !studio ? [gmpEdition()] : [])],
+  build: studio ? { outDir: 'dist-studio', rollupOptions: { input: 'studio.html' } } : brandId() === 'gmp' ? { outDir: 'dist-gmp' } : undefined,
   resolve: { alias: { html2canvas: empty, dompurify: empty, canvg: empty } },
 });

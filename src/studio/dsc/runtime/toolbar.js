@@ -1,0 +1,262 @@
+// Drawing toolbar: one flat row of the bare essentials. Each button presses the tool's own
+// (hidden) button, so every tool keeps its behaviour:
+//
+//   Draw     Depth
+//   Edges    Finished · Unfinished · Appliance · Mitered · Profile
+//   Curves (corner / arch)  ·  Bumps (length × width)  ·  Rotate
+//
+// Cutouts, backsplash and waterfall are added from the piece panel (piecePanel.js): tap a piece.
+// A backsplash / waterfall goes on from an edge: DSC_TOOLBAR.attach(role, pieceId) waits for the
+// edge tap, then comes back to Draw with that piece selected.
+//
+// Hidden but still in the page (bring one back by un-hiding it here): Fillet, Offset, Parallel,
+// Align, Straighten, the units toggle, Run/Poly, Draw by hand, bump Edit and every hint line.
+//
+// Roles: Backsplash and Waterfall are added from an edge: pick one, set its Height, tap a counter
+// edge — the piece appears 1" off that edge, as long as the edge and as tall as the height (the
+// same machinery as Edges › Mitered: doMiter). A waterfall's edge becomes Mitered; a backsplash's
+// edge becomes Unfinished (it sits on the wall side). The new piece is an ordinary run, so bumps,
+// notches, curves and resizing all work on it afterwards. "Draw by hand" draws one as a run
+// instead (its width is then the height). Heights are remembered per role: backsplash 18",
+// waterfall 35". The 3D view stands them up on that exact edge (see Render3D).
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var mainBar = document.querySelector('.toolStack .toolbar');
+  var ROLE_NAME = { backsplash: 'Backsplash', waterfall: 'Waterfall' };
+  var roleDepth = { counter: null, backsplash: 18, waterfall: 35 };
+  if (!S.drawRole) S.drawRole = 'counter';
+  S.attachRole = null;            // 'backsplash' | 'waterfall' while picking an edge to add one to
+  var byHand = false;             // Draw by hand instead of from an edge
+
+  function el(tag, attrs, html) { var e = document.createElement(tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (html != null) e.innerHTML = html; return e; }
+  function btn(id, label, title) { return el('button', { type: 'button', id: id, title: title || label }, label); }
+
+  // ---------- top level ----------
+  ['tRect', 'tBump', 'tCurve', 'tFillet', 'tOffset', 'tEdge', 'tCutout'].forEach(function (id) { if ($(id)) $(id).classList.add('tbHidden'); });
+  var G = {
+    draw: btn('gDraw', 'Draw'),
+    edges: btn('gEdges', 'Edges'),
+    curve: btn('gCurve', 'Curves'),
+    bump: btn('gBump', 'Bumps'),
+    rotate: btn('gRotate', 'Rotate'),
+  };
+  var first = mainBar.firstChild;
+  Object.keys(G).forEach(function (k) { mainBar.insertBefore(G[k], first); });
+
+  // ---------- second-level rows ----------
+  function row(id) { var r = el('div', { id: id, class: 'toolbar groupBar' }); return r; }
+  var drawBar = row('drawGroupBar');
+  mainBar.insertAdjacentElement('afterend', drawBar);
+
+  // Draw: roles, then the existing Run / Poly method button, then the quick splash estimate
+  var ROLES = [['counter', 'Tops'], ['backsplash', 'Backsplash'], ['waterfall', 'Waterfall']];
+  ROLES.forEach(function (r) { var b = btn('role-' + r[0], r[1], 'Draw ' + r[1].toLowerCase() + ' pieces'); b.dataset.role = r[0]; drawBar.appendChild(b); });
+  var depthLbl = $('depth') && $('depth').closest('label');
+  if (depthLbl) { depthLbl.classList.add('roleDepth'); var dl = depthLbl.querySelector('.dimLabel'); if (dl) dl.textContent = 'Depth'; drawBar.appendChild(depthLbl); }
+  var hLbl = el('label', { class: 'subField roleH tbHidden' }, '<span class="dimLabel">Height</span><input id="roleH" type="text" inputmode="decimal" autocomplete="off">');
+  drawBar.appendChild(hLbl);
+  var handBtn = btn('roleHand', 'Draw by hand', 'Draw it as a run instead of from an edge');
+  handBtn.classList.add('roleHand'); drawBar.appendChild(handBtn);
+  if ($('mDrawMode')) drawBar.appendChild($('mDrawMode'));
+  // the old quick estimate (linear ft × height) is gone: the width comes from the edge you tap.
+  // A job that still has an estimate typed in keeps showing it, so nothing is priced out of sight.
+  ['bsLf', 'bsH'].forEach(function (id) { var f = $(id), l = f && f.closest('label'); if (l) { l.classList.add('splashEst'); drawBar.appendChild(l); } });
+  var splashLbl = $('bsLf') && $('bsLf').closest('label');
+  if (splashLbl) splashLbl.querySelector('.dimLabel').textContent = 'Old estimate: splash ft';
+  var splashH = $('bsH') && $('bsH').closest('label');
+  if (splashH) splashH.querySelector('.dimLabel').textContent = 'ht (in)';
+  function legacySplash() { return (+($('bsLf') && $('bsLf').value) || 0) > 0; }
+
+  // Hidden extras (see the top of this file)
+  ['role-counter', 'role-backsplash', 'role-waterfall', 'tCurve', 'mBump', 'mCurve', 'mBumpEdit', 'mRotateFree', 'mRotateParallel', 'mRotateAlign', 'mRotateStraighten', 'tUnits', 'mApex', 'roleHand', 'mDrawMode']
+    .forEach(function (id) { if ($(id)) $(id).classList.add('tbHidden'); });
+  // Short labels on the options rows
+  [['mCurveCorner', 'Corner'], ['mCurveArch', 'Arch']].forEach(function (x) { if ($(x[0])) $(x[0]).textContent = x[1]; });
+  document.querySelectorAll('#curveSubBar .dimLabel').forEach(function (l) { l.textContent = l.textContent.replace(/\s*\(in\)/, ''); });
+  if ($('miterHeightLabel')) $('miterHeightLabel').textContent = 'Height';
+  // Snap: a floating button on the canvas, top right (styled like Fit and Undo); tap to cycle
+  // Both > Edges > Corners > Off.
+  if ($('tMagnet') && $('stage')) {
+    var snapCtl = document.createElement('div'); snapCtl.id = 'snapCtl'; snapCtl.className = 'floatCtl';
+    snapCtl.appendChild($('tMagnet')); $('stage').appendChild(snapCtl);
+    var MAG_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v8a6 6 0 0 0 12 0V3"/><path d="M6 7h4M14 7h4"/></svg>';
+    var prevMag = applyMagnetUI;
+    applyMagnetUI = function () {
+      prevMag.apply(this, arguments);
+      var b = $('tMagnet'); b.innerHTML = MAG_ICON;
+      b.setAttribute('aria-label', S.magnetMode === 'off' ? 'Snap off' : 'Snap on');
+      b.setAttribute('aria-pressed', String(S.magnetMode !== 'off'));
+    };
+    // Snap is just on / off (on = edges + corners)
+    $('tMagnet').onclick = function () { S.magnetMode = S.magnetMode === 'off' ? 'both' : 'off'; applyMagnetUI(); S.snapHits = null; refresh(); };
+    applyMagnetUI();
+  }
+
+  // Edges: Finished first, then the rest, then the profile picker
+  var eb = $('edgeSubBar');
+  if (eb && $('mEdgeFinished')) {
+    eb.insertBefore($('mEdgeFinished'), eb.firstChild);
+    var prof = $('edgeSel') && $('edgeSel').closest('label');
+    if (prof) { prof.querySelector('.dimLabel').textContent = 'Profile'; eb.appendChild(prof); }
+  }
+
+  // ---------- which group is on ----------
+  function group() {
+    if (S.tool === 'rect') return 'draw';
+    if (S.tool === 'edge') return S.attachRole ? 'draw' : 'edges';
+    return S.tool;                                   // cutout · curve · bump · rotate
+  }
+  var counterDepth = null;
+  function setRole(r) {
+    var d = $('depth');
+    if (d && S.drawRole !== r) {
+      if (S.drawRole === 'counter') counterDepth = +d.value || counterDepth;
+      if (r === 'counter' && counterDepth) d.value = counterDepth;
+    }
+    S.drawRole = r;
+    if (d && r !== 'counter' && byHand) d.value = roleDepth[r];   // drawn by hand: its width is the height
+    $('roleH').value = roleDepth[r] != null ? roleDepth[r] : '';
+  }
+  /** Go to the right tool for the current role: tap-an-edge, or drawing runs. */
+  function enterRole() {
+    if (S.drawRole !== 'counter' && !byHand) {
+      S.attachRole = S.drawRole;
+      if (S.tool !== 'edge') $('tEdge').click();
+      setEdgeMode('mitered');                      // the edge-pick + preview machinery (syncs the UI)
+    } else {
+      S.attachRole = null;
+      if (S.tool !== 'rect') $('tRect').click(); else syncToolUI();
+    }
+  }
+
+  G.draw.onclick = function () { byHand = false; returnTo = null; setRole('counter'); enterRole(); };
+  G.edges.onclick = function () { S.attachRole = null; if (S.tool !== 'edge') $('tEdge').click(); else syncToolUI(); };
+  G.curve.onclick = function () { S.attachRole = null; if (S.tool !== 'curve') $('tCurve').click(); };
+  G.bump.onclick = function () { S.attachRole = null; if (S.tool !== 'bump') $('tBump').click(); if (S.bumpMode !== 'bump') setBumpMode('bump'); };
+  G.rotate.onclick = function () { S.attachRole = null; if (!(S.tool === 'rotate' && S.rotateMode === 'rotate')) setRotateMode('rotate'); };
+  drawBar.addEventListener('click', function (e) {
+    if (e.target.closest('#roleHand')) { byHand = !byHand; setRole(S.drawRole); return enterRole(); }
+    var b = e.target.closest('button[data-role]'); if (!b) return;
+    if (b.dataset.role !== S.drawRole) byHand = false;
+    setRole(b.dataset.role);
+    enterRole();
+  });
+  $('roleH').addEventListener('change', function () {
+    var v = parseFloat(String(this.value).replace(/["”]|in(ches)?/gi, ''));
+    if (S.drawRole === 'counter') return;
+    if (isFinite(v) && v > 0 && v <= 120) { roleDepth[S.drawRole] = v; if (byHand && $('depth')) $('depth').value = v; }
+    this.value = roleDepth[S.drawRole];
+    draw();
+  });
+  $('roleH').addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter') this.blur(); });
+
+  var prevSync = syncToolUI;
+  syncToolUI = function () {
+    prevSync.apply(this, arguments);
+    if (S.tool !== 'edge') {                               // left for another tool
+      S.attachRole = null;
+      if (S.drawRole !== 'counter') { returnTo = null; setRole('counter'); }
+    }
+    var g = group();
+    document.body.classList.toggle('attachMode', !!S.attachRole);
+    drawBar.classList.toggle('role', S.drawRole !== 'counter');
+    drawBar.classList.toggle('hand', byHand);
+    handBtn.classList.toggle('on', byHand);
+    drawBar.classList.toggle('legacySplash', S.drawRole === 'backsplash' && legacySplash());
+    Object.keys(G).forEach(function (k) { G[k].classList.toggle('on', k === g); G[k].setAttribute('aria-pressed', String(k === g)); });
+    drawBar.classList.toggle('show', g === 'draw');
+    drawBar.querySelectorAll('button[data-role]').forEach(function (b) { b.classList.toggle('on', b.dataset.role === S.drawRole); });
+
+  };
+
+  // ---------- adding a backsplash / waterfall from an edge (Edges › Mitered's doMiter) ----------
+  var prevMiter = doMiter;
+  doMiter = function (pc, edgeIdx) {
+    var role = S.attachRole;
+    if (!role) return prevMiter.apply(this, arguments);
+    var mh = $('miterHeight'), keep = mh.value, count = S.pieces.length;
+    var before = S.pieces.map(function (p) { return (p.edged || []).slice(); });
+    mh.value = roleDepth[role];
+    try { prevMiter.call(this, pc, edgeIdx); } finally { mh.value = keep; S.miterPreview = null; }   // no stale preview left on a phone
+    if (S.pieces.length === count) return;               // didn't fit there: still waiting for an edge
+    var np = S.pieces[S.pieces.length - 1], R = np.miterRoles || {};
+    np.role = role;
+    np.name = ROLE_NAME[role] + ' ' + S.pieces.filter(function (p) { return p.role === role; }).length;
+    if (role === 'backsplash') {
+      // a backsplash isn't a miter: leave every other edge as it was; the counter's edge is a wall
+      // edge (unfinished), the splash's top is finished, the rest unfinished
+      S.pieces.forEach(function (p, i) { if (i < before.length) p.edged = before[i]; });
+      pc.edged[edgeIdx] = 'unfinished';
+      np.edged = np.pts.map(function () { return false; });
+      if (R.far != null) np.edged[R.far] = 'finished';
+    }
+    refresh();
+    backToPiece();
+  };
+  // the preview shows a backsplash in blue (a waterfall keeps the miter purple)
+  var prevPreview = drawMiterPreview;
+  drawMiterPreview = function () {
+    if (S.attachRole !== 'backsplash') return prevPreview.apply(this, arguments);
+    var root = document.documentElement, old = root.style.getPropertyValue('--edge-mitered');
+    root.style.setProperty('--edge-mitered', '#2563EB');
+    try { withHeight(prevPreview, this, arguments); } finally { if (old) root.style.setProperty('--edge-mitered', old); else root.style.removeProperty('--edge-mitered'); }
+  };
+  var prevPreview2 = drawMiterPreview;
+  drawMiterPreview = function () { return S.attachRole === 'waterfall' ? withHeight(prevPreview2, this, arguments) : prevPreview2.apply(this, arguments); };
+  // A finger has no hover, so on a tap pick the edge under it first (Mitered used to need a hover)
+  document.getElementById('stage').addEventListener('pointerdown', function (e) {
+    if (S.tool !== 'edge' || S.edgeMode !== 'mitered' || (e.pointerType === 'mouse' && S.miterPreview)) return;
+    var r = cv.getBoundingClientRect();
+    S.miterPreview = findMiterTarget(toWorld({ x: e.clientX - r.left, y: e.clientY - r.top }));
+  }, true);
+  /** Run f with the miter height set to the role's height (the preview's size and its label). */
+  function withHeight(f, self, args) {
+    var mh = $('miterHeight'), keep = mh.value; mh.value = roleDepth[S.attachRole];
+    try { return f.apply(self, args); } finally { mh.value = keep; }
+  }
+
+  // ---------- new pieces get the role being drawn ----------
+  var prevAdd = addPiece;
+  addPiece = function () {
+    prevAdd.apply(this, arguments);
+    var pc = S.pieces[S.pieces.length - 1], r = S.drawRole || 'counter';
+    if (pc && r !== 'counter' && !pc.miterOf) {
+      pc.role = r;
+      pc.name = ROLE_NAME[r] + ' ' + S.pieces.filter(function (p) { return p.role === r; }).length;
+    }
+  };
+
+  // ---------- 2D: backsplash / waterfall pieces get a tint, so they read differently ----------
+  var TINT = { backsplash: 'rgba(59,130,246,.16)', waterfall: 'rgba(168,85,247,.16)' };
+  var prevDraw = draw;
+  draw = function () {
+    prevDraw.apply(this, arguments);
+    ctx.save();
+    S.pieces.forEach(function (pc) {
+      if (!TINT[pc.role]) return;
+      ctx.beginPath(); pc.pts.forEach(function (q, i) { var s = toScreen(q); i ? ctx.lineTo(s.x, s.y) : ctx.moveTo(s.x, s.y); }); ctx.closePath();
+      ctx.fillStyle = TINT[pc.role]; ctx.fill();
+    });
+    ctx.restore();
+  };
+
+  // ---------- piece panel: add a backsplash / waterfall to a piece ----------
+  var returnTo = null;              // the piece to come back to once it's placed (or cancelled)
+  function attach(role, pieceId) { byHand = false; returnTo = pieceId; setRole(role); enterRole(); draw(); }
+  function backToPiece() {
+    var back = returnTo; returnTo = null;
+    S.attachRole = null; setRole('counter');
+    if (S.tool !== 'rect') $('tRect').click();
+    S.sel = back; syncToolUI(); draw();
+  }
+  function setHeight(role, v) {
+    v = parseFloat(String(v).replace(/["”]|in(ches)?/gi, ''));
+    if (isFinite(v) && v > 0 && v <= 120) roleDepth[role] = v;
+    draw(); return roleDepth[role];
+  }
+
+  syncToolUI(); draw();
+  setRole(S.drawRole);
+  window.DSC_TOOLBAR = { group: group, setRole: setRole, enterRole: enterRole, heights: roleDepth,
+    attach: attach, cancel: backToPiece, setHeight: setHeight, attaching: function () { return S.attachRole && returnTo != null ? S.attachRole : null; } };
+})();
