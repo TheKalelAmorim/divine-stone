@@ -18,12 +18,14 @@ export interface Tools {
   edge: EdgeType | 'backsplash' | 'waterfall'; splashH: number; fallH: number;
   curve: 'corner' | 'arch'; radius: number; archH: number; archDir: 'out' | 'in';
   bumpDir: 'out' | 'in'; bumpLen: number; bumpDepth: number;
+  /** Counter depth for drawing runs. */
+  depth: number;
 }
 
 const KEY = 'draw-layout-tool:v1';
 const load = (): Drawing => { try { const s = localStorage.getItem(KEY); return s ? parseDrawing(JSON.parse(s)) : emptyDrawing(); } catch { return emptyDrawing(); } };
 const loadTools = (): Tools => {
-  const def: Tools = { edge: 'finished', splashH: 4, fallH: 35, curve: 'corner', radius: 2, archH: 6, archDir: 'out', bumpDir: 'out', bumpLen: 24, bumpDepth: 6 };
+  const def: Tools = { edge: 'finished', splashH: 4, fallH: 35, curve: 'corner', radius: 2, archH: 6, archDir: 'out', bumpDir: 'out', bumpLen: 24, bumpDepth: 6, depth: 25.5 };
   try { return { ...def, ...JSON.parse(localStorage.getItem(KEY + ':tools') || '{}') }; } catch { return def; }
 };
 const MODES: { v: Mode; label: string; icon: JSX.Element }[] = [
@@ -142,10 +144,10 @@ export default function DrawApp() {
 }
 
 function Options({ mode, tools: t, setTools, profile, setProfile }: { mode: Mode; tools: Tools; setTools: (p: Partial<Tools>) => void; profile: EdgeProfile; setProfile: (p: EdgeProfile) => void }) {
-  if (mode === 'draw') return null;
   const dot = (c: string, sq = false) => <span className={`h-3 w-3 shrink-0 ${sq ? 'rounded-[3px]' : 'rounded-full'}`} style={{ background: c }} />;
   return (
     <div id="options" className="flex items-center gap-2 overflow-x-auto px-3 pb-1 pt-2.5 [scrollbar-width:none]">
+      {mode === 'draw' && <SizeField id="opt-depth" label="Depth" value={t.depth} min={1} max={120} onCommit={depth => setTools({ depth })} />}
       {mode === 'edges' && <>
         {EDGE_TYPES.map(e => <Chip key={e.v} id={`edge-${e.v}`} on={t.edge === e.v} onClick={() => setTools({ edge: e.v })} swatch={dot(e.color)}>{e.label}</Chip>)}
         <Chip id="edge-backsplash" on={t.edge === 'backsplash'} onClick={() => setTools({ edge: 'backsplash' })} swatch={dot(ROLE_COLOR.backsplash, true)}>Backsplash</Chip>

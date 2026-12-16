@@ -1,7 +1,8 @@
 // The drawing surface: SVG pieces in a pan/zoom view, with HTML buttons on top for sizes,
 // handles and corners. Every gesture is handled here and turned into edits.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { CUTOUTS, Drawing, EDGE_TYPES, Piece, Pt, ROLE_COLOR, ROLE_FILL, box } from './model';
+import { CUTOUTS, Drawing, EDGE_TYPES, Piece, Pt, ROLE_COLOR, ROLE_FILL } from './model';
+import { RunState, finishRun, runPiece, startRun, stepRun } from './run';
 import {
   alongEdge, bbox, chord, edgePath, edgeVec, fmtLength, mul, outlinePath, outward, polyArea, pushEdge, rad, rotV, snapBox, snapTo,
   sub, add, toLocal, toWorld, unit, worldBox, dot,
@@ -10,13 +11,12 @@ import { addPiece, findPiece, movePiece, nextName, setEdgeType, toggleAttach, up
 import type { Mode, Sel, Tools, View } from './DrawApp';
 
 const EDGE_COLOR = Object.fromEntries(EDGE_TYPES.map(e => [e.v, e.color])) as Record<string, string>;
-const MIN_BOX = 6;
 const half = (n: number) => Math.round(n * 2) / 2;
 
 type Target = { k: string; id: string; i: number };
 type G =
   | { k: 'pan'; sx: number; sy: number; v0: View }
-  | { k: 'box'; a: Pt }
+  | { k: 'run'; st: RunState }
   | { k: 'move'; id: string; base: Drawing; w0: Pt; sx: number; sy: number; moved: boolean }
   | { k: 'handle'; id: string; i: number; base: Drawing; w0: Pt }
   | { k: 'cut'; id: string; cid: string; base: Drawing; w0: Pt; c0: Pt; sx: number; sy: number; moved: boolean }
@@ -33,13 +33,25 @@ export interface CanvasProps {
   onSize: (w: number, h: number) => void;
 }
 
+/** How far a ray from `o` along `dir` travels before leaving the polygon (its thickness there). */
+function thickness(pts: Pt[], o: Pt, dir: Pt) {
+  let best = Infinity;
+  for (let k = 0; k < pts.length; k++) {
+    const a = pts[k], b = pts[(k + 1) % pts.length], e = sub(b, a), den = dir.x * e.y - dir.y * e.x;
+    if (Math.abs(den) < 1e-9) continue;
+    const w = sub(a, o), t = (w.x * e.y - w.y * e.x) / den, u = (w.x * dir.y - w.y * dir.x) / den;
+    if (t > 1e-6 && u >= -1e-9 && u <= 1 + 1e-9) best = Math.min(best, t);
+  }
+  return isFinite(best) ? best : 0;
+}
+
 export function Canvas(props: CanvasProps) {
   const { d, mode, sel, view: v } = props;
   const wrap = useRef<HTMLDivElement>(null);
   const P = useRef(props); P.current = props;
   const g = useRef<G | null>(null);
   const ptrs = useRef(new Map<number, Pt>());
-  const [draft, setDraft] = useState<{ a: Pt; b: Pt } | null>(null);
+  const [draft, setDraft] = useState<{ pts: Pt[]; ok: boolean; corners: Pt[]; cur: Pt } | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
 
   useLayoutEffect(() => {
@@ -76,6 +88,9 @@ export function Canvas(props: CanvasProps) {
   /** World point snapped to other pieces' sides, else to the half inch. */
   const snapW = (w: Pt): Pt => {
     const { d, view } = P.current, boxes = d.pieces.map(worldBox), tol = 12 / view.s;
+    let best: Pt | null = null, bd = 13 / view.s;
+    for (const p of d.pieces) for (const q of p.pts) { const c = toWorld(p, q), dd = Math.hypot(c.x - w.x, c.y - w.y); if (dd < bd) { bd = dd; best = c; } }
+    if (best) return best;
     const sx = snapTo(w.x, boxes.flatMap(b => [b.minX, b.maxX]), tol), sy = snapTo(w.y, boxes.flatMap(b => [b.minY, b.maxY]), tol);
     return { x: sx === w.x ? half(w.x) : sx, y: sy === w.y ? half(w.y) : sy };
   };
@@ -97,12 +112,28 @@ export function Canvas(props: CanvasProps) {
     }
     if (ptrs.current.size > 2) return;
     if (e.button === 1 || e.button === 2) { g.current = { k: 'pan', sx: q.x, sy: q.y, v0: view }; return; }
-    const el2 = (e.target as Element).closest('[data-k]') as HTMLElement | SVGElement | null;
+    let el2 = (e.target as Element).closest('[data-k]') as HTMLElement | SVGElement | null;
+    // A corner dot only owns the touch near the corner itself; further out, the side beneath it wins
+    // (on a short side the two 44px dots would otherwise cover the whole side).
+    if (el2?.dataset.k === 'corner') {
+      const r = el2.getBoundingClientRect();
+      if (Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2)) > 14) {
+        const under = document.elementsFromPoint(e.clientX, e.clientY).map(x => x.closest('[data-k]') as HTMLElement | SVGElement | null)
+          .find(x => x && x.dataset.k !== 'corner' && x.dataset.k !== 'label');
+        if (under) el2 = under;
+      }
+    }
+    // A size label that overlaps its own side: within the side's grab band, the side wins.
+    if (el2?.dataset.k === 'label') {
+      const id = el2.dataset.id;
+      const side = document.elementsFromPoint(e.clientX, e.clientY).map(x => x.closest('[data-k]') as HTMLElement | SVGElement | null)
+        .find(x => x && x.dataset.k === 'edge' && x.dataset.id === id);
+      if (side) el2 = side;
+    }
     const t: Target | null = el2 ? { k: el2.dataset.k!, id: el2.dataset.id!, i: +(el2.dataset.i ?? -1) } : null;
     const w = toW(q);
     const tap = (then: 'pan' | 'move' | 'none'): G => ({ k: 'tap', t: t!, sx: q.x, sy: q.y, w, then, v0: view, base: d });
     if (mode === 'draw') {
-      if (t?.k === 'handle') { g.current = { k: 'handle', id: t.id, i: t.i, base: d, w0: w }; return; }
       if (t?.k === 'label' || t?.k === 'corner') { g.current = tap(t.k === 'label' ? 'move' : 'none'); return; }
       if (t?.k === 'cut') {
         const p = findPiece(d, t.id), c = p?.cutouts.find(c => c.id === el2!.dataset.cid);
@@ -110,11 +141,11 @@ export function Canvas(props: CanvasProps) {
       }
       if (t?.k === 'piece' || t?.k === 'edge') {
         if (P.current.sel.piece !== t.id || P.current.sel.cutout != null || P.current.sel.corner != null) P.current.select({ piece: t.id });
-        g.current = { k: 'move', id: t.id, base: d, w0: w, sx: q.x, sy: q.y, moved: false };
+        // Grab a side to push it in or out; grab inside to move the piece.
+        g.current = t.k === 'edge' ? { k: 'handle', id: t.id, i: t.i, base: d, w0: w } : { k: 'move', id: t.id, base: d, w0: w, sx: q.x, sy: q.y, moved: false };
         return;
       }
-      const a = snapW(w);
-      g.current = { k: 'box', a };
+      g.current = { k: 'run', st: startRun(snapW(w)) };
       return;
     }
     if (t && (t.k === 'edge' || t.k === 'corner')) { g.current = tap('pan'); return; }
@@ -141,14 +172,16 @@ export function Canvas(props: CanvasProps) {
     if (cur.k === 'tap') {
       if (Math.hypot(q.x - cur.sx, q.y - cur.sy) < 8) return;
       if (cur.then === 'pan') g.current = { k: 'pan', sx: cur.sx, sy: cur.sy, v0: cur.v0 };
-      else if (cur.then === 'move') {
-        P.current.select({ piece: cur.t.id });
-        g.current = { k: 'move', id: cur.t.id, base: cur.base, w0: cur.w, sx: cur.sx, sy: cur.sy, moved: false };
-      } else { g.current = null; return; }
+      else if (cur.then === 'move') g.current = { k: 'move', id: cur.t.id, base: cur.base, w0: cur.w, sx: cur.sx, sy: cur.sy, moved: false }; else { g.current = null; return; }
       move(e); return;
     }
     const w = toW(q);
-    if (cur.k === 'box') { setDraft({ a: cur.a, b: snapW(w) }); return; }
+    if (cur.k === 'run') {
+      const r = stepRun(cur.st, w, P.current.tools.depth);
+      cur.st = r.st;
+      setDraft(r.run ? { pts: r.run.pts, ok: r.run.ok, corners: r.st.path.slice(1), cur: w } : null);
+      return;
+    }
     if (cur.k === 'move') {
       if (!cur.moved && Math.hypot(q.x - cur.sx, q.y - cur.sy) < 5) return;
       cur.moved = true;
@@ -193,11 +226,11 @@ export function Canvas(props: CanvasProps) {
     if (ptrs.current.size) return;
     g.current = null;
     const { d, tools, mode } = P.current;
-    if (cur.k === 'box') {
-      const b = draft;
+    if (cur.k === 'run') {
       setDraft(null);
-      if (!b || Math.abs(b.b.x - b.a.x) < MIN_BOX || Math.abs(b.b.y - b.a.y) < MIN_BOX) { P.current.select({ piece: null }); return; }
-      const p = box(Math.min(b.a.x, b.b.x), Math.min(b.a.y, b.b.y), Math.abs(b.b.x - b.a.x), Math.abs(b.b.y - b.a.y), nextName(d));
+      const pts = finishRun(cur.st, tools.depth);
+      if (!pts) { P.current.select({ piece: null }); return; }
+      const p = runPiece(pts, nextName(d));
       P.current.commit(addPiece(d, p));
       P.current.select({ piece: p.id });
       return;
@@ -256,7 +289,6 @@ export function Canvas(props: CanvasProps) {
     backgroundSize: `${grid}px ${grid}px`, backgroundPosition: `${v.ox}px ${v.oy}px`,
   };
   const S = (p: Piece, q: Pt) => toS(toWorld(p, q));
-  const showHandles = (p: Piece) => mode === 'draw' && p.id === sel.piece && !p.attach && sel.cutout == null;
 
   return (
     <div ref={wrap} className="absolute inset-0 touch-none select-none overflow-hidden" style={bg} id="canvas"
@@ -288,15 +320,16 @@ export function Canvas(props: CanvasProps) {
                     </g>
                   );
                 })}
-                {mode !== 'draw' && p.edges.map((_, i) => (
+                {(mode !== 'draw' || !p.attach) && p.edges.map((_, i) => (
                   <path key={'h' + i} d={edgePath(p, i)} fill="none" stroke="transparent" strokeWidth={28 * px} pointerEvents="stroke"
                     data-k="edge" data-id={p.id} data-i={i} />
                 ))}
               </g>
             );
           })}
-          {draft && <rect x={Math.min(draft.a.x, draft.b.x)} y={Math.min(draft.a.y, draft.b.y)} width={Math.abs(draft.b.x - draft.a.x)} height={Math.abs(draft.b.y - draft.a.y)}
-            fill="#ECFDF5" stroke="#10B981" strokeWidth={2 * px} strokeDasharray={`${6 * px} ${4 * px}`} />}
+          {draft && <path d={'M ' + draft.pts.map(q => `${q.x} ${q.y}`).join(' L ') + ' Z'} fill={draft.ok ? '#ECFDF5' : 'none'}
+            stroke={draft.ok ? '#10B981' : '#DC2626'} strokeWidth={2 * px} strokeDasharray={`${6 * px} ${4 * px}`} />}
+          {draft?.corners.map((q, k) => <circle key={k} cx={q.x} cy={q.y} r={5 * px} fill="#059669" />)}
         </g>
       </svg>
 
@@ -306,10 +339,10 @@ export function Canvas(props: CanvasProps) {
         const c = chord(p, i);
         if (c * v.s < 46) return null;
         const u = unit(edgeVec(p.pts, i)), n = outward(u), mid = add(p.pts[i], mul(edgeVec(p.pts, i), 0.5));
-        const depth = Math.max(...p.pts.map(q => dot(sub(q, p.pts[i]), mul(n, -1))));
-        const inside = depth * v.s >= 70;
+        const depth = thickness(p.pts, mid, mul(n, -1));
+        const inside = depth * v.s >= 92;
         const inset = p.edges[i].arch < 0 ? -p.edges[i].arch : 0;
-        const pos = S(p, add(mid, mul(n, inside ? -(inset + 24 * px) : (p.edges[i].arch > 0 ? p.edges[i].arch : 0) + (showHandles(p) ? 52 : 20) * px)));
+        const pos = S(p, add(mid, mul(n, inside ? -(inset + 34 * px) : (p.edges[i].arch > 0 ? p.edges[i].arch : 0) + 20 * px)));
         const live = mode === 'draw' && p.id === sel.piece && sel.cutout == null;
         return (
           <button key={p.id + 'l' + i} type="button" data-k="label" data-id={p.id} data-i={i} tabIndex={live ? 0 : -1}
@@ -324,20 +357,7 @@ export function Canvas(props: CanvasProps) {
         );
       }))}
 
-      {/* Draw: side handles and corner dots on the selected piece. */}
-      {mode === 'draw' && selP && !selP.attach && sel.cutout == null && selP.pts.map((_, i) => {
-        const u = unit(edgeVec(selP.pts, i)), mid = add(selP.pts[i], mul(edgeVec(selP.pts, i), 0.5));
-        const pos = S(selP, add(mid, mul(outward(u), 24 * px))); // clear of the corner dots
-        const ang = Math.atan2(rotV(u, rad(selP.rot)).y, rotV(u, rad(selP.rot)).x) * 180 / Math.PI;
-        if (chord(selP, i) * v.s < 30) return null;
-        return (
-          <div key={'hd' + i} data-k="handle" data-id={selP.id} data-i={i} role="slider" aria-label="Drag to resize" aria-valuenow={Math.round(chord(selP, i))}
-            className="absolute z-[1] flex h-11 w-11 cursor-grab items-center justify-center"
-            style={{ left: pos.x, top: pos.y, transform: `translate(-50%,-50%) rotate(${ang}deg)` }}>
-            <span className="h-2 w-6 rounded-full border-2 border-mint-600 bg-white shadow-sm" />
-          </div>
-        );
-      })}
+      {/* Corner dots: angles on the selected piece in Draw; rounding in Curves. */}
       {((mode === 'draw' && selP && !selP.attach && sel.cutout == null) || mode === 'curves' && (P.current.tools.curve === 'corner')) &&
         (mode === 'draw' ? [selP!] : d.pieces).map(p => p.pts.map((q, i) => {
           const pos = S(p, q), r = p.radii[i];
@@ -351,13 +371,19 @@ export function Canvas(props: CanvasProps) {
           );
         }))}
 
+      {draft && draft.pts.map((q, i) => {
+        const r = draft.pts[(i + 1) % draft.pts.length], L = Math.hypot(r.x - q.x, r.y - q.y);
+        if (L * v.s < 46) return null;
+        const m = toS({ x: (q.x + r.x) / 2, y: (q.y + r.y) / 2 });
+        return <span key={'dl' + i} className="pointer-events-none absolute whitespace-nowrap rounded-md bg-white/90 px-1.5 py-0.5 text-[13px] font-medium tabular-nums text-mint-700"
+          style={{ left: m.x, top: m.y, transform: 'translate(-50%,-50%)' }}>{fmtLength(L)}″</span>;
+      })}
       {draft && (() => {
-        const w = Math.abs(draft.b.x - draft.a.x), h = Math.abs(draft.b.y - draft.a.y);
-        const tl = toS({ x: Math.min(draft.a.x, draft.b.x), y: Math.min(draft.a.y, draft.b.y) });
+        const c = toS(draft.cur);
         return (
-          <div className="pointer-events-none absolute rounded-md bg-ink px-2 py-1 text-[13px] font-medium tabular-nums text-white"
-            style={{ left: tl.x + w * v.s / 2, top: tl.y - 34, transform: 'translateX(-50%)' }}>
-            {fmtLength(w)}″ × {fmtLength(h)}″
+          <div id="run-sqft" className={`pointer-events-none absolute rounded-md px-2 py-1 text-[13px] font-semibold tabular-nums text-white ${draft.ok ? 'bg-mint-600' : 'bg-red-600'}`}
+            style={{ left: c.x + 18 + 120 > size.w ? c.x - 18 : c.x + 18, top: Math.max(4, c.y - 44), transform: c.x + 18 + 120 > size.w ? 'translateX(-100%)' : undefined }}>
+            {draft.ok ? `${(Math.abs(polyArea(draft.pts)) / 144).toFixed(2)} sq ft` : 'Crosses itself'}
           </div>
         );
       })()}

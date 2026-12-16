@@ -155,14 +155,40 @@ export function outlinePath(p: Piece) {
 export const edgePath = (p: Piece, i: number) => `M ${P(startOf(p, i))} ${edgeCmds(p, i)}`;
 
 // ---------- edits ----------
-/** Change edge i's length by sliding the next edge along it (for a box: move the far side). */
+/** Change edge i's length by stretching the piece along that edge. The piece is cut across at the
+ *  widest empty gap between the edge's two ends, and everything past the cut (corners and cutouts)
+ *  slides together: a box moves its far side, an L or U moves the whole leg beyond. A change that
+ *  would make the outline cross itself is refused. */
 export function setEdgeLength(p: Piece, i: number, length: number): Piece {
   const c = chord(p, i);
   if (!(length > 0) || Math.abs(length - c) < 1e-9) return p;
-  const d = mul(unit(edgeVec(p.pts, i)), length - c), j = (i + 1) % p.pts.length, k = (i + 2) % p.pts.length;
-  const pts = p.pts.map((q, m) => (m === j || (m === k && k !== i) ? add(q, d) : q));
-  return { ...p, pts };
+  const u = unit(edgeVec(p.pts, i)), d = mul(u, length - c);
+  const s0 = dot(at(p.pts, i), u), s1 = dot(at(p.pts, i + 1), u);
+  const marks = [s0, s1, ...p.pts.map(q => dot(q, u)).filter(v => v > s0 + 1e-6 && v < s1 - 1e-6)].sort((a, b) => a - b);
+  let cut = (s0 + s1) / 2, gap = -1;
+  for (let k = 0; k < marks.length - 1; k++) if (marks[k + 1] - marks[k] > gap) { gap = marks[k + 1] - marks[k]; cut = (marks[k] + marks[k + 1]) / 2; }
+  const past = (q: Pt) => dot(q, u) > cut;
+  const pts = p.pts.map(q => (past(q) ? add(q, d) : q));
+  if (polyArea(pts) <= 0 || selfIntersects(pts)) return p;
+  return { ...p, pts, cutouts: p.cutouts.map(o => (past(o) ? { ...o, x: o.x + d.x, y: o.y + d.y } : o)) };
 }
+
+const orient = (a: Pt, b: Pt, c: Pt) => { const v = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x); return v > 1e-9 ? 1 : v < -1e-9 ? -1 : 0; };
+const onSeg = (a: Pt, b: Pt, c: Pt) => orient(a, b, c) === 0 && Math.min(a.x, b.x) - 1e-9 <= c.x && c.x <= Math.max(a.x, b.x) + 1e-9 && Math.min(a.y, b.y) - 1e-9 <= c.y && c.y <= Math.max(a.y, b.y) + 1e-9;
+function segInt(p1: Pt, p2: Pt, p3: Pt, p4: Pt) {
+  const o1 = orient(p1, p2, p3), o2 = orient(p1, p2, p4), o3 = orient(p3, p4, p1), o4 = orient(p3, p4, p2);
+  return (o1 !== o2 && o3 !== o4) || (o1 === 0 && onSeg(p1, p2, p3)) || (o2 === 0 && onSeg(p1, p2, p4)) || (o3 === 0 && onSeg(p3, p4, p1)) || (o4 === 0 && onSeg(p3, p4, p2));
+}
+/** True when any two non-neighbouring sides touch or cross. */
+export function selfIntersects(pts: Pt[]) {
+  const n = pts.length;
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    if (j === i + 1 || (i === 0 && j === n - 1)) continue;
+    if (segInt(pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n])) return true;
+  }
+  return false;
+}
+
 /** Push edge i outward by `by` inches (negative pulls it in). */
 export function pushEdge(p: Piece, i: number, by: number): Piece {
   const d = mul(outward(unit(edgeVec(p.pts, i))), by), j = (i + 1) % p.pts.length;
