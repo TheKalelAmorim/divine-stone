@@ -7,8 +7,7 @@
     "test": "vitest run",
     "dev": "vite",
     "build": "tsc && vite build",
-    "build:gmp": "tsc && VITE_BRAND=gmp vite build",
-    "build:draw": "tsc && VITE_APP=draw vite build"
+    "build:gmp": "tsc && VITE_BRAND=gmp vite build"
   },
   "keywords": [],
   "author": "",

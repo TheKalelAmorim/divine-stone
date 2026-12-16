@@ -23,10 +23,8 @@ function gmpEdition(): Plugin {
 // jsPDF pulls in html2canvas / DOMPurify / canvg for its HTML and SVG features; the PDFs here are
 // drawn directly, so those are replaced with an empty module to keep the single-file app small.
 const empty = fileURLToPath(new URL('./src/stubs/empty.ts', import.meta.url));
-// The Draw/Layout tool (npm run build:draw) is its own single-file page, built from draw.html.
-const drawTool = process.env.VITE_APP === 'draw';
 export default defineConfig({
-  plugins: [react(), viteSingleFile(), ...(brandId() === 'gmp' && !drawTool ? [gmpEdition()] : [])],
-  build: drawTool ? { outDir: 'dist-draw', rollupOptions: { input: 'draw.html' } } : brandId() === 'gmp' ? { outDir: 'dist-gmp' } : undefined,
+  plugins: [react(), viteSingleFile(), ...(brandId() === 'gmp' ? [gmpEdition()] : [])],
+  build: brandId() === 'gmp' ? { outDir: 'dist-gmp' } : undefined,
   resolve: { alias: { html2canvas: empty, dompurify: empty, canvg: empty } },
 });
