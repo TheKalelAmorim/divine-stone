@@ -20,3 +20,4 @@ export const IRotL = () => <I size={20}><path d="M4 4v5h5" /><path d="M5 9a8 8 0
 export const IRotR = () => <I size={20}><path d="M20 4v5h-5" /><path d="M19 9a8 8 0 1 0 1 5" /></I>;
 export const ICheck = () => <I size={20}><path d="m5 12 5 5 9-10" /></I>;
 export const IPlus = () => <I size={18}><path d="M12 5v14M5 12h14" /></I>;
+export const INext = () => <I size={20}><path d="M5 12h14M13 6l6 6-6 6" /></I>;

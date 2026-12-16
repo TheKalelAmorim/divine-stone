@@ -264,3 +264,100 @@ export function parseLength(text: string): number | null {
 
 export const normDeg = (a: number) => ((a % 360) + 360) % 360;
 export { TAU };
+
+// ---------- leg depths, corner removal, hit testing ----------
+/** How far a ray from `o` along `dir` travels before leaving the polygon (its thickness there). */
+export function thickness(pts: Pt[], o: Pt, dir: Pt) {
+  let best = Infinity;
+  for (let k = 0; k < pts.length; k++) {
+    const a = pts[k], b = at(pts, k + 1), e = sub(b, a), den = dir.x * e.y - dir.y * e.x;
+    if (Math.abs(den) < 1e-9) continue;
+    const w = sub(a, o), t = (w.x * e.y - w.y * e.x) / den, u = (w.x * dir.y - w.y * dir.x) / den;
+    if (t > 1e-6 && u >= -1e-9 && u <= 1 + 1e-9) best = Math.min(best, t);
+  }
+  return isFinite(best) ? best : 0;
+}
+export function inside(pts: Pt[], q: Pt) {
+  let c = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const a = pts[i], b = pts[j];
+    if ((a.y > q.y) !== (b.y > q.y) && q.x < ((b.x - a.x) * (q.y - a.y)) / (b.y - a.y) + a.x) c = !c;
+  }
+  return c;
+}
+export function distToSeg(q: Pt, a: Pt, b: Pt) {
+  const ab = sub(b, a), t = Math.max(0, Math.min(1, dot(sub(q, a), ab) / (dot(ab, ab) || 1)));
+  return len(sub(q, add(a, mul(ab, t))));
+}
+
+/** A leg's depth measured between two facing sides that no single side joins — the middle of a
+ *  U has one. `a` is the side that stays, `b` the side that moves; `from`/`to` span the leg. */
+export interface DepthDim { a: number; b: number; t: number; from: Pt; to: Pt }
+export function depthDims(p: Piece): DepthDim[] {
+  const N = p.pts.length, out: DepthDim[] = [];
+  for (let a = 0; a < N; a++) for (let b = a + 1; b < N; b++) {
+    if ((a + 2) % N === b || (b + 2) % N === a) continue;
+    const ua = unit(edgeVec(p.pts, a)), ub = unit(edgeVec(p.pts, b));
+    if (dot(ua, ub) > -0.9999) continue; // must run opposite ways
+    const n = outward(ua), t = -dot(sub(p.pts[b], p.pts[a]), n);
+    if (!(t > 0.5)) continue; // b must lie inside a
+    // Overlap of the two sides along a.
+    const s = (q: Pt) => dot(sub(q, p.pts[a]), ua);
+    const lo = Math.max(0, Math.min(s(p.pts[b]), s(at(p.pts, b + 1)))), hi = Math.min(chord(p, a), Math.max(s(p.pts[b]), s(at(p.pts, b + 1))));
+    if (hi - lo < 1) continue;
+    const from = add(p.pts[a], mul(ua, lo + (hi - lo) * 0.25));
+    if (Math.abs(thickness(p.pts, add(from, mul(n, -1e-6)), mul(n, -1)) - t) > 1e-3) continue; // nothing in between
+    // Keep the longer side fixed.
+    const [fa, fb] = chord(p, a) >= chord(p, b) ? [a, b] : [b, a];
+    const nf = outward(unit(edgeVec(p.pts, fa))), sf = (q: Pt) => dot(sub(q, p.pts[fa]), unit(edgeVec(p.pts, fa)));
+    const lo2 = Math.max(0, Math.min(sf(p.pts[fb]), sf(at(p.pts, fb + 1)))), hi2 = Math.min(chord(p, fa), Math.max(sf(p.pts[fb]), sf(at(p.pts, fb + 1))));
+    const f2 = add(p.pts[fa], mul(unit(edgeVec(p.pts, fa)), lo2 + (hi2 - lo2) * 0.25));
+    out.push({ a: fa, b: fb, t, from: f2, to: add(f2, mul(nf, -t)) });
+  }
+  return out;
+}
+/** Set a leg's depth by moving its inner side. Null when the outline would break. */
+export function setDepth(p: Piece, dim: DepthDim, t: number): Piece | null {
+  if (!(t > 0)) return null;
+  const np = pushEdgeClean(p, dim.b, t - dim.t);
+  return np && np.pts.length === p.pts.length ? np : null;
+}
+
+/** Drop repeated points and straight-through corners (a side dragged back onto a corner). */
+export function simplify(p: Piece): Piece {
+  let pts = p.pts.slice(), edges = p.edges.slice(), radii = p.radii.slice();
+  for (let changed = true; changed && pts.length > 3;) {
+    changed = false;
+    for (let k = 0; k < pts.length && pts.length > 3; k++) {
+      const prev = at(pts, k - 1), q = pts[k], next = at(pts, k + 1);
+      const a = sub(q, prev), b = sub(next, q);
+      const dup = len(a) < 1e-6, straight = !dup && len(b) > 1e-6 && Math.abs(cross(unit(a), unit(b))) < 1e-6 && dot(a, b) > 0;
+      if (!dup && !straight) continue;
+      // Removing vertex k: the side into k now runs on to k + 1. A zero side keeps the one after it.
+      const keep = dup ? edges[k] : at(edges, k - 1), km1 = (k - 1 + pts.length) % pts.length;
+      pts.splice(k, 1); radii.splice(k, 1); edges.splice(k, 1);
+      edges[k === 0 ? edges.length - 1 : km1 > k ? km1 - 1 : km1] = keep;
+      changed = true; break;
+    }
+  }
+  return pts.length === p.pts.length ? p : { ...p, pts, edges, radii };
+}
+
+/** Push side i by `by`, stopping where a neighbouring side shrinks to nothing; that corner is
+ *  then removed. Null when the outline would break. */
+export function pushEdgeClean(p: Piece, i: number, by: number): Piece | null {
+  const N = p.pts.length, n = outward(unit(edgeVec(p.pts, i)));
+  let lim = by;
+  for (const k of [(i - 1 + N) % N, (i + 1) % N]) {
+    const v = edgeVec(p.pts, k), L = len(v), u = unit(v);
+    // The side before i ends at the moving point; the side after starts at it.
+    const rate = k === (i - 1 + N) % N ? dot(n, u) : -dot(n, u);
+    if (Math.abs(rate) < 1e-9) continue;
+    const zero = -L / rate; // `by` at which this side vanishes
+    if (Math.sign(zero) === Math.sign(by) && Math.abs(zero) <= Math.abs(lim)) lim = zero;
+  }
+  let np = pushEdge(p, i, lim);
+  if (lim !== by) np = simplify(np);
+  if (np.pts.length < 3 || !(polyArea(np.pts) > 1) || selfIntersects(np.pts) || np.pts.some((_, k) => chord(np, k) < 0.5)) return null;
+  return np;
+}

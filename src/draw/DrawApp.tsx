@@ -1,11 +1,11 @@
 // Draw/Layout tool: drag to draw counters. One canvas and one short bottom bar.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Drawing, Pt, emptyDrawing, parseDrawing } from './model';
-import { areaIn, chord, fmtLength, parseLength, setEdgeLength, sqft, unionBox, worldBox } from './geometry';
+import { areaIn, chord, depthDims, edgeVec, fmtLength, mul, outward, parseLength, setDepth, setEdgeLength, sqft, toWorld, unionBox, unit, add, worldBox } from './geometry';
 import { deletePiece, findPiece, updatePiece } from './ops';
 import { Canvas } from './Canvas';
 import { IconBtn, SizeField, useAutoFocus } from './fields';
-import { ICheck, IFit, IMore, IRedo, IUndo } from './icons';
+import { ICheck, IFit, IMore, INext, IRedo, IUndo } from './icons';
 
 export interface Sel { piece: string | null }
 export interface View { s: number; ox: number; oy: number }
@@ -49,7 +49,8 @@ export default function DrawApp() {
   }, [fit]);
 
   const piece = findPiece(d, sel.piece);
-  const del = () => { if (piece) { commit(deletePiece(d, piece.id)); setSel({ piece: null }); setSizeEdit(null); } };
+  const remove = (id: string) => { commit(deletePiece(d, id)); setSel({ piece: null }); setSizeEdit(null); setMenu(false); };
+  const del = () => { if (piece) remove(piece.id); };
 
   // Keyboard: undo / redo / delete / escape.
   useEffect(() => {
@@ -67,24 +68,23 @@ export default function DrawApp() {
     <div className="flex h-full select-none flex-col bg-canvas text-ink">
       <div className="relative min-h-0 flex-1">
         <Canvas d={d} sel={sel} view={view} depth={depth} setView={setView} live={live} commit={commit}
-          select={s => { setSel(s); setSizeEdit(null); setMenu(false); }} editSize={(id, i, at) => { setSizeEdit({ id, i, at }); setMenu(false); }} onSize={onSize} />
+          select={s => { setSel(s); setSizeEdit(null); setMenu(false); }} editSize={(id, i, at) => { setSizeEdit({ id, i, at }); setSel({ piece: id }); setMenu(false); }} onSize={onSize} remove={remove} />
         <button type="button" data-ui id="fit" onClick={() => fit()} aria-label="Fit"
           className="absolute right-3 top-3 flex h-11 items-center gap-1.5 rounded-xl border border-line bg-white/95 px-3 text-[14px] font-medium text-slate-600 shadow-sm active:bg-slate-50"
           style={{ top: 'max(12px, env(safe-area-inset-top, 0px))', right: 'max(12px, env(safe-area-inset-right, 0px))' }}>
           <IFit />Fit
         </button>
-        {sizeEdit && <SizeEditor d={d} edit={sizeEdit} close={() => setSizeEdit(null)} commit={commit} />}
+        {sizeEdit && <SizeEditor key={sizeEdit.id + ':' + sizeEdit.i} d={d} view={view} edit={sizeEdit} close={() => setSizeEdit(null)} commit={commit}
+          go={i => setSizeEdit(e => e && { ...e, i })} />}
         {menu && <Menu d={d} close={() => setMenu(false)} onNew={() => { commit(emptyDrawing()); setSel({ piece: null }); fit(emptyDrawing()); }} />}
       </div>
 
       <nav className="flex min-h-[64px] items-center gap-2 border-t border-line bg-white px-3 py-2" aria-label="Tools"
         style={{ paddingBottom: 'max(8px, env(safe-area-inset-bottom, 0px))', paddingLeft: 'max(12px, env(safe-area-inset-left, 0px))', paddingRight: 'max(12px, env(safe-area-inset-right, 0px))' }}>
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          {piece ? <>
-            <span id="pp-sqft" className="truncate text-[15px] font-medium tabular-nums">{sqft(areaIn(piece)).toFixed(2)} sq ft</span>
-            <button type="button" id="pp-delete" onClick={del}
-              className="h-11 shrink-0 rounded-lg border border-line px-3 text-[14px] font-medium text-red-600 active:bg-red-50">Delete</button>
-          </> : <SizeField id="opt-depth" label="Depth" value={depth} min={1} max={120} onCommit={setDepth} />}
+          {piece
+            ? <span id="pp-sqft" className="truncate text-[15px] font-medium tabular-nums">{sqft(areaIn(piece)).toFixed(2)} sq ft</span>
+            : <SizeField id="opt-depth" label="Depth" value={depth} min={1} max={120} onCommit={setDepth} />}
         </div>
         <div className="flex shrink-0 items-center">
           <IconBtn label="Undo" id="undo" onClick={undo} disabled={!h.past.length}><IUndo /></IconBtn>
@@ -96,29 +96,49 @@ export default function DrawApp() {
   );
 }
 
-/** Type a side's length where its label was. */
-function SizeEditor({ d, edit, close, commit }: { d: Drawing; edit: { id: string; i: number; at: Pt }; close: () => void; commit: (d: Drawing) => void }) {
+/** Type a side's length (or a leg's depth) where its label was. ✓ or Enter sets it; Next or Tab
+ *  sets it and moves on clockwise (Shift+Tab goes back). */
+function SizeEditor({ d, view, edit, close, commit, go }: {
+  d: Drawing; view: View; edit: { id: string; i: number; at: Pt }; close: () => void; commit: (d: Drawing) => void; go: (i: number) => void;
+}) {
   const p = findPiece(d, edit.id);
-  const cur = p ? chord(p, edit.i) : 0;
+  const N = p?.pts.length ?? 0, dims = p ? depthDims(p) : [], dim = edit.i >= N ? dims[edit.i - N] : undefined;
+  const cur = !p ? 0 : dim ? dim.t : chord(p, edit.i);
   const [text, setText] = useState(fmtLength(cur));
+  const [pos, setPos] = useState(edit.at);
   const r = useAutoFocus<HTMLInputElement>();
-  if (!p) return null;
-  const ok = () => {
-    const n = parseLength(text);
-    if (n != null && n >= 1 && n <= 1200 && Math.abs(n - cur) > 1e-9) {
-      commit(updatePiece(d, p.id, q => setEdgeLength(q, edit.i, n)));
+  // Sit on the label being edited (it moves as sizes change).
+  useLayoutEffect(() => {
+    const c = document.getElementById('canvas'), el = document.querySelector(`[data-k=label][data-id="${edit.id}"][data-i="${edit.i}"]`);
+    if (c && el) { const a = el.getBoundingClientRect(), b = c.getBoundingClientRect(); setPos({ x: a.left + a.width / 2 - b.left, y: a.top + a.height / 2 - b.top }); }
+    else if (p && edit.i < N) {
+      const mid = add(p.pts[edit.i], mul(edgeVec(p.pts, edit.i), 0.5)), w = toWorld(p, add(mid, mul(outward(unit(edgeVec(p.pts, edit.i))), 20 / view.s)));
+      setPos({ x: w.x * view.s + view.ox, y: w.y * view.s + view.oy });
     }
-    close();
+  }, [d, view, edit.id, edit.i]);
+  if (!p || (edit.i >= N && !dim)) return null;
+  const apply = () => {
+    const n = parseLength(text);
+    if (n == null || !(n >= 1 && n <= 1200) || Math.abs(n - cur) < 1e-9) return;
+    if (dim) { const np = setDepth(p, dim, n); if (np) commit(updatePiece(d, p.id, () => np)); }
+    else commit(updatePiece(d, p.id, q => setEdgeLength(q, edit.i, n)));
   };
+  const total = N + dims.length;
+  const step = (k: number) => { apply(); go((edit.i + k + total) % total); };
   return (
-    <form data-ui id="size-editor" onSubmit={e => { e.preventDefault(); ok(); }}
+    <form data-ui id="size-editor" onSubmit={e => { e.preventDefault(); apply(); close(); }}
       className="absolute z-10 flex items-center gap-1 rounded-xl border border-mint-500 bg-white p-1 shadow-lg"
-      style={{ left: Math.max(8, edit.at.x - 80), top: Math.max(8, edit.at.y - 26) }}>
-      <input ref={r} id="size-input" value={text} onChange={e => setText(e.target.value)} aria-label="Length in inches" autoComplete="off" spellCheck={false}
-        enterKeyHint="done" onKeyDown={e => { if (e.key === 'Escape') close(); }}
+      style={{ left: Math.max(8, pos.x - 80), top: Math.max(8, pos.y - 26) }}>
+      <input ref={r} id="size-input" value={text} onChange={e => setText(e.target.value)} aria-label={dim ? 'Depth in inches' : 'Length in inches'} autoComplete="off" spellCheck={false}
+        enterKeyHint="done" onKeyDown={e => {
+          if (e.key === 'Escape') close();
+          else if (e.key === 'Tab') { e.preventDefault(); step(e.shiftKey ? -1 : 1); }
+        }}
         className="h-11 w-[104px] rounded-lg px-2 text-[17px] tabular-nums text-ink outline-none" />
       <span className="-ml-1 pr-1 text-slate-400">″</span>
-      <button type="submit" aria-label="Set length" className="flex h-11 w-11 items-center justify-center rounded-lg bg-mint-500 text-white active:bg-mint-600"><ICheck /></button>
+      <button type="submit" id="size-ok" aria-label="Done" title="Done (Enter)" className="flex h-11 w-11 items-center justify-center rounded-lg bg-mint-500 text-white active:bg-mint-600"><ICheck /></button>
+      <button type="button" id="size-next" aria-label="Next side" title="Next side (Tab)" onClick={() => step(1)}
+        className="flex h-11 w-11 items-center justify-center rounded-lg border border-line text-slate-600 active:bg-slate-50"><INext /></button>
     </form>
   );
 }

@@ -4,8 +4,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { Drawing, Piece, Pt } from './model';
 import { RunState, finishRun, runPiece, startRun, stepRun } from './run';
 import {
-  chord, edgePath, edgeVec, fmtLength, mul, outlinePath, outward, polyArea, pushEdge, rad, rotV, snapBox, snapTo,
-  sub, add, toWorld, unit, worldBox, dot,
+  chord, depthDims, distToSeg, edgePath, edgeVec, fmtLength, inside, mul, outlinePath, outward, polyArea, pushEdgeClean, rad, rotV,
+  snapBox, snapTo, sub, add, thickness, toWorld, unit, worldBox, dot,
 } from './geometry';
 import { addPiece, findPiece, movePiece, nextName, updatePiece } from './ops';
 import type { Sel, View } from './DrawApp';
@@ -17,7 +17,7 @@ type G =
   | { k: 'pan'; sx: number; sy: number; v0: View }
   | { k: 'run'; st: RunState }
   | { k: 'move'; id: string; base: Drawing; w0: Pt; sx: number; sy: number; moved: boolean }
-  | { k: 'handle'; id: string; i: number; base: Drawing; w0: Pt }
+  | { k: 'handle'; id: string; i: number; base: Drawing; w0: Pt; last: Drawing }
   | { k: 'tap'; t: Target; sx: number; sy: number; w: Pt; v0: View; base: Drawing }
   | { k: 'pinch'; d0: number; m0: Pt; v0: View };
 
@@ -28,19 +28,8 @@ export interface CanvasProps {
   commit: (d: Drawing, base?: Drawing) => void;
   select: (s: Sel) => void;
   editSize: (id: string, i: number, at: Pt) => void;
+  remove: (id: string) => void;
   onSize: (w: number, h: number) => void;
-}
-
-/** How far a ray from `o` along `dir` travels before leaving the polygon (its thickness there). */
-function thickness(pts: Pt[], o: Pt, dir: Pt) {
-  let best = Infinity;
-  for (let k = 0; k < pts.length; k++) {
-    const a = pts[k], b = pts[(k + 1) % pts.length], e = sub(b, a), den = dir.x * e.y - dir.y * e.x;
-    if (Math.abs(den) < 1e-9) continue;
-    const w = sub(a, o), t = (w.x * e.y - w.y * e.x) / den, u = (w.x * dir.y - w.y * dir.x) / den;
-    if (t > 1e-6 && u >= -1e-9 && u <= 1 + 1e-9) best = Math.min(best, t);
-  }
-  return isFinite(best) ? best : 0;
 }
 
 export function Canvas(props: CanvasProps) {
@@ -51,6 +40,7 @@ export function Canvas(props: CanvasProps) {
   const ptrs = useRef(new Map<number, Pt>());
   const [draft, setDraft] = useState<{ pts: Pt[]; ok: boolean; corners: Pt[]; cur: Pt } | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
+  const [hover, setHover] = useState<{ id: string; i: number } | null>(null);
 
   useLayoutEffect(() => {
     const el = wrap.current!;
@@ -93,6 +83,34 @@ export function Canvas(props: CanvasProps) {
     return { x: sx === w.x ? half(w.x) : sx, y: sy === w.y ? half(w.y) : sy };
   };
 
+  /** The side nearest a screen point, if close enough to grab: 18px out, less inside a thin leg. */
+  const hitEdge = (q: Pt, only?: string, R = 18): { id: string; i: number; dist: number } | null => {
+    const { d, view } = P.current;
+    let best: { id: string; i: number; dist: number } | null = null;
+    for (const p of d.pieces) {
+      if (p.attach || (only && p.id !== only)) continue;
+      const sp = p.pts.map(x => { const w = toWorld(p, x); return { x: w.x * view.s + view.ox, y: w.y * view.s + view.oy }; });
+      const inP = inside(sp, q);
+      for (let i = 0; i < sp.length; i++) {
+        const a = sp[i], b = sp[(i + 1) % sp.length], dist = distToSeg(q, a, b);
+        if (dist > R || (best && dist >= best.dist)) continue;
+        if (inP) {
+          const inw = mul(outward(unit(sub(b, a))), -1), ab = sub(b, a);
+          const t = Math.max(0, Math.min(1, dot(sub(q, a), ab) / (dot(ab, ab) || 1))), foot = add(a, mul(ab, t));
+          if (dist > Math.min(R, 0.4 * thickness(sp, add(foot, mul(inw, 1e-3)), inw))) continue;
+        }
+        best = { id: p.id, i, dist };
+      }
+    }
+    return best;
+  };
+  const cursorFor = (h: { id: string; i: number }) => {
+    const p = findPiece(P.current.d, h.id);
+    if (!p) return 'default';
+    const u = unit(rotV(edgeVec(p.pts, h.i), rad(p.rot)));
+    return Math.abs(u.x) > 0.92 ? 'ns-resize' : Math.abs(u.y) > 0.92 ? 'ew-resize' : 'move';
+  };
+
   const down = (e: React.PointerEvent) => {
     const el = wrap.current!;
     if ((e.target as HTMLElement).closest('[data-ui]')) return; // floating buttons handle themselves
@@ -109,29 +127,36 @@ export function Canvas(props: CanvasProps) {
       return;
     }
     if (ptrs.current.size > 2) return;
+    const el2 = (e.target as Element).closest('[data-k]') as HTMLElement | SVGElement | null;
+    let t: Target | null = el2 ? { k: el2.dataset.k!, id: el2.dataset.id!, i: +(el2.dataset.i ?? -1) } : null;
+    // On a label, only a press right on its side grabs the side.
+    const side = t?.k === 'label' ? hitEdge(q, t.id, 6) : hitEdge(q);
+    if (side) t = { k: 'edge', id: side.id, i: side.i };
+    // Right-click a piece to delete it; right- or middle-drag elsewhere pans.
+    if (e.button === 2 && t) { ptrs.current.delete(e.pointerId); setHover(null); P.current.remove(t.id); return; }
     if (e.button === 1 || e.button === 2) { g.current = { k: 'pan', sx: q.x, sy: q.y, v0: view }; return; }
-    let el2 = (e.target as Element).closest('[data-k]') as HTMLElement | SVGElement | null;
-    // A size label that overlaps its own side: within the side's grab band, the side wins.
-    if (el2?.dataset.k === 'label') {
-      const id = el2.dataset.id;
-      const side = document.elementsFromPoint(e.clientX, e.clientY).map(x => x.closest('[data-k]') as HTMLElement | SVGElement | null)
-        .find(x => x && x.dataset.k === 'edge' && x.dataset.id === id);
-      if (side) el2 = side;
-    }
-    const t: Target | null = el2 ? { k: el2.dataset.k!, id: el2.dataset.id!, i: +(el2.dataset.i ?? -1) } : null;
     const w = toW(q);
     if (t?.k === 'label') { g.current = { k: 'tap', t, sx: q.x, sy: q.y, w, v0: view, base: d }; return; }
     if (t?.k === 'piece' || t?.k === 'edge') {
       if (P.current.sel.piece !== t.id) P.current.select({ piece: t.id });
       // Grab a side to push it in or out; grab inside to move the piece.
-      g.current = t.k === 'edge' ? { k: 'handle', id: t.id, i: t.i, base: d, w0: w } : { k: 'move', id: t.id, base: d, w0: w, sx: q.x, sy: q.y, moved: false };
+      g.current = t.k === 'edge' ? { k: 'handle', id: t.id, i: t.i, base: d, w0: w, last: d } : { k: 'move', id: t.id, base: d, w0: w, sx: q.x, sy: q.y, moved: false };
       return;
     }
     g.current = { k: 'run', st: startRun(snapW(w)) };
   };
 
   const move = (e: React.PointerEvent) => {
-    if (!ptrs.current.has(e.pointerId)) return;
+    if (!ptrs.current.has(e.pointerId)) {
+      // Mouse hover: show which side a press would grab.
+      if (e.pointerType !== 'mouse' || e.buttons) return;
+      const q = at(e), tgt = (e.target as Element).closest('[data-k]') as HTMLElement | SVGElement | null;
+      const h = tgt?.dataset.k === 'label' ? hitEdge(q, tgt.dataset.id, 6) : hitEdge(q);
+      const nh = h ? { id: h.id, i: h.i } : null;
+      setHover(o => (o?.id === nh?.id && o?.i === nh?.i ? o : nh));
+      wrap.current!.style.cursor = nh ? cursorFor(nh) : tgt?.dataset.k === 'label' ? 'pointer' : tgt?.dataset.k === 'piece' ? 'move' : 'crosshair';
+      return;
+    }
     const q = at(e);
     ptrs.current.set(e.pointerId, q);
     const cur = g.current;
@@ -176,10 +201,9 @@ export function Canvas(props: CanvasProps) {
       if (!p) return;
       const n = rotV(outward(unit(edgeVec(p.pts, cur.i))), rad(p.rot));
       const by = half(dot(sub(w, cur.w0), n));
-      P.current.live(updatePiece(cur.base, cur.id, q => {
-        const np = pushEdge(q, cur.i, by);
-        return polyArea(np.pts) > 0 && np.pts.every((_, k) => chord(np, k) >= 1) ? np : q;
-      }));
+      // Pushed back onto a corner, the corner goes; a push that breaks the outline is ignored.
+      const np = by ? pushEdgeClean(p, cur.i, by) : p;
+      if (np) { cur.last = updatePiece(cur.base, cur.id, () => np); P.current.live(cur.last); }
       return;
     }
   };
@@ -202,6 +226,7 @@ export function Canvas(props: CanvasProps) {
       P.current.select({ piece: p.id });
       return;
     }
+    if (cur.k === 'handle') setHover(null);
     if (cur.k === 'move' || cur.k === 'handle') {
       if (d !== cur.base) P.current.commit(d, cur.base);
       return;
@@ -229,7 +254,7 @@ export function Canvas(props: CanvasProps) {
 
   return (
     <div ref={wrap} className="absolute inset-0 touch-none select-none overflow-hidden" style={bg} id="canvas"
-      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel} onContextMenu={e => e.preventDefault()}>
+      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel} onPointerLeave={() => setHover(null)} onContextMenu={e => e.preventDefault()}>
       <svg width={size.w} height={size.h} className="absolute inset-0 block">
         <g transform={`translate(${v.ox} ${v.oy}) scale(${v.s})`}>
           {d.pieces.map(p => {
@@ -238,10 +263,17 @@ export function Canvas(props: CanvasProps) {
               <g key={p.id} transform={`translate(${p.x} ${p.y}) rotate(${p.rot})`} data-k="piece" data-id={p.id}>
                 <path d={outlinePath(p)} fill={on ? '#D1FAE5' : '#ECFDF5'} fillRule="evenodd"
                   stroke={on ? '#059669' : '#334155'} strokeWidth={(on ? 2.5 : 1.5) * px} data-k="piece" data-id={p.id} />
-                {!p.attach && p.edges.map((_, i) => (
-                  <path key={'h' + i} d={edgePath(p, i)} fill="none" stroke="transparent" strokeWidth={28 * px} pointerEvents="stroke"
-                    data-k="edge" data-id={p.id} data-i={i} />
+                {!p.attach && depthDims(p).map((m, k) => m.t * v.s >= 24 && (
+                  <g key={'dd' + k} pointerEvents="none" stroke="#94A3B8" strokeWidth={px}>
+                    <line x1={m.from.x} y1={m.from.y} x2={m.to.x} y2={m.to.y} strokeDasharray={`${3 * px} ${3 * px}`} />
+                  </g>
                 ))}
+                {(() => {
+                  const h = hover ?? (g.current?.k === 'handle' ? { id: g.current.id, i: g.current.i } : null);
+                  return h?.id === p.id && h.i < p.pts.length
+                    ? <path d={edgePath(p, h.i)} fill="none" stroke="#10B981" strokeWidth={5 * px} strokeLinecap="round" pointerEvents="none" />
+                    : null;
+                })()}
               </g>
             );
           })}
@@ -270,6 +302,23 @@ export function Canvas(props: CanvasProps) {
             style={{ left: pos.x, top: pos.y, transform: 'translate(-50%,-50%)', pointerEvents: live ? 'auto' : 'none' }}>
             <span className={`whitespace-nowrap rounded-md px-1.5 py-0.5 text-[13px] font-medium leading-tight tabular-nums ${live ? 'bg-white text-mint-700 shadow-sm ring-1 ring-mint-300' : 'bg-white/80 text-slate-600'}`}>
               {fmtLength(c)}″
+            </span>
+          </button>
+        );
+      }))}
+
+      {/* Leg depths with no end to measure them on (the middle of a U). */}
+      {d.pieces.map(p => !p.attach && depthDims(p).map((m, k) => {
+        if (m.t * v.s < 24) return null;
+        const pos = S(p, mul(add(m.from, m.to), 0.5)), live = p.id === sel.piece, i = p.pts.length + k;
+        return (
+          <button key={p.id + 'd' + k} type="button" data-k="label" data-id={p.id} data-i={i} tabIndex={live ? 0 : -1}
+            aria-label={`Depth ${fmtLength(m.t)} inches`}
+            onClick={e => { if (e.detail === 0 && live) props.editSize(p.id, i, pos); }}
+            className="absolute flex h-11 min-w-11 items-center justify-center px-0.5"
+            style={{ left: pos.x, top: pos.y, transform: 'translate(-50%,-50%)', pointerEvents: live ? 'auto' : 'none' }}>
+            <span className={`whitespace-nowrap rounded-md px-1.5 py-0.5 text-[13px] font-medium leading-tight tabular-nums ${live ? 'bg-white text-mint-700 shadow-sm ring-1 ring-mint-300' : 'bg-white/80 text-slate-600'}`}>
+              {fmtLength(m.t)}″
             </span>
           </button>
         );
