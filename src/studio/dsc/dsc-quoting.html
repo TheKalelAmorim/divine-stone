@@ -1060,10 +1060,10 @@ function arrowHead(tip, from){
 /* How a corner's angle is shown (badges and the corner dial). `deg` is the angle between the
    two legs, 1..180 (180 = straight). A square corner shows 90, and the numbers fall to 0 at both
    ends: opening it up (obtuse) shows 90 down to 0 at straight (180 - deg); closing it in (acute)
-   shows -90 down to 0 (minus deg), so the sign tells the two apart. */
+   shows 90 down to 0 too (deg). No sign: the dial shows which side it's on. */
 function cornerLabel(deg){
   const d=Math.round(deg*10)/10;
-  const v = d>=90 ? 180-d : -d;
+  const v = d>=90 ? 180-d : d;
   const r=Math.round(v*10)/10;
   return r===0 ? 0 : r;
 }

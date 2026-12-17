@@ -6,7 +6,7 @@
 //               (15° or 22.5°); Free shows plain legs every 15°, none highlighted
 //   highlighted the leg going out of the corner = its current angle (180° is straight)
 //   labels      a square corner is 90; the numbers fall to 0 at both ends: opening it up
-//               (obtuse) 90 to 0 at straight, closing it in (acute) -90 to 0 (cornerLabel).
+//               (obtuse) 90 to 0 at straight, closing it in (acute) 90 to 0 (cornerLabel).
 //   click a leg to set the angle, or drag the highlighted leg; snaps to the step, or 0.1° in Free
 //   Outside / Inside  which corner stays put while the angle changes (setCornerAngle's anchor)
 //
