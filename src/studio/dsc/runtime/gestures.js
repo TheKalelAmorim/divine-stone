@@ -195,11 +195,10 @@
     var mouseWheel = e.deltaMode === 1 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY));
     // zoom rates are half what they used to be (they felt too fast)
     var PINCH = 0.005, WHEEL = e.deltaMode === 1 ? 0.025 : 0.00075;
-    if (e.ctrlKey) zoomAt(p, Math.exp(-e.deltaY * PINCH));            // trackpad pinch (and Control + scroll)
-    // Command + scroll zooms too (Mac); a mouse wheel's big steps get the gentler wheel rate
-    else if (e.metaKey) zoomAt(p, Math.exp(-e.deltaY * (mouseWheel ? WHEEL : PINCH)));
-    else if (mouseWheel) zoomAt(p, Math.exp(-e.deltaY * WHEEL));
-    else panBy(-e.deltaX, -e.deltaY);                                  // trackpad scroll
+    if (e.ctrlKey) zoomAt(p, Math.exp(-e.deltaY * PINCH));            // trackpad pinch
+    // plain scrolling zooms, whatever sends it (a wheel's big steps get the gentler wheel rate);
+    // moving around is Shift + drag
+    else zoomAt(p, Math.exp(-e.deltaY * (mouseWheel ? WHEEL : PINCH)));
   }, { capture: true, passive: false });
 })();
 
