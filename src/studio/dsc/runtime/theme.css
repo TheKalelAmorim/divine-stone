@@ -250,7 +250,7 @@ input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:tex
     box-shadow:0 -10px 30px rgba(15,23,42,.18);padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
 }
 
-/* ---- Toolbar hierarchy (toolbar.js): Draw · Configurations · Edges · Transform ---- */
+/* ---- Toolbar phases (toolbar.js): Counters · Details · Verticals · Edges · Cutouts ---- */
 .tbHidden,#drawSubBar{display:none!important}
 .toolStack .groupBar{display:none}
 .toolStack .groupBar.show{display:flex}
@@ -322,3 +322,7 @@ body.attachMode #edgeSubBar{display:none!important}
   #piecePanel{padding:8px 12px calc(10px + env(safe-area-inset-bottom))}
   body.piece-open .toolStack{display:none!important}
 }
+
+/* Verticals row: Backsplash · Waterfall · Height */
+#vertGroupBar .roleH{display:flex;align-items:center;gap:6px}
+#vertGroupBar .roleH input{width:64px;min-height:40px;font-size:16px;border:1px solid var(--border,#E2E8F0);border-radius:10px;padding:4px 8px;background:#fff;color:#0F172A}

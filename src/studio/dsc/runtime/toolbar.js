@@ -1,16 +1,21 @@
-// Drawing toolbar: one flat row of the bare essentials. Each button presses the tool's own
-// (hidden) button, so every tool keeps its behaviour:
+// Drawing toolbar: the five phases of a drawing, outside in. Each phase's options show in a row
+// under it, and go away when another phase is picked. Each button presses the tool's own (hidden)
+// button, so every tool keeps its behaviour:
 //
-//   Draw     Depth
-//   Edges    Finished · Unfinished · Appliance · Mitered · Profile
-//   Curves (corner / arch)  ·  Bumps (length × width)  ·  Rotate
+//   Counters   Depth                                   (draw runs: tool 'rect')
+//   Details    Curves · Bumps, then that one's options (shape edits: 'curve' / 'bump')
+//   Verticals  Backsplash · Waterfall · Height         (tap a counter edge: 'edge' + attachRole)
+//   Edges      Finished · Unfinished · Appliance · Mitered · Profile   ('edge')
+//   Cutouts    (tap inside a counter: 'cutout')
 //
-// Cutouts, backsplash and waterfall are added from the piece panel (piecePanel.js): tap a piece.
-// A backsplash / waterfall goes on from an edge: DSC_TOOLBAR.attach(role, pieceId) waits for the
-// edge tap, then comes back to Draw with that piece selected.
+// Rotate and Delete are on the right-click menu of a piece (contextMenu.js).
+// The piece panel (piecePanel.js) can still add a backsplash / waterfall to one piece:
+// DSC_TOOLBAR.attach(role, pieceId) waits for the edge tap, then comes back to Counters with that
+// piece selected. From the Verticals phase you stay in Verticals to add more.
 //
-// Hidden but still in the page (bring one back by un-hiding it here): Fillet, Offset, Parallel,
-// Align, Straighten, the units toggle, Run/Poly, Draw by hand, bump Edit and every hint line.
+// Hidden but still in the page (bring one back by un-hiding it here): Fillet, Offset, the Rotate
+// tool, Parallel, Align, Straighten, the units toggle, Run/Poly, Draw by hand, bump Edit and every
+// hint line.
 //
 // Roles: Backsplash and Waterfall are added from an edge: pick one, set its Height, tap a counter
 // edge — the piece appears 1" off that edge, as long as the edge and as tall as the height (the
@@ -34,11 +39,11 @@
   // ---------- top level ----------
   ['tRect', 'tBump', 'tCurve', 'tFillet', 'tOffset', 'tEdge', 'tCutout'].forEach(function (id) { if ($(id)) $(id).classList.add('tbHidden'); });
   var G = {
-    draw: btn('gDraw', 'Draw'),
+    counters: btn('gCounters', 'Counters'),
+    details: btn('gDetails', 'Details'),
+    verticals: btn('gVerticals', 'Verticals'),
     edges: btn('gEdges', 'Edges'),
-    curve: btn('gCurve', 'Curves'),
-    bump: btn('gBump', 'Bumps'),
-    rotate: btn('gRotate', 'Rotate'),
+    cutouts: btn('gCutouts', 'Cutouts'),
   };
   var first = mainBar.firstChild;
   Object.keys(G).forEach(function (k) { mainBar.insertBefore(G[k], first); });
@@ -46,18 +51,28 @@
   // ---------- second-level rows ----------
   function row(id) { var r = el('div', { id: id, class: 'toolbar groupBar' }); return r; }
   var drawBar = row('drawGroupBar');
+  var detailBar = row('detailGroupBar');
+  var vertBar = row('vertGroupBar');
   mainBar.insertAdjacentElement('afterend', drawBar);
+  drawBar.insertAdjacentElement('afterend', detailBar);
+  detailBar.insertAdjacentElement('afterend', vertBar);
+  // Details: which shape edit; its own options row (curveSubBar / bumpSubBar) shows under this one
+  var D = { curve: btn('dCurve', 'Curves', 'Round corners and arch edges'), bump: btn('dBump', 'Bumps', 'Bump out or notch in an edge') };
+  detailBar.appendChild(D.curve); detailBar.appendChild(D.bump);
+  var lastDetail = 'curve';
 
   // Draw: roles, then the existing Run / Poly method button, then the quick splash estimate
   var ROLES = [['counter', 'Tops'], ['backsplash', 'Backsplash'], ['waterfall', 'Waterfall']];
   ROLES.forEach(function (r) { var b = btn('role-' + r[0], r[1], 'Draw ' + r[1].toLowerCase() + ' pieces'); b.dataset.role = r[0]; drawBar.appendChild(b); });
   var depthLbl = $('depth') && $('depth').closest('label');
   if (depthLbl) { depthLbl.classList.add('roleDepth'); var dl = depthLbl.querySelector('.dimLabel'); if (dl) dl.textContent = 'Depth'; drawBar.appendChild(depthLbl); }
-  var hLbl = el('label', { class: 'subField roleH tbHidden' }, '<span class="dimLabel">Height</span><input id="roleH" type="text" inputmode="decimal" autocomplete="off">');
-  drawBar.appendChild(hLbl);
+  // Verticals: Backsplash · Waterfall · Height (the buttons are made with the roles above)
+  var hLbl = el('label', { class: 'subField roleH' }, '<span class="dimLabel">Height</span><input id="roleH" type="text" inputmode="decimal" autocomplete="off">');
   var handBtn = btn('roleHand', 'Draw by hand', 'Draw it as a run instead of from an edge');
   handBtn.classList.add('roleHand'); drawBar.appendChild(handBtn);
   if ($('mDrawMode')) drawBar.appendChild($('mDrawMode'));
+  vertBar.appendChild($('role-backsplash')); vertBar.appendChild($('role-waterfall')); vertBar.appendChild(hLbl);
+  var lastVertical = 'backsplash';
   // the old quick estimate (linear ft × height) is gone: the width comes from the edge you tap.
   // A job that still has an estimate typed in keeps showing it, so nothing is priced out of sight.
   ['bsLf', 'bsH'].forEach(function (id) { var f = $(id), l = f && f.closest('label'); if (l) { l.classList.add('splashEst'); drawBar.appendChild(l); } });
@@ -68,7 +83,7 @@
   function legacySplash() { return (+($('bsLf') && $('bsLf').value) || 0) > 0; }
 
   // Hidden extras (see the top of this file)
-  ['role-counter', 'role-backsplash', 'role-waterfall', 'tCurve', 'mBump', 'mCurve', 'mBumpEdit', 'mRotateFree', 'mRotateParallel', 'mRotateAlign', 'mRotateStraighten', 'tUnits', 'mApex', 'roleHand', 'mDrawMode']
+  ['role-counter', 'tCurve', 'mBump', 'mCurve', 'mBumpEdit', 'mRotateFree', 'mRotateParallel', 'mRotateAlign', 'mRotateStraighten', 'tUnits', 'mApex', 'roleHand', 'mDrawMode']
     .forEach(function (id) { if ($(id)) $(id).classList.add('tbHidden'); });
   // Short labels on the options rows
   [['mCurveCorner', 'Corner'], ['mCurveArch', 'Arch']].forEach(function (x) { if ($(x[0])) $(x[0]).textContent = x[1]; });
@@ -102,9 +117,11 @@
 
   // ---------- which group is on ----------
   function group() {
-    if (S.tool === 'rect') return 'draw';
-    if (S.tool === 'edge') return S.attachRole ? 'draw' : 'edges';
-    return S.tool;                                   // cutout · curve · bump · rotate
+    if (S.tool === 'rect') return 'counters';
+    if (S.tool === 'edge') return S.attachRole && returnTo == null ? 'verticals' : S.attachRole ? 'counters' : 'edges';
+    if (S.tool === 'curve' || S.tool === 'bump') return 'details';
+    if (S.tool === 'cutout') return 'cutouts';
+    return null;
   }
   var counterDepth = null;
   function setRole(r) {
@@ -129,11 +146,29 @@
     }
   }
 
-  G.draw.onclick = function () { byHand = false; returnTo = null; setRole('counter'); enterRole(); };
-  G.edges.onclick = function () { S.attachRole = null; if (S.tool !== 'edge') $('tEdge').click(); else syncToolUI(); };
-  G.curve.onclick = function () { S.attachRole = null; if (S.tool !== 'curve') $('tCurve').click(); };
-  G.bump.onclick = function () { S.attachRole = null; if (S.tool !== 'bump') $('tBump').click(); if (S.bumpMode !== 'bump') setBumpMode('bump'); };
-  G.rotate.onclick = function () { S.attachRole = null; if (!(S.tool === 'rotate' && S.rotateMode === 'rotate')) setRotateMode('rotate'); };
+  function goDetail(k) {
+    lastDetail = k; S.attachRole = null;
+    if (k === 'curve') { if (S.tool !== 'curve') $('tCurve').click(); }
+    else { if (S.tool !== 'bump') $('tBump').click(); if (S.bumpMode !== 'bump') setBumpMode('bump'); }
+    syncToolUI();
+  }
+  function leaveVerticals() {                        // back to plain edge marking
+    if (!S.attachRole) return;
+    S.attachRole = null; returnTo = null; setRole('counter'); S.miterPreview = null;
+    setEdgeMode('finished');
+  }
+  G.counters.onclick = function () { byHand = false; returnTo = null; setRole('counter'); enterRole(); };
+  G.details.onclick = function () { goDetail(lastDetail); };
+  G.verticals.onclick = function () { byHand = false; returnTo = null; setRole(lastVertical); enterRole(); syncToolUI(); draw(); };
+  G.edges.onclick = function () { leaveVerticals(); if (S.tool !== 'edge') $('tEdge').click(); else syncToolUI(); draw(); };
+  G.cutouts.onclick = function () { S.attachRole = null; if (S.tool !== 'cutout') $('tCutout').click(); else syncToolUI(); };
+  D.curve.onclick = function () { goDetail('curve'); };
+  D.bump.onclick = function () { goDetail('bump'); };
+  vertBar.addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-role]'); if (!b) return;
+    lastVertical = b.dataset.role; byHand = false;
+    setRole(b.dataset.role); enterRole(); syncToolUI(); draw();
+  });
   drawBar.addEventListener('click', function (e) {
     if (e.target.closest('#roleHand')) { byHand = !byHand; setRole(S.drawRole); return enterRole(); }
     var b = e.target.closest('button[data-role]'); if (!b) return;
@@ -164,8 +199,11 @@
     handBtn.classList.toggle('on', byHand);
     drawBar.classList.toggle('legacySplash', S.drawRole === 'backsplash' && legacySplash());
     Object.keys(G).forEach(function (k) { G[k].classList.toggle('on', k === g); G[k].setAttribute('aria-pressed', String(k === g)); });
-    drawBar.classList.toggle('show', g === 'draw');
-    drawBar.querySelectorAll('button[data-role]').forEach(function (b) { b.classList.toggle('on', b.dataset.role === S.drawRole); });
+    drawBar.classList.toggle('show', g === 'counters');
+    detailBar.classList.toggle('show', g === 'details');
+    vertBar.classList.toggle('show', g === 'verticals');
+    D.curve.classList.toggle('on', S.tool === 'curve'); D.bump.classList.toggle('on', S.tool === 'bump');
+    vertBar.querySelectorAll('button[data-role]').forEach(function (b) { b.classList.toggle('on', b.dataset.role === S.drawRole); });
 
   };
 
@@ -191,7 +229,8 @@
       if (R.far != null) np.edged[R.far] = 'finished';
     }
     refresh();
-    backToPiece();
+    if (returnTo != null) backToPiece();                // from the piece panel: back to that piece
+    else { S.miterPreview = null; syncToolUI(); draw(); }   // Verticals phase: ready for the next edge
   };
   // the preview shows a backsplash in blue (a waterfall keeps the miter purple)
   var prevPreview = drawMiterPreview;

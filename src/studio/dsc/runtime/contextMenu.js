@@ -1,5 +1,6 @@
-// Right-click a piece on the drawing: a small menu at the pointer with Delete piece.
-// Works the same whichever drawing tool is active (Draw, Edges, Curves, Bumps, Rotate, cutouts):
+// Right-click a piece on the drawing: a small menu at the pointer with Rotate and Delete piece.
+// Rotate opens the exact-angle dial (degrees, clockwise / counter-clockwise, around the piece's
+// middle). Works the same in every drawing phase (Counters, Details, Verticals, Edges, Cutouts):
 // it listens on window in the capture phase, ahead of every tool's own handlers. The Rotate
 // tool's right-click on its handle still opens the rotate dial.
 (function () {
@@ -16,23 +17,33 @@
     '#pcMenu button:hover,#pcMenu button:focus-visible{background:#FEF2F2;outline:none}';
   document.head.appendChild(css);
 
+  var ROTATE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg>';
+  css.textContent += '#pcMenu button.pcmPlain{color:#0F172A}#pcMenu button.pcmPlain:hover,#pcMenu button.pcmPlain:focus-visible{background:#ECFDF5}';
   var menu = null, toolAt = null;
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function close() { if (menu) { menu.remove(); menu = null; } }
 
-  function open(pc, x, y) {
+  function open(pc, x, y, scr) {
     close();
     toolAt = S.tool;
     menu = document.createElement('div');
     menu.id = 'pcMenu'; menu.setAttribute('role', 'menu');
     var area = (areaSqIn(pc.pts) / 144).toFixed(2);
     menu.innerHTML = '<div class="pcmHead"><span class="pcmName">' + esc(pc.name || 'Piece') + '</span><span class="pcmArea">' + area + ' sq ft</span></div>' +
+      '<button type="button" role="menuitem" id="pcmRotate" class="pcmPlain">' + ROTATE + 'Rotate</button>' +
       '<button type="button" role="menuitem" id="pcmDelete">' + TRASH + 'Delete piece</button>';
     document.body.appendChild(menu);
     // keep it on screen
     var r = menu.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight;
     menu.style.left = Math.max(4, Math.min(x, W - r.width - 4)) + 'px';
     menu.style.top = Math.max(4, Math.min(y, H - r.height - 4)) + 'px';
+    menu.querySelector('#pcmRotate').addEventListener('click', function () {
+      close();
+      try { if (window.DSC_CUTOUTS && DSC_CUTOUTS.close) DSC_CUTOUTS.close(); } catch (_) {}
+      var p = scr || { x: cv.clientWidth / 2, y: cv.clientHeight / 2 };
+      if (S.rotatePivot && S.rotatePivot.pieceId === pc.id) S.rotatePivot = null;   // spin around its middle
+      openRotateDial({ pieceId: pc.id, x: p.x, y: p.y, w: 0, h: 0 });
+    });
     menu.querySelector('#pcmDelete').addEventListener('click', function () {
       close();
       try { if (window.DSC_CUTOUTS && DSC_CUTOUTS.close) DSC_CUTOUTS.close(); } catch (_) {}
@@ -41,7 +52,7 @@
     });
     menu.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
     menu.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-    menu.querySelector('#pcmDelete').focus({ preventScroll: true });
+    menu.querySelector('#pcmRotate').focus({ preventScroll: true });
   }
 
   window.addEventListener('contextmenu', function (e) {
@@ -55,7 +66,7 @@
     if (!pc) { close(); return; }
     e.stopImmediatePropagation();
     S.sel = pc.id; draw();
-    open(pc, e.clientX, e.clientY);
+    open(pc, e.clientX, e.clientY, scr);
   }, true);
 
   window.addEventListener('pointerdown', function (e) { if (menu && !menu.contains(e.target)) close(); }, true);
