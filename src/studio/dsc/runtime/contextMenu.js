@@ -23,14 +23,14 @@
   var PEN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
   css.textContent += '#pcMenu .pcmInput{flex:1 1 auto;min-width:0;min-height:40px;font:inherit;font-weight:600;color:#0F172A;border:1px solid #10B981;border-radius:8px;padding:4px 8px;outline:none;box-shadow:0 0 0 3px #ECFDF5}';
   css.textContent +=
-    '#pcDial{position:fixed;z-index:60;width:232px;background:#fff;border:1px solid #E2E8F0;border-radius:16px;' +
+    '.dsDial{position:fixed;z-index:60;width:232px;background:#fff;border:1px solid #E2E8F0;border-radius:16px;' +
     'box-shadow:0 10px 30px rgba(15,23,42,.16);padding:10px;font:14px Inter,system-ui,sans-serif;color:#0F172A;user-select:none;-webkit-user-select:none}' +
-    '#pcDial svg{display:block;width:210px;height:210px;margin:0 auto;touch-action:none;cursor:pointer}' +
-    '#pcDial .pdRow{display:flex;gap:4px;margin-top:6px;padding:3px;background:#F1F5F9;border-radius:12px}' +
-    '#pcDial .pdRow button{flex:1 1 0;border:0;background:transparent}' +
-    '#pcDial .pdName{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px 4px}' +
-    '#pcDial button{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid #E2E8F0;background:#fff;color:#475569;font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}' +
-    '#pcDial button[aria-pressed="true"]{background:#ECFDF5;border-color:#A7F3D0;color:#047857}';
+    '.dsDial svg{display:block;width:210px;height:210px;margin:0 auto;touch-action:none;cursor:pointer}' +
+    '.dsDial .pdRow{display:flex;gap:4px;margin-top:6px;padding:3px;background:#F1F5F9;border-radius:12px}' +
+    '.dsDial .pdRow button{flex:1 1 0;border:0;background:transparent}' +
+    '.dsDial .pdName{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px 4px}' +
+    '.dsDial button{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid #E2E8F0;background:#fff;color:#475569;font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}' +
+    '.dsDial button[aria-pressed="true"]{background:#ECFDF5;border-color:#A7F3D0;color:#047857}';
 
   // ---------- rotation dial ----------
   // A circle with a leg every 15°, read clockwise from the top. The legs every 45° are faintly
@@ -52,7 +52,7 @@
       cutouts: pc.cutouts ? pc.cutouts.map(function (c) { return Object.assign({}, c); }) : null, rot: pc.rot || 0 };
     var start = norm((pc.rot || 0) * 180 / Math.PI);
     dctx = { pc: pc, orig: orig, start: start, ang: Math.round(start * 10) / 10, pivot: centroidOf(orig.pts), drag: false, moved: false };
-    dial = document.createElement('div'); dial.id = 'pcDial'; dial.setAttribute('role', 'dialog'); dial.setAttribute('aria-label', 'Rotate ' + (pc.name || 'piece'));
+    dial = document.createElement('div'); dial.id = 'pcDial'; dial.className = 'dsDial'; dial.setAttribute('role', 'dialog'); dial.setAttribute('aria-label', 'Rotate ' + (pc.name || 'piece'));
     var svg = '<svg viewBox="0 0 210 210" aria-hidden="true"><circle cx="' + C + '" cy="' + C + '" r="' + R + '" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>';
     svg += '<g id="pdLegs"></g>';
     svg += '<line id="pdLeg" x1="' + C + '" y1="' + C + '" stroke="#059669" stroke-width="4" stroke-linecap="round"/><circle id="pdKnob" r="9" fill="#10B981" stroke="#fff" stroke-width="2.5"/>'

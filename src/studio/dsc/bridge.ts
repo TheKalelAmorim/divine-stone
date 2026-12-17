@@ -8,7 +8,8 @@
 //   runtime/chrome.js       labels, details sheet, view controls, undo link   (after the tool)
 //   runtime/legacy.js       makes old rectangle pieces resizable
 //   runtime/gestures.js     keeps pan/zoom separate from drawing
-//   runtime/contextMenu.js  right-click a piece (any drawing tool): Delete piece
+//   runtime/contextMenu.js  right-click a piece (any drawing tool): Rename, Rotate (dial), Delete piece
+//   runtime/angleDial.js    corner angle dial: 0° toward the previous corner, 0–180°, no self-overlap
 //   runtime/cutouts.js      sinks/cooktops/outlets: presets, shapes, centrelines, snapping
 //   runtime/curves.js       Curves tool: corner radii (inside + outside) and arched edges
 //   runtime/toolbar.js      the four top-level tools (Draw · Configurations · Edges · Transform), piece roles
@@ -24,6 +25,7 @@ import chromeJs from './runtime/chrome.js?raw';
 import legacyJs from './runtime/legacy.js?raw';
 import gesturesJs from './runtime/gestures.js?raw';
 import contextMenuJs from './runtime/contextMenu.js?raw';
+import angleDialJs from './runtime/angleDial.js?raw';
 import cutoutsJs from './runtime/cutouts.js?raw';
 import curvesJs from './runtime/curves.js?raw';
 import toolbarJs from './runtime/toolbar.js?raw';
@@ -125,7 +127,7 @@ const script = (js: string) => `<script>${js.replace(/<\/script/gi, '<\\/script'
 const HEAD = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">'
   + `<style>${themeCss}\n${layoutCss}</style>`;
 // Each runs in order after the tool; one failing must not take down the others.
-const AFTER = [chromeJs, legacyJs, gesturesJs, cutoutsJs, curvesJs, toolbarJs, dockJs, contextMenuJs, layoutGeomJs, layoutModelJs, layoutViewJs, layoutSquarerJs, layoutSeamJs]
+const AFTER = [chromeJs, legacyJs, gesturesJs, cutoutsJs, curvesJs, toolbarJs, dockJs, contextMenuJs, angleDialJs, layoutGeomJs, layoutModelJs, layoutViewJs, layoutSquarerJs, layoutSeamJs]
   .map(js => script(`try{${js}}catch(e){console.error("DSC module failed", e)}`)).join('');
 
 /** The full document for one job's iframe. */
