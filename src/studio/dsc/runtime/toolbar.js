@@ -62,7 +62,8 @@
   //   Arch       Curves, arch mode       bow an edge out or in
   //   Bumps      Bump tool               bump out or notch in an edge
   //   Diagonals  Curves, diag mode       clip an outside corner / fill an inside one by the typed length
-  //   Fill       Fillet tool             tap two edges to close the gap between them
+  //   Fill       Fillet tool             tap two edges to close the gap between them (square only:
+  //                                      round the new corner with Radius; no options row)
   var D = {
     radius: btn('dRadius', 'Radius', 'Round a corner'),
     arch: btn('dArch', 'Arch', 'Bow an edge out or in'),
@@ -185,7 +186,7 @@
   function goDetail(k) {
     lastDetail = k; S.attachRole = null;
     if (CURVE_MODE[k]) { if (S.tool !== 'curve') $('tCurve').click(); DSC_CURVES.setMode(CURVE_MODE[k]); }
-    else if (k === 'fill') { if (S.tool !== 'fillet') $('tFillet').click(); }
+    else if (k === 'fill') { S.filletMode = 'square'; if (S.tool !== 'fillet') $('tFillet').click(); }   // Fill only closes gaps square; rounding is Radius
     else { if (S.tool !== 'bump') $('tBump').click(); if (S.bumpMode !== 'bump') setBumpMode('bump'); }
     syncToolUI();
   }

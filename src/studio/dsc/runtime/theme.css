@@ -409,3 +409,5 @@ body.attachMode #edgeSubBar{display:none!important}
   .toolStack #edgeSubBar>#edgeProfiles::after{content:"";position:absolute;left:-26px;top:-8px;bottom:-8px;border-left:2px solid #10B981;pointer-events:none}
 }
 @media (min-width:700px){ .toolStack{width:176px} }   /* room for the longer edge profile names */
+/* Fill closes gaps square only (rounding is Radius), so it has no options row */
+#filletSubBar{display:none!important}
