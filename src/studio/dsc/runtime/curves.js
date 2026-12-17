@@ -373,9 +373,33 @@ window.DSC_CURVES = (function () {
     markers().forEach(function (m) { var d = Math.hypot(m.at.x - w.x, m.at.y - w.y); if (d < bd) { bd = d; best = m; } });
     return best;
   }
+  // A radius has no marker sitting on it: hovering near one (30px) shows a red X that removes
+  // it, like a bump's; a tap there removes it on touch too. Right-click it to change its size
+  // (contextMenu.js). Arches and diagonals keep their ✎ marker and edit panel.
+  var hoverMk = null;
+  function radiusAt(scr) {
+    var best = null, bd = 30;
+    markers().forEach(function (m) { if (m.kind !== 'corner') return; var s = toScreen(m.at), d = Math.hypot(s.x - scr.x, s.y - scr.y); if (d < bd) { bd = d; best = m; } });
+    return best;
+  }
+  function removeRadius(pc, id) { return change(pc, function () { pc.fillets = pc.fillets.filter(function (f) { return f.id !== id; }); }, null, "Couldn't remove that radius."); }
+  function setRadius(pc, id, r) {
+    if (!(r > 0)) return 'Type a radius above 0.';
+    return change(pc, function () { pc.fillets.forEach(function (f) { if (f.id === id) f.radius = r; }); },
+      function () { return filletMarkers(pc).some(function (m) { return m.id === id; }); }, "That radius doesn't fit there — try a smaller one.") ? '' : "That radius doesn't fit there — try a smaller one.";
+  }
   function drawMarkers() {
     ctx.save(); ctx.font = '700 11px Inter, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     markers().forEach(function (m) {
+      if (m.kind === 'corner') {
+        if (!hoverMk || hoverMk.pc !== m.pc || hoverMk.id !== m.id) return;
+        var x = toScreen(m.at);
+        ctx.beginPath(); ctx.arc(x.x, x.y, 11, 0, 7); ctx.fillStyle = css('--danger'); ctx.fill();
+        ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x.x - 4, x.y - 4); ctx.lineTo(x.x + 4, x.y + 4); ctx.moveTo(x.x + 4, x.y - 4); ctx.lineTo(x.x - 4, x.y + 4);
+        ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.stroke(); ctx.lineCap = 'butt';
+        return;
+      }
       var s = toScreen(m.at), on = editing && editing.pc === m.pc && editing.id === m.id && editing.kind === m.kind;
       ctx.beginPath(); ctx.arc(s.x, s.y, on ? 11 : 9, 0, 7); ctx.fillStyle = on ? '#047857' : '#059669'; ctx.fill();
       ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
@@ -519,7 +543,8 @@ window.DSC_CURVES = (function () {
     if (!mine(e)) return;
     e.stopPropagation();               // never reaches the drawing tool (it would draw / move)
     if (busy() || e.button !== 0) { pv = null; act = null; draw(); return; }
-    var w0 = toWorld(pos(e)), mk = markerAt(w0, e.pointerType);
+    var w0 = toWorld(pos(e)), mk = (e.pointerType === 'mouse' && hoverMk) || markerAt(w0, e.pointerType);
+    if (mk && mk.kind === 'corner') { hoverMk = null; if (editing) closeEdit(); removeRadius(mk.pc, mk.id); return; }   // the X (or a tap on it)
     if (mk) { openEdit(mk); return; }                 // tap a ✎ marker: edit / remove that curve
     if (editing) closeEdit();
     var t = target(w0, e.pointerType);
@@ -534,6 +559,12 @@ window.DSC_CURVES = (function () {
     if (busy()) { if (pv || act) { pv = null; act = null; draw(); } return; }
     if (act && act.id !== e.pointerId) return;
     if (!act && e.pointerType !== 'mouse') return;
+    if (!act) {                                       // hovering near a radius: show its X, no new-curve preview
+      var hm = radiusAt(pos(e)), had = hoverMk;
+      hoverMk = hm;
+      if (hm) { pv = null; cv.style.cursor = 'pointer'; draw(); return; }
+      if (had) { cv.style.cursor = ''; draw(); }
+    }
     var t = target(toWorld(pos(e)), e.pointerType);   // slide (finger) or hover (mouse)
     var np = makePreview(t);
     if (!np && !pv) return;
@@ -551,13 +582,15 @@ window.DSC_CURVES = (function () {
   }
   stage.addEventListener('pointerup', end, true);
   stage.addEventListener('pointercancel', end, true);
-  stage.addEventListener('pointerleave', function (e) { if (S.tool === 'curve' && e.pointerType === 'mouse' && !act && pv) { pv = null; draw(); } }, true);
+  stage.addEventListener('pointerleave', function (e) { if (S.tool === 'curve' && e.pointerType === 'mouse' && !act && (pv || hoverMk)) { pv = null; hoverMk = null; draw(); } }, true);
 
   return {
     applyArches: applyArches,
     /** Is there something to curve under this world point? (gestures.js: don't pan from it) */
     hits: function (w, pointerType) { return !!(markerAt(w, pointerType) || target(w, pointerType)); },
     markers: markers,
+    /** Right-click support (contextMenu.js): the radius near a screen point, and changing it. */
+    radiusAt: radiusAt, setRadius: setRadius, removeRadius: removeRadius,
     corners: corners, archEdge: archEdge,
     /** 'corner' (radius) | 'arch' | 'diag' — the Details list picks it */
     setMode: function (m) { S.curveMode = m; pv = null; if (editing) closeEdit(); syncToolUI(); draw(); },

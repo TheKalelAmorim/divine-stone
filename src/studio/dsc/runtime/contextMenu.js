@@ -291,12 +291,53 @@
     var first = wrap.querySelector('input'); if (first) { first.focus({ preventScroll: true }); first.select(); }
   }
 
+  // ---------- radius menu: right-click a rounded corner to type its radius ----------
+  function openRadius(m, x, y) {
+    close(); closeDial();
+    toolAt = S.tool;
+    menu = document.createElement('div');
+    menu.id = 'pcMenu'; menu.setAttribute('role', 'dialog');
+    var wrap = document.createElement('div'); wrap.id = 'bumpMenu'; wrap.className = 'radiusMenu';
+    menu.appendChild(wrap); document.body.appendChild(menu);
+    function render(msg) {
+      var mk = DSC_CURVES.markers().filter(function (k) { return k.kind === 'corner' && k.pc === m.pc && k.id === m.id; })[0];
+      if (!mk) { close(); return; }
+      wrap.innerHTML = '<div class="pcmHead"><span class="pcmName">Corner radius</span><span class="pcmArea">' + esc(m.pc.name || 'Piece') + '</span></div>' +
+        '<label class="bmRow"><span>Radius</span><input type="text" inputmode="decimal" id="rmRadius" value="' + f2(mk.r) + '"></label>' +
+        '<div class="bmMsg" role="status">' + (msg ? esc(msg) : '') + '</div>' +
+        '<button type="button" role="menuitem" id="rmRemove">' + TRASH + 'Remove radius</button>';
+      var inp = wrap.querySelector('#rmRadius'), start = inp.value;
+      function apply() {
+        if (inp.value === start) return;
+        var v = parseLen(inp.value);
+        var err = isFinite(v) && v > 0 ? DSC_CURVES.setRadius(m.pc, m.id, v) : 'Type a radius in inches.';
+        render(err); var n = wrap.querySelector('#rmRadius'); if (n) { n.focus(); n.select(); }
+      }
+      inp.addEventListener('keydown', function (e) {
+        e.stopPropagation();
+        if (e.key === 'Enter') { e.preventDefault(); apply(); }
+        if (e.key === 'Escape') { e.preventDefault(); closeAll(); }
+      });
+      inp.addEventListener('change', apply);
+      wrap.querySelector('#rmRemove').addEventListener('click', function () { close(); DSC_CURVES.removeRadius(m.pc, m.id); });
+    }
+    render('');
+    var r = menu.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight;
+    menu.style.left = Math.max(4, Math.min(x, W - r.width - 4)) + 'px';
+    menu.style.top = Math.max(4, Math.min(y, H - r.height - 4)) + 'px';
+    menu.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+    menu.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    var first = wrap.querySelector('#rmRadius'); if (first) { first.focus({ preventScroll: true }); first.select(); }
+  }
+
   window.addEventListener('contextmenu', function (e) {
     if (e.target !== cv) return;
     e.preventDefault();                                 // never the browser's own menu on the drawing
     var r = cv.getBoundingClientRect(), scr = { x: e.clientX - r.left, y: e.clientY - r.top };
     var bh = bumpAt(scr);
     if (bh) { e.stopImmediatePropagation(); openBump(bh.pc, bh.id, e.clientX, e.clientY); return; }
+    var rm = window.DSC_CURVES && DSC_CURVES.radiusAt && DSC_CURVES.radiusAt(scr);
+    if (rm) { e.stopImmediatePropagation(); openRadius(rm, e.clientX, e.clientY); return; }
     // Rotate tool: a right-click on its handle opens the rotate dial, as before.
     var rb = S.rotateHandleBox;
     if (S.tool === 'rotate' && rb && scr.x >= rb.x && scr.x <= rb.x + rb.w && scr.y >= rb.y && scr.y <= rb.y + rb.h) { close(); return; }
