@@ -372,6 +372,47 @@
     draw(); return roleDepth[role];
   }
 
+  // ---------- keyboard shortcuts (computer) ----------
+  // One key jumps straight to a tool, like tapping it (but never hides its options):
+  //   C Counters · B Backsplash · W Waterfall · U Bumps · R Radius · A Arches · D Diagonals
+  //   E Edges · Q Cutouts · Tab fits every piece on screen.
+  // Ignored while typing in a field, with Ctrl / Cmd / Alt held, or while the layout workspace is open.
+  function goVertical(role) { lastVertical = role; byHand = false; returnTo = null; setRole(role); enterRole(); syncToolUI(); draw(); }
+  var KEYS = {
+    c: function () { byHand = false; returnTo = null; setRole('counter'); enterRole(); },
+    b: function () { goVertical('backsplash'); },
+    w: function () { goVertical('waterfall'); },
+    u: function () { goDetail('bump'); },
+    r: function () { goDetail('radius'); },
+    a: function () { goDetail('arch'); },
+    d: function () { goDetail('diag'); },
+    e: function () { leaveVerticals(); if (S.tool !== 'edge') $('tEdge').click(); },
+    q: function () { S.attachRole = null; if (S.tool !== 'cutout') $('tCutout').click(); },
+  };
+  function shortcut(e) {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+    var t = e.target;
+    if (t && (/INPUT|SELECT|TEXTAREA/.test(t.tagName) || t.isContentEditable)) return;
+    if (window.DSC_LAYOUT_VIEW && DSC_LAYOUT_VIEW.isOpen()) return;
+    try { if (window.frameElement && !window.frameElement.getClientRects().length) return; } catch (_) {}   // drawing not on screen
+    if (e.key === 'Tab') {
+      if (e.shiftKey) return;
+      e.preventDefault(); if ($('btnFit')) $('btnFit').click(); return;
+    }
+    if (e.shiftKey) return;
+    var f = KEYS[String(e.key).toLowerCase()]; if (!f || e.repeat) return;
+    e.preventDefault();
+    var g = group();
+    f();
+    if (group() !== g) { collapsed = false; subCollapsed = false; }   // a new phase opens with its options showing
+    lastGroup = group(); syncToolUI(); draw();
+  }
+  // (the outer page often has the keyboard focus, so listen there too)
+  [window].concat((function () { try { return window.parent !== window ? [window.parent] : []; } catch (_) { return []; } })())
+    .forEach(function (w) { w.addEventListener('keydown', shortcut); });
+  [['gCounters', 'C'], ['role-backsplash', 'B'], ['role-waterfall', 'W'], ['dBump', 'U'], ['dRadius', 'R'], ['dArch', 'A'], ['dDiag', 'D'], ['gEdges', 'E'], ['gCutouts', 'Q'], ['btnFit', 'Tab']]
+    .forEach(function (x) { var b = $(x[0]); if (b) b.title = (b.title || b.textContent) + ' (' + x[1] + ')'; });
+
   syncToolUI(); draw();
   setRole(S.drawRole);
   window.DSC_TOOLBAR = { group: group, collapsed: function () { return collapsed; }, subCollapsed: function () { return subCollapsed; }, setRole: setRole, enterRole: enterRole, heights: roleDepth,
