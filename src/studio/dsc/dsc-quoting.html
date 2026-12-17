@@ -1057,6 +1057,17 @@ function arrowHead(tip, from){
   ctx.fillStyle=css("--muted"); ctx.fill();
 }
 
+/* How a corner's angle is shown (badges and the corner dial). `deg` is the angle between the
+   two legs, 1..180 (180 = straight). A square corner shows 90, and the numbers fall to 0 at both
+   ends: opening it up (obtuse) shows 90 down to 0 at straight (180 - deg); closing it in (acute)
+   shows -90 down to 0 (minus deg), so the sign tells the two apart. */
+function cornerLabel(deg){
+  const d=Math.round(deg*10)/10;
+  const v = d>=90 ? 180-d : -d;
+  const r=Math.round(v*10)/10;
+  return r===0 ? 0 : r;
+}
+
 /* Angle badge on every interior corner: a green circle with the angle inside.
    Click it to open the corner dial (runtime/angleDial.js). */
 function pivotHandles(pc){
@@ -1065,11 +1076,10 @@ function pivotHandles(pc){
   for(let j=1;j<pc.path.length-1;j++){
     const deg=cornerAngle(pc.path, j);
     if(deg==null) continue;
-    // a clean highlighted circle on the corner with the angle inside, read from square like the
-    // corner dial: 90° shows 0, obtuse 0..90, acute 0..-90
+    // a clean highlighted circle on the corner with the angle inside, numbered like the corner
+    // dial (cornerLabel): a square corner is 90, the ends are 0
     const s=toScreen(pc.path[j]);
-    const sq=Math.round((deg-90)*10)/10;
-    const t=(sq===0?0:(sq%1?sq.toFixed(1):sq))+"°";
+    const t=cornerLabel(deg)+"°";
     ctx.font="700 11px ui-sans-serif,system-ui,sans-serif";
     ctx.textAlign="center"; ctx.textBaseline="middle";
     const R=Math.max(20, ctx.measureText(t).width/2+5);   // one size for all ("-22.5°" fits)

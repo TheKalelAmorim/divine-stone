@@ -5,8 +5,8 @@
 //   legs        0° to 180°, on the side the corner turns to. A faint green leg at each snap stop
 //               (15° or 22.5°); Free shows plain legs every 15°, none highlighted
 //   highlighted the leg going out of the corner = its current angle (180° is straight)
-//   labels      read from square: a 90° corner is 0; opening it up (obtuse) counts 0 to 90 (90 =
-//               straight), closing it in (acute) counts 0 to -90. Inside, angles stay 1–180°.
+//   labels      a square corner is 90; the numbers fall to 0 at both ends: opening it up
+//               (obtuse) 90 to 0 at straight, closing it in (acute) -90 to 0 (cornerLabel).
 //   click a leg to set the angle, or drag the highlighted leg; snaps to the step, or 0.1° in Free
 //   Outside / Inside  which corner stays put while the angle changes (setCornerAngle's anchor)
 //
@@ -95,12 +95,10 @@
     }
     return g;
   }
-  /** An angle read from square, e.g. 0°, 45°, -22.5°. */
-  function fmt(v) { v = Math.round(v * 10) / 10; return (v === 0 ? 0 : v) + '°'; }
   function rimLabels(ctx) {
     return [0, 45, 90, 135, 180].map(function (t) {
       var f = ctx.beta + ctx.sign * rad(t), x = C + LR * Math.cos(f), y = C + LR * Math.sin(f) + 4;
-      return '<text x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" text-anchor="middle" font-size="11" font-weight="600" fill="#64748B">' + (t - 90) + '</text>';
+      return '<text x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" text-anchor="middle" font-size="11" font-weight="600" fill="#64748B">' + cornerLabel(t) + '</text>';
     }).join('');
   }
   function render() {
@@ -113,7 +111,7 @@
     var leg = dial.querySelector('#cdLeg'), knob = dial.querySelector('#cdKnob');
     leg.setAttribute('x2', ex.toFixed(2)); leg.setAttribute('y2', ey.toFixed(2));
     knob.setAttribute('cx', ex.toFixed(2)); knob.setAttribute('cy', ey.toFixed(2));
-    dial.querySelector('#cdDeg').textContent = fmt(ctx.deg - 90);
+    dial.querySelector('#cdDeg').textContent = cornerLabel(ctx.deg) + '°';
     dial.querySelectorAll('[data-step]').forEach(function (b) { b.setAttribute('aria-pressed', String(+b.dataset.step === step)); });
     dial.querySelectorAll('[data-anchor]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.anchor === anchor)); });
   }
