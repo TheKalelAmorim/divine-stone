@@ -1,0 +1,72 @@
+// Right-click a piece on the drawing: a small menu at the pointer with Delete piece.
+// Works the same whichever drawing tool is active (Draw, Edges, Curves, Bumps, Rotate, cutouts):
+// it listens on window in the capture phase, ahead of every tool's own handlers. The Rotate
+// tool's right-click on its handle still opens the rotate dial.
+(function () {
+  var TRASH = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
+  var css = document.createElement('style');
+  css.textContent =
+    '#pcMenu{position:fixed;z-index:60;min-width:200px;background:#fff;border:1px solid #E2E8F0;border-radius:12px;' +
+    'box-shadow:0 10px 30px rgba(15,23,42,.16);padding:6px;font:14px Inter,system-ui,sans-serif;color:#0F172A}' +
+    '#pcMenu .pcmHead{display:flex;justify-content:space-between;gap:12px;padding:6px 10px 8px;border-bottom:1px solid #F1F5F9;margin-bottom:4px}' +
+    '#pcMenu .pcmName{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:160px}' +
+    '#pcMenu .pcmArea{color:#64748B;white-space:nowrap;font-variant-numeric:tabular-nums}' +
+    '#pcMenu button{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:0 10px;border:0;border-radius:8px;' +
+    'background:transparent;color:#B91C1C;font:inherit;font-weight:500;cursor:pointer;text-align:left}' +
+    '#pcMenu button:hover,#pcMenu button:focus-visible{background:#FEF2F2;outline:none}';
+  document.head.appendChild(css);
+
+  var menu = null, toolAt = null;
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function close() { if (menu) { menu.remove(); menu = null; } }
+
+  function open(pc, x, y) {
+    close();
+    toolAt = S.tool;
+    menu = document.createElement('div');
+    menu.id = 'pcMenu'; menu.setAttribute('role', 'menu');
+    var area = (areaSqIn(pc.pts) / 144).toFixed(2);
+    menu.innerHTML = '<div class="pcmHead"><span class="pcmName">' + esc(pc.name || 'Piece') + '</span><span class="pcmArea">' + area + ' sq ft</span></div>' +
+      '<button type="button" role="menuitem" id="pcmDelete">' + TRASH + 'Delete piece</button>';
+    document.body.appendChild(menu);
+    // keep it on screen
+    var r = menu.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight;
+    menu.style.left = Math.max(4, Math.min(x, W - r.width - 4)) + 'px';
+    menu.style.top = Math.max(4, Math.min(y, H - r.height - 4)) + 'px';
+    menu.querySelector('#pcmDelete').addEventListener('click', function () {
+      close();
+      try { if (window.DSC_CUTOUTS && DSC_CUTOUTS.close) DSC_CUTOUTS.close(); } catch (_) {}
+      S.pieces = S.pieces.filter(function (x) { return x !== pc; });
+      S.sel = null; refresh();                        // records undo history: Undo brings it back
+    });
+    menu.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+    menu.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    menu.querySelector('#pcmDelete').focus({ preventScroll: true });
+  }
+
+  window.addEventListener('contextmenu', function (e) {
+    if (e.target !== cv) return;
+    e.preventDefault();                                 // never the browser's own menu on the drawing
+    var r = cv.getBoundingClientRect(), scr = { x: e.clientX - r.left, y: e.clientY - r.top };
+    // Rotate tool: a right-click on its handle opens the rotate dial, as before.
+    var rb = S.rotateHandleBox;
+    if (S.tool === 'rotate' && rb && scr.x >= rb.x && scr.x <= rb.x + rb.w && scr.y >= rb.y && scr.y <= rb.y + rb.h) { close(); return; }
+    var pc = pieceAt(toWorld(scr));
+    if (!pc) { close(); return; }
+    e.stopImmediatePropagation();
+    S.sel = pc.id; draw();
+    open(pc, e.clientX, e.clientY);
+  }, true);
+
+  window.addEventListener('pointerdown', function (e) { if (menu && !menu.contains(e.target)) close(); }, true);
+  window.addEventListener('keydown', function (e) { if (menu && e.key === 'Escape') { e.stopPropagation(); close(); } }, true);
+  window.addEventListener('wheel', close, { capture: true, passive: true });
+  window.addEventListener('resize', close);
+  window.addEventListener('blur', close);
+  // a tool change, or the app switching to Layout, closes it
+  window.addEventListener('message', function (e) { if (e.data && e.data.type === 'dsc-cmd' && e.data.cmd === 'view') close(); });
+  var redraw = draw;
+  draw = function () { redraw.apply(this, arguments); if (menu && S.tool !== toolAt) close(); };
+
+  window.DSC_PIECE_MENU = { open: open, close: close, isOpen: function () { return !!menu; } };
+})();
