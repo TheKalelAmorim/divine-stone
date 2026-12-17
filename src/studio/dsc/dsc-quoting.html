@@ -3256,6 +3256,25 @@ function findFacePair(legOf, leg1, face1, leg2, face2){
   }));
   return best;
 }
+/* The two edges a corner stored by its lines (doFillet's geo) joins: each
+   current edge lying on the same line as, and overlapping, the stored one;
+   of those, the pair closest together around the ring. */
+function findGeoPair(pts, geo){
+  const n=pts.length;
+  const onLine=(p,q,s)=>{
+    const dx=s.b.x-s.a.x, dy=s.b.y-s.a.y, L=Math.hypot(dx,dy); if(L<1e-6) return false;
+    const off=r=>Math.abs((r.x-s.a.x)*dy-(r.y-s.a.y)*dx)/L;
+    if(off(p)>0.05 || off(q)>0.05) return false;
+    const t=r=>((r.x-s.a.x)*dx+(r.y-s.a.y)*dy)/(L*L);
+    const lo=Math.min(t(p),t(q)), hi=Math.max(t(p),t(q));
+    return hi>0.001 && lo<0.999;   // overlaps the stored segment
+  };
+  const c1=[], c2=[];
+  for(let i=0;i<n;i++){ const p=pts[i], q=pts[(i+1)%n]; if(onLine(p,q,geo.e1)) c1.push(i); if(onLine(p,q,geo.e2)) c2.push(i); }
+  let best=[-1,-1], bd=Infinity;
+  c1.forEach(i=>c2.forEach(j=>{ if(i===j) return; const d=Math.min((j-i+n)%n,(i-j+n)%n); if(d<bd){ bd=d; best=[i,j]; } }));
+  return best;
+}
 function findEdgeByFace(legOf, leg, face){
   const capEndIdx=capEndIndexOf(legOf);
   for(let i=0;i<legOf.length;i++){
@@ -3273,7 +3292,7 @@ function findEdgeByFace(legOf, leg, face){
 function applyFilletsToRun(pts, legOf, edged, fillets){
   let curPts=pts, curLegOf=legOf, curEdged=edged;
   (fillets||[]).forEach(f=>{
-    const [i1,i2]=findFacePair(curLegOf, f.leg1, f.face1, f.leg2, f.face2);
+    const [i1,i2]=f.geo ? findGeoPair(curPts, f.geo) : findFacePair(curLegOf, f.leg1, f.face1, f.leg2, f.face2);
     if(i1<0 || i2<0 || i1===i2) return;
     const res = filletCore(curPts,curLegOf,curEdged,i1,i2,f.radius,f.chamfer);
     if(!res || res.error) return;
@@ -3310,12 +3329,22 @@ function doFillet(pc, i1, i2, radius, chamfer){
   const fe2=faceForEdge(pc.legOf, i2, capEndIdx);
   if(fe1 && fe2 && pc.path){ addFillet(pc, fe1, fe2, radius, chamfer); return; }
 
+  const n0=pc.pts.length, seg=i=>({a:{...pc.pts[i]}, b:{...pc.pts[(i+1)%n0]}});
+  const geo={e1:seg(i1), e2:seg(i2)};
   const res = filletCore(pc.pts,pc.legOf,pc.edged,i1,i2,radius,chamfer);
   if(!res || res.error){ flashHint((res&&res.error)||"Those edges don't close up cleanly — try a different pair."); return; }
   let cleaned=cleanupFlushBump(res.pts, res.legOf, res.edged);
   if(cleaned.pts.length<3 || selfIntersects(cleaned.pts)){
     flashHint(radius>0 ? "That radius doesn't fit there — try a smaller one." : "Those edges don't close up cleanly — try a different pair.");
     return;
+  }
+  // An edge a bump (or an earlier curve) made has no (leg, face) name, so keep
+  // this one by the two edge lines it joins; applyFilletsToRun finds them again
+  // on every rebuild (a later radius, a new bump), so it isn't lost.
+  if(pc.path){
+    const rec={id:nextFilletId++, radius, geo};
+    if(chamfer>0){ rec.chamfer=chamfer; if(res.cutA) rec._cut={a:res.cutA, b:res.cutB}; }
+    pc.fillets=(pc.fillets||[]).concat([rec]);
   }
   cleaned=normalizeRingStart(cleaned.pts, cleaned.legOf, cleaned.edged);
   pc.pts=cleaned.pts; pc.legOf=cleaned.legOf; pc.edged=cleaned.edged;
