@@ -110,7 +110,7 @@ window.DSC_CURVES = (function () {
   }
   // Same reach as the Bump tool (findBumpTarget): measured on the drawing, not
   // the screen, so it stays the same at any zoom.
-  function bumpReach() { var w = Math.max(0.5, parseLen(($('bumpWidthIn') || {}).value) || 30); return Math.max(24, w + 12); }
+  function bumpReach() { var w = Math.max(0.5, parseLen(($('bumpWidthIn') || {}).value) || 3); return Math.max(24, w + 12); }
   function tol(pt) { return bumpReach(); }
   function markerTol(pt) { return (pt === 'touch' ? 26 : 16) / S.zoom; }
   function cornerAt(w, pt) {
