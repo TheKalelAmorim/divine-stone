@@ -951,6 +951,7 @@ function draw(){
   S.pivots = [];
   S.cutoutLabels = [];
   S.bumpLabels = [];
+  S.gapGhosts = [];      // gap boxes hidden under a sliding bump preview (still hoverable)
   S.rotateHandleBox = null;
 
   // grid: 6" minor, 12" major
@@ -1119,15 +1120,18 @@ function labelEdges(pts, edged, live, pc){
   const gapEdges = (hasLegOf && bumpGapEditActive() && pc.bumps && pc.bumps.length && pc.path)
     ? bumpGapSegments(pc) : null;
   for(let i=0;i<pts.length;i++){
+    const gapHit = gapEdges && findGapEdge(gapEdges, pts[i], pts[(i+1)%pts.length]);
     // While a bump preview is sliding on this exact edge, hide its normal
     // total-length label entirely — the left/right gap readout replaces it.
+    // A bump's gap box there is only hidden: its spot is kept (gapGhosts) so
+    // moving onto it pauses the preview and brings the box back to click.
+    let ghost=false;
     if(bp && pc && pc.id===bp.pieceId && typeof pc.legOf[i]==="number"){
       const raw=pc.legOf[i];
       const legHere = raw<0 ? -(raw)-1 : raw;
       const faceHere = raw<0 ? (i===capEndIdx ? "capEnd" : "capStart") : (capEndIdx<0 || i<capEndIdx ? "A" : "B");
-      if(legHere===bp.leg && faceHere===bp.face) continue;
+      if(legHere===bp.leg && faceHere===bp.face){ if(!gapHit) continue; ghost=true; }
     }
-    const gapHit = gapEdges && findGapEdge(gapEdges, pts[i], pts[(i+1)%pts.length]);
     // bump-inserted edges get a plain label, never a clickable dimension box —
     // they aren't a single leg, so there's no valid length to set on them here
     // sizes are locked in Rotate and Bump mode — boxes still show the number, just not clickable
@@ -1170,6 +1174,7 @@ function labelEdges(pts, edged, live, pc){
     const clearance = OFF + Math.abs(px)*bw/2 + Math.abs(py)*bh/2;
     const nx = px*clearance, ny = py*clearance;
     const bx = mx+nx-bw/2, by = my+ny-bh/2;
+    if(ghost){ S.gapGhosts.push({x:bx,y:by,w:bw,h:bh}); continue; }
     ctx.fillStyle = css("--panel");
     if(locked) ctx.globalAlpha=0.75;
     ctx.fillRect(bx,by,bw,bh);
@@ -1555,6 +1560,18 @@ cv.addEventListener("pointermove", e=>{
       return;
     }
     if(S.tool==="bump"){
+      const inBox=b=>scr.x>=b.x && scr.x<=b.x+b.w && scr.y>=b.y && scr.y<=b.y+b.h;
+      const overGap=S.labels.some(b=>b.bumpId!=null && inBox(b)) || (S.gapGhosts||[]).some(inBox);
+      const near=overGap ? null : bumpNear(scr);
+      const was=S.bumpHover;
+      S.bumpHover=near;
+      if(overGap || near){
+        if(S.bumpPreview) S.bumpPreview=null;
+        cv.style.cursor="pointer";
+        draw();
+        return;
+      }
+      if(was) draw();
       S.bumpPreview = findBumpTarget(toWorld(scr));
       cv.style.cursor = S.bumpPreview ? "pointer" : "";
       draw();
@@ -4058,14 +4075,20 @@ function drawBumps(pc){
   pc.bumps.forEach(bmp=>{
     const pos=bumpWorldPos(pc, bmp);
     if(!pos) return;
-    const s=toScreen(pos), r=8;
-    ctx.beginPath(); ctx.arc(s.x,s.y,r,0,7);
-    ctx.fillStyle=css("--panel"); ctx.fill();
-    ctx.strokeStyle=bmp.depth<0 ? css("--danger") : css("--good");
-    ctx.lineWidth=2; ctx.stroke();
-    ctx.beginPath(); ctx.arc(s.x,s.y,2.5,0,7);
-    ctx.fillStyle=bmp.depth<0 ? css("--danger") : css("--good"); ctx.fill();
+    // No marker sits on a bump any more: hovering close to it in the Bump tool
+    // shows a red X to remove it. The tap target is there either way (44px), so
+    // on a phone or iPad, with no hover, tapping the bump's middle still removes it.
+    const s=toScreen(pos), r=22;
     S.bumpLabels.push({x:s.x-r,y:s.y-r,w:r*2,h:r*2,pieceId:pc.id,bumpId:bmp.id});
+    const hv=S.bumpHover;
+    if(S.tool==="bump" && hv && hv.pieceId===pc.id && hv.bumpId===bmp.id){
+      const R=11;
+      ctx.beginPath(); ctx.arc(s.x,s.y,R,0,7);
+      ctx.fillStyle=css("--danger"); ctx.fill();
+      ctx.lineWidth=2; ctx.strokeStyle="#fff"; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(s.x-4,s.y-4); ctx.lineTo(s.x+4,s.y+4); ctx.moveTo(s.x+4,s.y-4); ctx.lineTo(s.x-4,s.y+4);
+      ctx.lineWidth=2.2; ctx.lineCap="round"; ctx.strokeStyle="#fff"; ctx.stroke(); ctx.lineCap="butt";
+    }
   });
 }
 
@@ -4098,8 +4121,24 @@ function bumpGapGeom(pc, bmp){
   return {a, u, L, half, center, lo, hi};
 }
 
+/* The bump the pointer is close to (its X spot within 30px, or over the bump
+   itself), for the hover X — or null. */
+function bumpNear(scr){
+  let best=null, bd=30;
+  (S.bumpLabels||[]).forEach(b=>{ const d=Math.hypot(scr.x-(b.x+b.w/2), scr.y-(b.y+b.h/2)); if(d<bd){ bd=d; best={pieceId:b.pieceId, bumpId:b.bumpId}; } });
+  if(best) return best;
+  const w=toWorld(scr);
+  S.pieces.some(pc=>{
+    if(!pc.path || !pc.bumps || !pc.bumps.length) return false;
+    const run=buildRun(pc.path, null, pieceHalves(pc), pc.side); if(!run) return false;
+    const L=bumpEdgeLines(run, pc.bumps, pc.path);
+    return pc.bumps.some(b=>{ const l=L[b.id]; if(!l) return false;
+      if(pointIn(w,[l.w1.a,l.w1.b,l.w2.a,l.w2.b])){ best={pieceId:pc.id, bumpId:b.id}; return true; } return false; });
+  });
+  return best;
+}
 function bumpGapEditActive(){
-  return S.tool==="bump" && S.bumpMode==="bump" && S.bumpEdit;
+  return S.tool==="bump" && S.bumpMode==="bump";
 }
 /* World-space endpoints of each bump's left ("lo") and right ("hi") gap —
    the stub of real edge between the bump and whatever's next to it (the
@@ -4392,7 +4431,7 @@ const HINTS={
   rotate_straighten:"Tap an edge to rotate that piece so the edge lies flat and faces down against the grid.",
   edge:"Pick a type above, then tap any side to mark it that type. Red = unfinished (default), green = finished, yellow = appliance, purple = mitered.",
   cutout:"Tap inside a piece to place a cutout. Tap an existing marker to remove it.",
-  bump:"Set Length/Height above, then slide along any edge — outside the piece bumps out, inside notches in. Tap to place. Tap an existing bump's marker to remove it.",
+  bump:"Set Length/Height above, then slide along any edge — outside the piece bumps out, inside notches in. Tap to place. Tap a gap box to type an exact distance. Hover a bump and tap its X to remove it; right-click it for its size.",
   bumpEdit:"Tap the box left or right of a bump and type an exact gap to move it. Tap a bump's marker to remove it.",
   curve:"Curves (radii) is coming soon — rounding a corner instead of squaring it off.",
   fillet:"Tap an edge, then a second edge on the same piece — both get extended to a single square corner, closing whatever gap or notch sits between them.",

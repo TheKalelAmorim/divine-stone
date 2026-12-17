@@ -143,7 +143,7 @@ export const PATCHES: Patch[] = [
   // --- labels scale and thin out with zoom (level of detail) ------------------------
   { why: 'Skip dimension labels on edges too short to label at this zoom',
     from: '    if(L*S.zoom < 26) continue;',
-    to: '    if(L*S.zoom < (live ? 26 : DSC_LOD.minEdgePx())) continue;' },
+    to: '    if(!gapHit && L*S.zoom < (live ? 26 : DSC_LOD.minEdgePx())) continue;   // a bump\'s gap box always shows' },
   { why: 'Labels sit closer to the edge when zoomed out',
     from: '    const OFF = 24;   // far enough out that the box clears the edge grab zone',
     to: '    const OFF = 24*DSC_LOD.k();   // far enough out that the box clears the edge grab zone' },
@@ -152,7 +152,7 @@ export const PATCHES: Patch[] = [
     to: '    ctx.font = live||editable ? DSC_LOD.font(700,12) : (locked ? DSC_LOD.font(600,9) : DSC_LOD.font(600,11));' },
   { why: 'Edge label box scales with zoom',
     from: '    const bw = wpx+(locked?8:12), bh = locked?14:19;',
-    to: '    const bw = wpx+(locked?8:12), bh = DSC_LOD.box(locked?14:19);\n    if(!live && !DSC_LOD.edgeHasRoom(L, bw)) continue;' },
+    to: '    const bw = wpx+(locked?8:12), bh = DSC_LOD.box(locked?14:19);\n    if(!live && !gapHit && !DSC_LOD.edgeHasRoom(L, bw)) continue;' },
   { why: 'Width arrows only when the piece is thick enough on screen to hold one',
     from: '    if(!w || w*S.zoom < 34) continue;',
     to: '    if(!w || w*S.zoom < DSC_LOD.minBandPx()) continue;' },

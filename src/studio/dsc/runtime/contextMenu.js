@@ -175,10 +175,10 @@
     menu.querySelector('#pcmRename').focus({ preventScroll: true });
   }
 
-  // ---------- bump menu: right-click a bump to type its exact place and size ----------
-  // Gaps are measured along the edge, from the bump to the edge's end or to the next bump on that
-  // edge (whichever is closer), on each side. Each field applies on Enter or when you leave it
-  // (one Undo step each); the menu stays open and shows the new numbers.
+  // ---------- bump menu: right-click a bump to type its Length and Height ----------
+  // (Its place along the edge is set with the gap boxes on the edge, in Details › Bumps.)
+  // Each field applies on Enter or when you leave it (one Undo step each); the menu stays open
+  // and shows the new numbers.
   css.textContent +=
     '#bumpMenu{min-width:240px}#bumpMenu .bmRow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 10px;min-height:44px}' +
     '#bumpMenu .bmRow span{color:#64748B;font-weight:500;font-size:13px}' +
@@ -251,7 +251,6 @@
       info = bumpInfo(pc, id); if (!info) { close(); return; }
       var b = info.b, out = b.depth >= 0;
       wrap.innerHTML = '<div class="pcmHead"><span class="pcmName">' + (out ? 'Bump out' : 'Bump in') + '</span><span class="pcmArea">' + esc(pc.name || 'Piece') + '</span></div>' +
-        info.sides.map(function (sd) { return row('Gap to ' + (sd.toBump ? 'bump on ' + sd.name : sd.name + ' end'), sd.side, sd.gap); }).join('') +
         row('Length', 'width', b.width) + row('Height', 'depth', Math.abs(b.depth)) +
         '<div class="bmMsg" role="status">' + (msg ? esc(msg) : '') + '</div>' +
         '<button type="button" role="menuitem" id="bmRemove">' + TRASH + 'Remove bump</button>';
