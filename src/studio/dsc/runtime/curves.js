@@ -73,11 +73,43 @@ window.DSC_CURVES = (function () {
   }
   function isArched(legOf, i) { return legOf[(i + 1) % legOf.length] === ARCH; }
   function curvedEdge(legOf, i) { return legOf[i] === ARCH || legOf[i] === 'fillet' || isArched(legOf, i); }
+  /** A bump splits a side into several edges with the same (leg, face). `u` (0..1) says where
+   *  along that side an arch sits, so it goes back on the right piece of the side, not the first.
+   *  Projections run along the side's first edge; the side's span is its edges' overall extent. */
+  function sideSpan(pts, legOf, leg, face) {
+    var cap = capEndIndexOf(legOf), n = pts.length, c = [];
+    for (var i = 0; i < n; i++) { var fe = faceForEdge(legOf, i, cap); if (fe && fe.leg === leg && fe.face === face) c.push(i); }
+    if (!c.length) return null;
+    var a = pts[c[0]], b = pts[(c[0] + 1) % n], L = Math.hypot(b.x - a.x, b.y - a.y) || 1, d = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
+    var pr = function (r) { return (r.x - a.x) * d.x + (r.y - a.y) * d.y; }, lo = Infinity, hi = -Infinity;
+    c.forEach(function (i) { [pts[i], pts[(i + 1) % n]].forEach(function (r) { var v = pr(r); lo = Math.min(lo, v); hi = Math.max(hi, v); }); });
+    return { c: c, pr: pr, lo: lo, hi: hi };
+  }
+  function sideU(pts, legOf, i, fe) {
+    var sp = sideSpan(pts, legOf, fe.leg, fe.face); if (!sp || sp.hi - sp.lo < 1e-6) return 0.5;
+    var n = pts.length, m = (sp.pr(pts[i]) + sp.pr(pts[(i + 1) % n])) / 2;
+    return (m - sp.lo) / (sp.hi - sp.lo);
+  }
+  /** The edge of side (leg, face) at u. With `arched`, only edges already carrying an arch
+   *  (their span then runs to the end of the arch). Old arches without u: the first edge. */
+  function edgeAtU(pts, legOf, a, arched) {
+    if (a.u == null) return findEdgeByFace(legOf, a.leg, a.face);
+    var sp = sideSpan(pts, legOf, a.leg, a.face); if (!sp) return -1;
+    var n = pts.length, at = sp.lo + a.u * (sp.hi - sp.lo), best = -1, bd = Infinity;
+    sp.c.forEach(function (i) {
+      if (arched && !isArched(legOf, i)) return;
+      var j = i + 1; if (arched) while (legOf[j % n] === ARCH) j++;
+      var x = sp.pr(pts[i]), y = sp.pr(pts[j % n]), lo = Math.min(x, y), hi = Math.max(x, y);
+      var d = at < lo ? lo - at : at > hi ? at - hi : 0;
+      if (d < bd) { bd = d; best = i; }
+    });
+    return best;
+  }
   /** Replays stored arches on a freshly built outline (called from the tool's applyRun / addFillet). */
   function applyArches(pts, legOf, edged, arches) {
     var cur = { pts: pts, legOf: legOf, edged: edged };
     (arches || []).forEach(function (a) {
-      var i = findEdgeByFace(cur.legOf, a.leg, a.face);
+      var i = edgeAtU(cur.pts, cur.legOf, a, false);
       if (i < 0 || isArched(cur.legOf, i)) return;
       var r = archEdge(cur.pts, cur.legOf, cur.edged, i, a.h, a.t);
       if (!r.error) cur = r;
@@ -240,7 +272,7 @@ window.DSC_CURVES = (function () {
       var run = buildRun(pc.path, null, pieceHalves(pc), pc.side);
       if (!run) { flashHint("Couldn't arch that edge."); return; }
       var edged = carryEdged(pc, run);
-      pc.arches = (pc.arches || []).concat([{ id: nextArchId++, leg: fe.leg, face: fe.face, h: p.h, t: p.t }]);
+      pc.arches = (pc.arches || []).concat([{ id: nextArchId++, leg: fe.leg, face: fe.face, u: sideU(pc.pts, lg, p.i, fe), h: p.h, t: p.t }]);
       pc.edged = edged; applyRun(pc, run);
       var landed = (pc.legOf || []).indexOf(ARCH) >= 0 && pc.pts.length > before.pts.length;
       if (!landed || selfIntersects(pc.pts)) { Object.assign(pc, before); flashHint("That arch doesn't fit there — try a smaller height."); draw(); return; }
@@ -323,7 +355,7 @@ window.DSC_CURVES = (function () {
   function archMarkers(pc) {
     var out = [], lg = pc.legOf || [], P = pc.pts;
     (pc.arches || []).forEach(function (a) {
-      var i = findEdgeByFace(lg, a.leg, a.face); if (i < 0 || !isArched(lg, i)) return;
+      var i = edgeAtU(P, lg, a, true); if (i < 0 || !isArched(lg, i)) return;
       var j = i + 1; while (lg[j % lg.length] === ARCH) j++;
       var p = P[i], q = P[j % P.length], L = Math.hypot(q.x - p.x, q.y - p.y) || 1, best = null, bd = -1;
       for (var k = i + 1; k < j; k++) { var r = P[k % P.length], d = Math.abs((q.x - p.x) * (p.y - r.y) - (p.x - r.x) * (q.y - p.y)) / L; if (d > bd) { bd = d; best = r; } }
