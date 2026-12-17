@@ -435,9 +435,9 @@ window.DSC_CURVES = (function () {
   var bar = document.createElement('div');
   bar.className = 'toolbar'; bar.id = 'curveSubBar';
   bar.innerHTML = '<button type="button" id="mCurveCorner">Corner radius</button><button type="button" id="mCurveArch">Arch edge</button>'
-    + '<label class="subField crvCorner"><span class="dimLabel">Radius (in)</span><input id="curveRadius" type="text" inputmode="decimal" value="3" style="width:60px"></label>'
-    + '<label class="subField crvDiag"><span class="dimLabel">Length (in)</span><input id="diagLen" type="text" inputmode="decimal" value="3" style="width:60px"></label>'
-    + '<label class="subField crvArch"><span class="dimLabel">Height (in)</span><input id="archHeight" type="text" inputmode="decimal" value="2" style="width:60px"></label>'
+    + '<label class="subField crvCorner"><span class="dimLabel">Radius (in)</span><input id="curveRadius" type="text" inputmode="decimal" value="10" style="width:60px"></label>'
+    + '<label class="subField crvDiag"><span class="dimLabel">Length (in)</span><input id="diagLen" type="text" inputmode="decimal" value="10" style="width:60px"></label>'
+    + '<label class="subField crvArch"><span class="dimLabel">Height (in)</span><input id="archHeight" type="text" inputmode="decimal" value="5" style="width:60px"></label>'
     + '<button type="button" id="mApex" class="crvArch crvSecondary">Apex: centre</button>'
     + '<label class="subField crvApex"><span class="dimLabel">Apex at %</span><input id="archApex" type="text" inputmode="decimal" value="50" style="width:52px"></label>';
   $('bumpSubBar').insertAdjacentElement('afterend', bar);
