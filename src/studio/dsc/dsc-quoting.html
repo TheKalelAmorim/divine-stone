@@ -1626,9 +1626,7 @@ cv.addEventListener("pointermove", e=>{
 
       const n=drag.orig.path.length-1;
       drag.collapsed = pc.path.length < drag.orig.path.length;
-      drag.collapsePt = drag.collapsed
-        ? (drag.edge===n ? drag.orig.path[n-1] : drag.orig.path[1])
-        : null;
+      drag.collapsePt = null;   // corners come off silently now (no "corner removed" mark)
       // every pivot this drag has added, so they all get marked
       drag.newPivots = (drag.chain && drag.chain.pts) ? drag.chain.pts : null;
       draw(); renderQuote();
@@ -2422,8 +2420,12 @@ function applyResize(pc, d, w){
 
   const dropChain = ()=>{ d.chain=null; return resizeFromEdge(pc, d.edge, along, orig, 0); };
 
-  // pulling the cap back into its pivot wins over any turning
-  if(L+along < COLLAPSE && orig.path.length>2 && Math.abs(perp)<thr) return dropChain();
+  // pulling the cap back into its pivot wins over any turning: the corner comes off, silently,
+  // and so does every corner before it the cursor keeps backing over (collapseBack)
+  if(L+along < COLLAPSE && orig.path.length>2){
+    if(collapseBack(pc, orig, isEnd, w)){ d.chain=null; return true; }
+    if(Math.abs(perp)<thr) return dropChain();
+  }
 
   let freshChain=false;
   if(!d.chain){
@@ -2489,6 +2491,38 @@ function applyResize(pc, d, w){
   const run=buildRun(candPath, null, candH, orig.side);
   if(!run || !run.ok) return rollback();   // looped back on itself — keep the chain as it was
   pc.path=candPath;
+  applyRun(pc, run);
+  return true;
+}
+
+/* Backing a run's end over corners that were already there: same rule as a new run's own
+   corners. While the cursor is less than COLLAPSE along the end leg (back at its corner, or past
+   it), the corner comes off and the end follows the leg before it.
+   Repeats corner after corner; the run's last leg is never removed. Everything is worked out from
+   the geometry captured at pointer-down, so moving forward again puts the corners back. */
+function collapseBack(pc, orig, isEnd, w){
+  const P=orig.path.map(p=>({x:p.x,y:p.y})), hA=orig.hA.slice(), hB=orig.hB.slice();
+  const cur={x:snap(w.x), y:snap(w.y)};
+  const endLeg=()=>{
+    const a = isEnd ? P[P.length-2] : P[1], b = isEnd ? P[P.length-1] : P[0];
+    const L=edgeLen(a,b)||1;
+    return {a, u:{x:(b.x-a.x)/L, y:(b.y-a.y)/L}};
+  };
+  let removed=0;
+  while(P.length>2){
+    const e=endLeg();
+    if(!(alongPerp(e.a, cur, e.u).along < COLLAPSE)) break;
+    if(isEnd){ P.pop(); hA.pop(); hB.pop(); } else { P.shift(); hA.shift(); hB.shift(); }
+    removed++;
+  }
+  if(!removed) return false;
+  const e=endLeg();
+  const len=Math.max(SNAP, alongPerp(e.a, cur, e.u).along);
+  const tip={x:e.a.x+e.u.x*len, y:e.a.y+e.u.y*len};
+  if(isEnd) P[P.length-1]=tip; else P[0]=tip;
+  const run=buildRun(P, null, {hA, hB}, orig.side);
+  if(!run || !run.ok) return false;
+  pc.path=P;
   applyRun(pc, run);
   return true;
 }
@@ -2608,6 +2642,7 @@ function drawHover(){
   if(!pc) return;
   const k=S.hover.edge;
   const a=pc.pts[k], b=pc.pts[(k+1)%pc.pts.length];
+  if(!a || !b){ S.hover=null; return; }   // that edge went away (a corner came off)
   const sa=toScreen(a), sb=toScreen(b);
   ctx.strokeStyle=css("--accent"); ctx.lineWidth=5; ctx.lineCap="round";
   ctx.beginPath(); ctx.moveTo(sa.x,sa.y); ctx.lineTo(sb.x,sb.y); ctx.stroke();
