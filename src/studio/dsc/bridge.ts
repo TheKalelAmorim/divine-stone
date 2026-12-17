@@ -90,7 +90,7 @@ window.DSC_BRIDGE = function(data, tries){
     pc.pts.forEach(function(p, i){
       var t = edgeType(pc.edged && pc.edged[i]);
       var L = edgeLen(p, pc.pts[(i + 1) % pc.pts.length]) / 12;
-      if (t === "finished") add(prof, L); else if (t === "mitered") add("mitered", L); else if (t === "appliance") appLF += L;
+      if (t === "finished") add(MAP[edgeProfileName(pc.edged && pc.edged[i])] || prof, L);   // each edge's own profile else if (t === "mitered") add("mitered", L); else if (t === "appliance") appLF += L;
     });
   });
   var bs = (+$("bsLf").value || 0) * ((+$("bsH").value || 0) / 12) + drawnSplash;

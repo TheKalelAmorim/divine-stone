@@ -5,7 +5,7 @@
 //   Counters   Depth                                   (draw runs: tool 'rect')
 //   Details    Radius · Arch · Bumps · Diagonals · Fill, each one's options right under it
 //   Verticals  Backsplash · Waterfall, Height right under the picked one         (tap a counter edge: 'edge' + attachRole)
-//   Edges      Finished · Unfinished · Appliance · Mitered · Profile   ('edge')
+//   Edges      Finished (› profiles) · Unfinished · Appliance · Mitered (› Height)   ('edge')
 //   Cutouts    (tap inside a counter: 'cutout')
 //
 // Rotate and Delete are on the right-click menu of a piece (contextMenu.js).
@@ -126,12 +126,29 @@
     applyMagnetUI();
   }
 
-  // Edges: Finished first, then the rest, then the profile picker
-  var eb = $('edgeSubBar');
+  // Edges: Finished first, then the rest. Each one's options open right under it (theme.css):
+  // Finished › the edge profiles (pick one, then tap edges: each edge keeps its own profile),
+  // Mitered › Height. The job's default profile stays in the side panel (Edge Profile).
+  var eb = $('edgeSubBar'), profTray = null;
   if (eb && $('mEdgeFinished')) {
     eb.insertBefore($('mEdgeFinished'), eb.firstChild);
-    var prof = $('edgeSel') && $('edgeSel').closest('label');
-    if (prof) { prof.querySelector('.dimLabel').textContent = 'Profile'; eb.appendChild(prof); }
+    profTray = el('div', { id: 'edgeProfiles', class: 'edgeProfiles', role: 'group', 'aria-label': 'Edge profile' });
+    EDGES.forEach(function (m, k) {
+      if (m.name === 'Custom') return;
+      var b = btn('prof' + k, m.name.split(' /')[0], m.name + ' edge'); b.dataset.prof = m.name; profTray.appendChild(b);
+    });
+    $('mEdgeFinished').insertAdjacentElement('afterend', profTray);
+    profTray.addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-prof]'); if (!b) return;
+      S.edgeProfile = b.dataset.prof; if (S.edgeMode !== 'finished') setEdgeMode('finished'); else syncToolUI();
+    });
+    if (!S.edgeProfile) S.edgeProfile = edgeProfileName('finished');   // starts on the job's default
+    // the old job-wide Profile picker: the list above replaces it (it stays as the default for
+    // edges marked finished before profiles were per edge)
+    var oldProf = $('edgeSel') && $('edgeSel').closest('label'); if (oldProf) oldProf.classList.add('tbHidden');
+    var miterTray = el('div', { id: 'miterTray', class: 'miterTray' });
+    miterTray.appendChild($('miterHeightLabel')); miterTray.appendChild($('miterHeight'));
+    $('mEdgeMitered').insertAdjacentElement('afterend', miterTray);
   }
 
   // ---------- which group is on ----------
@@ -237,7 +254,11 @@
     var dn = detailNow();
     Object.keys(D).forEach(function (k) { D[k].classList.toggle('on', k === dn); });
     vertBar.querySelectorAll('button[data-role]').forEach(function (b) { b.classList.toggle('on', b.dataset.role === S.drawRole); });
-    vertBar.classList.toggle('wf', S.drawRole === 'waterfall');   // Height sits under the picked one (theme.css)
+    vertBar.classList.toggle('wf', S.drawRole === 'waterfall');
+    if (eb) {
+      eb.classList.toggle('fin', S.edgeMode === 'finished'); eb.classList.toggle('mit', S.edgeMode === 'mitered');
+      if (profTray) profTray.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b.dataset.prof === S.edgeProfile); });
+    }   // Height sits under the picked one (theme.css)
 
   };
 

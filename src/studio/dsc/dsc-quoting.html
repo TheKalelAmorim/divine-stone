@@ -1193,8 +1193,22 @@ function labelEdges(pts, edged, live, pc){
    strings, and treats anything unrecognized as the default. */
 function edgeType(raw){
   if(raw==="finished" || raw==="appliance" || raw==="mitered") return raw;
+  if(typeof raw==="string" && raw.indexOf("finished:")===0) return "finished";
   if(raw===true) return "finished";
   return "unfinished";
+}
+/* A finished edge carries its own profile: "finished:Ogee" (Edges › Finished › a profile, then tap
+   the edge). A plain "finished" edge (older jobs, a splash's top) uses the job's default profile,
+   the Edge Profile picker in the side panel. */
+function edgeProfileName(raw){
+  if(typeof raw==="string" && raw.indexOf("finished:")===0) return raw.slice(9);
+  const m=EDGES[$("edgeSel").selectedIndex]; return m ? m.name : EDGES[0].name;
+}
+/** $/linear ft for a profile: the job default uses the side panel's (editable) rate. */
+function edgeProfileRate(name){
+  const def=EDGES[$("edgeSel").selectedIndex];
+  if(def && def.name===name) return +$("edgeRate").value||0;
+  const m=EDGES.find(e=>e.name===name); return m ? m.rate : 0;
 }
 function edgeColorVar(type){
   return type==="finished" ? "--good"
@@ -1376,7 +1390,7 @@ cv.addEventListener("pointerdown", e=>{
   }
   if(S.tool==="edge"){
     const hit=edgeAt(w, 100);   // generous click radius — same reasoning as Fillet's
-    if(hit){ hit.pc.edged[hit.i]=S.edgeMode; S.sel=hit.pc.id; refresh(); }
+    if(hit){ hit.pc.edged[hit.i] = S.edgeMode==="finished" && S.edgeProfile ? "finished:"+S.edgeProfile : S.edgeMode; S.sel=hit.pc.id; refresh(); }
     return;
   }
   if(S.tool==="del"){
@@ -4011,17 +4025,22 @@ function setEdgeLength(pc, k, v){
 function calc(){
   const wastePct = +$("waste").value || 0;
   let rawSf = 0, edgedLf = 0;
+  const edgeByProf = {};   // profile name -> linear ft (each finished edge has its own profile)
   S.pieces.forEach(pc=>{
     rawSf += areaSqIn(pc.pts)/144;
     pc.pts.forEach((p,i)=>{
       // only "finished" edges get the profile treatment priced here — the
       // old on/off edged toggle meant the same thing "finished" means now
-      if(edgeType(pc.edged[i])==="finished") edgedLf += edgeLen(p, pc.pts[(i+1)%pc.pts.length])/12;
+      if(edgeType(pc.edged[i])==="finished"){
+        const lf=edgeLen(p, pc.pts[(i+1)%pc.pts.length])/12, nm=edgeProfileName(pc.edged[i]);
+        edgedLf += lf; edgeByProf[nm]=(edgeByProf[nm]||0)+lf;
+      }
     });
   });
   const billSf = rawSf * (1 + wastePct/100);
   const matCost = billSf * (+$("matRate").value||0);
-  const edgeCost = edgedLf * (+$("edgeRate").value||0);
+  const edgeLines = Object.keys(edgeByProf).map(nm=>[nm, edgeByProf[nm], edgeByProf[nm]*edgeProfileRate(nm)]);
+  const edgeCost = edgeLines.reduce((t,l)=>t+l[2], 0);
 
   let cutCost=0; const cutLines=[];
   const cutCounts=countCutouts();
@@ -4044,7 +4063,7 @@ function calc(){
   const tax = taxed * ((+$("taxPct").value||0)/100);
   const total = taxed + tax;
 
-  return {rawSf,billSf,edgedLf,matCost,edgeCost,cutCost,cutLines,bsSf,bsCost,instCost,remCost,trip,sub,disc,tax,total};
+  return {rawSf,billSf,edgedLf,edgeLines,matCost,edgeCost,cutCost,cutLines,bsSf,bsCost,instCost,remCost,trip,sub,disc,tax,total};
 }
 
 function renderQuote(){
@@ -4055,7 +4074,7 @@ function renderQuote(){
   add("Area", q.rawSf.toFixed(2)+" sq ft");
   add(`Billable (+${$("waste").value||0}% waste)`, q.billSf.toFixed(2)+" sq ft", "sub");
   add("Material", money(q.matCost));
-  if(q.edgedLf>0) add(`Edge — ${q.edgedLf.toFixed(1)} lf`, money(q.edgeCost));
+  if(q.edgedLf>0) q.edgeLines.forEach(([nm,lf,c])=>add(`Edge — ${nm}, ${lf.toFixed(1)} lf`, money(c)));
   q.cutLines.forEach(([a,b])=>add(a, money(b), "sub"));
   if(q.cutCost>0) add("Cutouts", money(q.cutCost));
   if(q.bsCost>0) add(`Backsplash — ${q.bsSf.toFixed(2)} sq ft`, money(q.bsCost));

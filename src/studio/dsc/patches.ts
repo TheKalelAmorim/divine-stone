@@ -58,7 +58,9 @@ export const PATCHES: Patch[] = [
   });` },
   { why: 'An edge next to a rounded corner is dimensioned full length, to where the square corner would be (curves.js edgeFullLen)',
     from: '    const t = fmtIn(L);\n    // Rotate/Bumps/Fillet/Offset all lock',
-    to: '    const t = fmtIn((!live && pc && pc.legOf && pts===pc.pts && typeof edgeFullLen==="function") ? edgeFullLen(pts, pc.legOf, i) : L);\n    // Rotate/Bumps/Fillet/Offset all lock' },
+    // in Edges, a finished edge's label also names its own profile ("84\" · Ogee")
+    to: '    const t = fmtIn((!live && pc && pc.legOf && pts===pc.pts && typeof edgeFullLen==="function") ? edgeFullLen(pts, pc.legOf, i) : L)'
+      + ' + (!live && S.tool==="edge" && edgeTypeHere==="finished" ? " · "+edgeProfileName(edged[i]).split(" /")[0] : "");\n    // Rotate/Bumps/Fillet/Offset all lock' },
   { why: 'Typing a length edits that same full length',
     from: '    : edgeLen(pc.pts[ctxObj.k], pc.pts[(ctxObj.k+1)%pc.pts.length]);\n}',
     to: '    : (typeof edgeFullLen==="function" ? edgeFullLen(pc.pts, pc.legOf, ctxObj.k) : edgeLen(pc.pts[ctxObj.k], pc.pts[(ctxObj.k+1)%pc.pts.length]));\n}' },
@@ -94,7 +96,7 @@ export const PATCHES: Patch[] = [
     newLegOf.push("fillet"); newEdged.push(false);
   }`,
     to: `  const tA=edgeType(edged[eA]), tB=edgeType(edged[eB]);
-  const arcEdge = tA==="finished"||tB==="finished" ? "finished" : (tA===tB && tA!=="unfinished" ? tA : false);
+  const arcEdge = tA==="finished" ? edged[eA] : tB==="finished" ? edged[eB] : (tA===tB && tA!=="unfinished" ? tA : false);   // keeps a finished edge's own profile
   newPts.push(TA); newLegOf.push("fillet"); newEdged.push(arcEdge);
   for(let s=1;s<steps;s++){
     const a=angA+delta*(s/steps);
