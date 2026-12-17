@@ -1,4 +1,6 @@
-// Right-click a piece on the drawing: a small menu at the pointer with Rotate and Delete piece.
+// Right-click a piece on the drawing: a small menu at the pointer with Rename, Rotate and Delete
+// piece. Rename turns the menu's title into a name box: Enter saves (Undo puts the old name back),
+// Escape cancels.
 // Rotate opens the exact-angle dial (degrees, clockwise / counter-clockwise, around the piece's
 // middle). Works the same in every drawing phase (Counters, Details, Verticals, Edges, Cutouts):
 // it listens on window in the capture phase, ahead of every tool's own handlers. The Rotate
@@ -19,6 +21,8 @@
 
   var ROTATE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg>';
   css.textContent += '#pcMenu button.pcmPlain{color:#0F172A}#pcMenu button.pcmPlain:hover,#pcMenu button.pcmPlain:focus-visible{background:#ECFDF5}';
+  var PEN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
+  css.textContent += '#pcMenu .pcmInput{flex:1 1 auto;min-width:0;min-height:40px;font:inherit;font-weight:600;color:#0F172A;border:1px solid #10B981;border-radius:8px;padding:4px 8px;outline:none;box-shadow:0 0 0 3px #ECFDF5}';
   var menu = null, toolAt = null;
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function close() { if (menu) { menu.remove(); menu = null; } }
@@ -30,6 +34,7 @@
     menu.id = 'pcMenu'; menu.setAttribute('role', 'menu');
     var area = (areaSqIn(pc.pts) / 144).toFixed(2);
     menu.innerHTML = '<div class="pcmHead"><span class="pcmName">' + esc(pc.name || 'Piece') + '</span><span class="pcmArea">' + area + ' sq ft</span></div>' +
+      '<button type="button" role="menuitem" id="pcmRename" class="pcmPlain">' + PEN + 'Rename</button>' +
       '<button type="button" role="menuitem" id="pcmRotate" class="pcmPlain">' + ROTATE + 'Rotate</button>' +
       '<button type="button" role="menuitem" id="pcmDelete">' + TRASH + 'Delete piece</button>';
     document.body.appendChild(menu);
@@ -37,6 +42,23 @@
     var r = menu.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight;
     menu.style.left = Math.max(4, Math.min(x, W - r.width - 4)) + 'px';
     menu.style.top = Math.max(4, Math.min(y, H - r.height - 4)) + 'px';
+    menu.querySelector('#pcmRename').addEventListener('click', function () {
+      var head = menu.querySelector('.pcmName');
+      var inp = document.createElement('input');
+      inp.className = 'pcmInput'; inp.id = 'pcmName'; inp.value = pc.name || ''; inp.setAttribute('aria-label', 'Piece name'); inp.autocomplete = 'off';
+      head.replaceWith(inp);
+      menu.querySelector('#pcmRename').remove();
+      inp.focus(); inp.select();
+      inp.addEventListener('keydown', function (e) {
+        e.stopPropagation();                            // the drawing's shortcuts (Delete, Ctrl+Z…) stay out
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          var v = inp.value.trim();
+          close();
+          if (v && v !== pc.name) { pc.name = v; refresh(); } else draw();   // refresh records undo history
+        }
+      });
+    });
     menu.querySelector('#pcmRotate').addEventListener('click', function () {
       close();
       try { if (window.DSC_CUTOUTS && DSC_CUTOUTS.close) DSC_CUTOUTS.close(); } catch (_) {}
@@ -52,7 +74,7 @@
     });
     menu.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
     menu.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-    menu.querySelector('#pcmRotate').focus({ preventScroll: true });
+    menu.querySelector('#pcmRename').focus({ preventScroll: true });
   }
 
   window.addEventListener('contextmenu', function (e) {
