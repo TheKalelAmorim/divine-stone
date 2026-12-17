@@ -2207,11 +2207,17 @@ function drawRakePreview(){
    original edge by a fixed gap (never flush against it), the same length
    as that edge, extending out by whatever's typed in the Height field. */
 const MITER_GAP=2;   // inches — fixed gap between the piece and its miter return
+/* A diagonal's cut (Details › Diagonals): one straight "fillet" edge with no
+   other fillet edge beside it — unlike a radius, whose arc is many short ones. */
+function isDiagonalCut(legOf, i){
+  const n=legOf.length;
+  return legOf[i]==="fillet" && legOf[(i-1+n)%n]!=="fillet" && legOf[(i+1)%n]!=="fillet";
+}
 function findMiterTarget(w){
   let best=null, bd=100/S.zoom;   // same generous pick radius as the rest of Edge Profile
   S.pieces.forEach(pc=>{
     for(let i=0;i<pc.pts.length;i++){
-      if(typeof pc.legOf[i]!=="number" && pc.legOf[i]!=="bump") continue;
+      if(typeof pc.legOf[i]!=="number" && pc.legOf[i]!=="bump" && !isDiagonalCut(pc.legOf, i)) continue;
       const a=pc.pts[i], b=pc.pts[(i+1)%pc.pts.length];
       const d=distToSeg(w,a,b);
       if(d>=bd) continue;
@@ -3169,7 +3175,7 @@ function filletChamferCore(pts, legOf, edged, i1, i2, len){
   // the cut itself (TA -> TB) takes the edge type of the edge it continues
   newPts.push(TA); newLegOf.push("fillet"); newEdged.push(edged[eA]);
   newPts.push(TB); newLegOf.push(legOf[eB]); newEdged.push(edged[eB]);
-  return {pts:newPts, legOf:newLegOf, edged:newEdged};
+  return {pts:newPts, legOf:newLegOf, edged:newEdged, cutA:{x:TA.x,y:TA.y}, cutB:{x:TB.x,y:TB.y}};
 }
 /** Which core a stored or new corner uses: a diagonal, a radius, or a square close-up. */
 function filletCore(pts, legOf, edged, i1, i2, radius, chamfer){
@@ -3241,8 +3247,19 @@ function applyFilletsToRun(pts, legOf, edged, fillets){
     if(cleaned.pts.length<3 || selfIntersects(cleaned.pts)) return;
     cleaned=normalizeRingStart(cleaned.pts, cleaned.legOf, cleaned.edged);
     curPts=cleaned.pts; curLegOf=cleaned.legOf; curEdged=cleaned.edged;
+    if(res.cutA){
+      // a diagonal's cut keeps its own edge type (e.g. Mitered) across rebuilds
+      f._cut={a:res.cutA, b:res.cutB};
+      const k=diagonalCutIndex(curPts, curLegOf, f._cut);
+      if(k>=0 && f.cutEdge!==undefined){ curEdged=curEdged.slice(); curEdged[k]=f.cutEdge; }
+    }
   });
   return {pts:curPts, legOf:curLegOf, edged:curEdged};
+}
+function diagonalCutIndex(pts, legOf, cut){
+  const n=pts.length, near=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y)<0.02;
+  for(let k=0;k<n;k++) if(legOf[k]==="fillet" && near(pts[k],cut.a) && near(pts[(k+1)%n],cut.b)) return k;
+  return -1;
 }
 
 /* Fillet tool commit (Square: radius 0, or Rounded: radius > 0). When both
@@ -3298,6 +3315,7 @@ function addFillet(pc, fe1, fe2, radius, chamfer){
     flashHint(radius>0 ? "That radius doesn't fit there — try a smaller one." : "Those edges don't close up cleanly — try a different pair.");
     return;
   }
+  if(res.cutA) rec._cut={a:res.cutA, b:res.cutB};   // so the cut keeps its edge type (applyRun)
   cleaned=normalizeRingStart(cleaned.pts, cleaned.legOf, cleaned.edged);
   pc.fillets=trial;
   pc.pts=cleaned.pts; pc.legOf=cleaned.legOf; pc.edged=cleaned.edged;
@@ -3609,6 +3627,11 @@ function rebuild(pc, path, h){
    known, narrow limitation rather than a silent corruption. */
 function applyRun(pc, run){
   const oldEdged=pc.edged;
+  (pc.fillets||[]).forEach(f=>{
+    if(!(f.chamfer>0) || !f._cut || !oldEdged) return;
+    const k=diagonalCutIndex(pc.pts, pc.legOf, f._cut);
+    if(k>=0) f.cutEdge=oldEdged[k];
+  });
   const baseEdged = run.pts.map((_,k)=>
     (oldEdged && oldEdged.length===run.pts.length && oldEdged[k]!==undefined) ? oldEdged[k] : false);
 
