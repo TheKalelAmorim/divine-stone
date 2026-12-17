@@ -291,35 +291,60 @@
     var first = wrap.querySelector('input'); if (first) { first.focus({ preventScroll: true }); first.select(); }
   }
 
-  // ---------- radius menu: right-click a rounded corner to type its radius ----------
-  function openRadius(m, x, y) {
+  // ---------- curve menu: right-click a radius, diagonal or arch to type its size ----------
+  css.textContent += '#bumpMenu .cmSeg{display:flex;gap:4px;margin:2px 10px 4px;padding:3px;background:#F1F5F9;border-radius:10px}' +
+    '#bumpMenu .cmSeg button{flex:1 1 0;justify-content:center;min-height:40px;color:#475569;font-weight:600;border-radius:8px}' +
+    '#bumpMenu .cmSeg button.on{background:#fff;color:#047857;box-shadow:0 1px 2px rgba(15,23,42,.12)}#bumpMenu .cmSeg button:hover{background:#ECFDF5}';
+  var CURVE_NAME = { corner: 'Corner radius', diag: 'Diagonal corner', arch: 'Arched edge' };
+  function openCurve(m, x, y) {
     close(); closeDial();
     toolAt = S.tool;
     menu = document.createElement('div');
     menu.id = 'pcMenu'; menu.setAttribute('role', 'dialog');
-    var wrap = document.createElement('div'); wrap.id = 'bumpMenu'; wrap.className = 'radiusMenu';
+    var wrap = document.createElement('div'); wrap.id = 'bumpMenu'; wrap.className = 'curveMenu';
     menu.appendChild(wrap); document.body.appendChild(menu);
+    function now() { return DSC_CURVES.markers().filter(function (k) { return k.kind === m.kind && k.pc === m.pc && k.id === m.id; })[0]; }
+    function field(label, key, val) { return '<label class="bmRow"><span>' + label + '</span><input type="text" inputmode="decimal" data-k="' + key + '" value="' + f2(val) + '"></label>'; }
     function render(msg) {
-      var mk = DSC_CURVES.markers().filter(function (k) { return k.kind === 'corner' && k.pc === m.pc && k.id === m.id; })[0];
-      if (!mk) { close(); return; }
-      wrap.innerHTML = '<div class="pcmHead"><span class="pcmName">Corner radius</span><span class="pcmArea">' + esc(m.pc.name || 'Piece') + '</span></div>' +
-        '<label class="bmRow"><span>Radius</span><input type="text" inputmode="decimal" id="rmRadius" value="' + f2(mk.r) + '"></label>' +
+      var mk = now(); if (!mk) { close(); return; }
+      var rows = mk.kind === 'corner' ? field('Radius', 'r', mk.r)
+        : mk.kind === 'diag' ? field('Length', 'len', mk.len)
+        : field('Height', 'h', Math.abs(mk.h)) +
+          '<div class="cmSeg" role="group" aria-label="Direction"><button type="button" data-dir="1"' + (mk.h > 0 ? ' class="on"' : '') + '>Arch out</button><button type="button" data-dir="-1"' + (mk.h < 0 ? ' class="on"' : '') + '>Arch in</button></div>' +
+          field('Apex at % along edge', 't', Math.round(mk.t * 100));
+      wrap.innerHTML = '<div class="pcmHead"><span class="pcmName">' + CURVE_NAME[mk.kind] + '</span><span class="pcmArea">' + esc(m.pc.name || 'Piece') + '</span></div>' + rows +
         '<div class="bmMsg" role="status">' + (msg ? esc(msg) : '') + '</div>' +
-        '<button type="button" role="menuitem" id="rmRemove">' + TRASH + 'Remove radius</button>';
-      var inp = wrap.querySelector('#rmRadius'), start = inp.value;
-      function apply() {
-        if (inp.value === start) return;
-        var v = parseLen(inp.value);
-        var err = isFinite(v) && v > 0 ? DSC_CURVES.setRadius(m.pc, m.id, v) : 'Type a radius in inches.';
-        render(err); var n = wrap.querySelector('#rmRadius'); if (n) { n.focus(); n.select(); }
+        '<button type="button" role="menuitem" id="cmRemove">' + TRASH + 'Remove ' + (mk.kind === 'corner' ? 'radius' : mk.kind === 'diag' ? 'diagonal' : 'arch') + '</button>';
+      function apply(k, v) {
+        var cur = now(), err;
+        if (k === 'r') err = DSC_CURVES.setRadius(m.pc, m.id, v);
+        else if (k === 'len') err = DSC_CURVES.setDiag(m.pc, m.id, v);
+        else if (k === 'h') err = DSC_CURVES.setArch(m.pc, m.id, (cur.h < 0 ? -1 : 1) * v, cur.t);
+        else if (k === 't') err = DSC_CURVES.setArch(m.pc, m.id, cur.h, v / 100);
+        else if (k === 'dir') err = DSC_CURVES.setArch(m.pc, m.id, Math.abs(cur.h) * v, cur.t);
+        var focusKey = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.k;
+        render(err);
+        var nf = focusKey && wrap.querySelector('input[data-k="' + focusKey + '"]'); if (nf) { nf.focus(); nf.select(); }
       }
-      inp.addEventListener('keydown', function (e) {
-        e.stopPropagation();
-        if (e.key === 'Enter') { e.preventDefault(); apply(); }
-        if (e.key === 'Escape') { e.preventDefault(); closeAll(); }
+      wrap.querySelectorAll('input').forEach(function (inp) {
+        var start = inp.value;
+        function go() {
+          if (inp.value === start) return;
+          var k = inp.dataset.k, v = k === 't' ? parseFloat(inp.value) : parseLen(inp.value);
+          if (!isFinite(v) || !(v > 0)) { render(k === 't' ? 'Type a percent from 10 to 90.' : 'Type a size in inches.'); return; }
+          apply(k, v);
+        }
+        inp.addEventListener('keydown', function (e) {
+          e.stopPropagation();
+          if (e.key === 'Enter') { e.preventDefault(); go(); }
+          if (e.key === 'Escape') { e.preventDefault(); closeAll(); }
+        });
+        inp.addEventListener('change', go);
       });
-      inp.addEventListener('change', apply);
-      wrap.querySelector('#rmRemove').addEventListener('click', function () { close(); DSC_CURVES.removeRadius(m.pc, m.id); });
+      wrap.querySelectorAll('.cmSeg button').forEach(function (b) {
+        b.addEventListener('click', function () { if (!b.classList.contains('on')) apply('dir', +b.dataset.dir); });
+      });
+      wrap.querySelector('#cmRemove').addEventListener('click', function () { var mk2 = now(); close(); if (mk2) DSC_CURVES.removeCurve(mk2); });
     }
     render('');
     var r = menu.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight;
@@ -327,7 +352,7 @@
     menu.style.top = Math.max(4, Math.min(y, H - r.height - 4)) + 'px';
     menu.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
     menu.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-    var first = wrap.querySelector('#rmRadius'); if (first) { first.focus({ preventScroll: true }); first.select(); }
+    var first = wrap.querySelector('input'); if (first) { first.focus({ preventScroll: true }); first.select(); }
   }
 
   window.addEventListener('contextmenu', function (e) {
@@ -336,8 +361,8 @@
     var r = cv.getBoundingClientRect(), scr = { x: e.clientX - r.left, y: e.clientY - r.top };
     var bh = bumpAt(scr);
     if (bh) { e.stopImmediatePropagation(); openBump(bh.pc, bh.id, e.clientX, e.clientY); return; }
-    var rm = window.DSC_CURVES && DSC_CURVES.radiusAt && DSC_CURVES.radiusAt(scr);
-    if (rm) { e.stopImmediatePropagation(); openRadius(rm, e.clientX, e.clientY); return; }
+    var cm = window.DSC_CURVES && DSC_CURVES.curveAt && DSC_CURVES.curveAt(scr);
+    if (cm) { e.stopImmediatePropagation(); openCurve(cm, e.clientX, e.clientY); return; }
     // Rotate tool: a right-click on its handle opens the rotate dial, as before.
     var rb = S.rotateHandleBox;
     if (S.tool === 'rotate' && rb && scr.x >= rb.x && scr.x <= rb.x + rb.w && scr.y >= rb.y && scr.y <= rb.y + rb.h) { close(); return; }
