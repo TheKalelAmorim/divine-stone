@@ -108,14 +108,18 @@ window.DSC_CURVES = (function () {
     }
     return out;
   }
-  function tol(pt) { return (pt === 'touch' ? 26 : 16) / S.zoom; }
+  // Same reach as the Bump tool (findBumpTarget): measured on the drawing, not
+  // the screen, so it stays the same at any zoom.
+  function bumpReach() { var w = Math.max(0.5, parseLen(($('bumpWidthIn') || {}).value) || 30); return Math.max(24, w + 12); }
+  function tol(pt) { return bumpReach(); }
+  function markerTol(pt) { return (pt === 'touch' ? 26 : 16) / S.zoom; }
   function cornerAt(w, pt) {
     var best = null, bd = tol(pt);
     S.pieces.forEach(function (pc) { corners(pc).forEach(function (c) { var d = Math.hypot(c.p.x - w.x, c.p.y - w.y); if (d < bd) { bd = d; best = c; } }); });
     return best;
   }
   function edgeTarget(w, pt) {
-    var best = null, bd = tol(pt) * 1.2;
+    var best = null, bd = tol(pt);
     S.pieces.forEach(function (pc) {
       var P = pc.pts, n = P.length, lg = pc.legOf || [];
       for (var i = 0; i < n; i++) {
@@ -333,7 +337,7 @@ window.DSC_CURVES = (function () {
     return out;
   }
   function markerAt(w, pt) {
-    var best = null, bd = tol(pt) * 1.1;
+    var best = null, bd = markerTol(pt) * 1.1;
     markers().forEach(function (m) { var d = Math.hypot(m.at.x - w.x, m.at.y - w.y); if (d < bd) { bd = d; best = m; } });
     return best;
   }

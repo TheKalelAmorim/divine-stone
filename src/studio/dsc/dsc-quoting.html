@@ -287,8 +287,8 @@ aside.collapsed #asideToggle{ left:-6px; }
         <span id="bumpDimGroup">
           <span class="dimLabel">Length</span>
           <input id="bumpLength" type="text" inputmode="decimal" value="3" title="Size along the edge (in) — try 3 1/2&quot;">
-          <span class="dimLabel">Width</span>
-          <input id="bumpWidthIn" type="text" inputmode="decimal" value="3" title="Size sticking out or cutting in (in)">
+          <span class="dimLabel">Height</span>
+          <input id="bumpWidthIn" type="text" inputmode="decimal" value="30" title="Size sticking out or cutting in (in)">
           <span class="bumpHint">Hover outside a piece to bump out, inside to notch in</span>
         </span>
         <span class="bumpHint" id="bumpEditHint">Type an exact left/right gap on the boxes next to a bump to move it. Tap a bump's marker to remove it.</span>
@@ -1429,7 +1429,7 @@ cv.addEventListener("pointerdown", e=>{
       const pc=S.pieces.find(p=>p.id===S.bumpPreview.pieceId);
       const t=S.bumpPreview;
       const length=parseLen($("bumpLength").value)||3;
-      const width=parseLen($("bumpWidthIn").value)||3;
+      const width=parseLen($("bumpWidthIn").value)||30;
       if(pc){
         const half=bumpHalf(length, t.L);
         const gap=bumpFreeGap(pc, t.leg, t.face, t.L, t.t*t.L);
@@ -2009,7 +2009,7 @@ function findBumpTarget(w){
   // World-space, not screen-pixel — the capture zone has to reach at least as
   // far as the bump's own intended width, or the preview keeps losing the
   // edge the moment you hover out toward where the bump would actually land.
-  const wantedWidth=Math.max(0.5, parseLen($("bumpWidthIn").value)||3);
+  const wantedWidth=Math.max(0.5, parseLen($("bumpWidthIn").value)||30);
   const tol=Math.max(24, wantedWidth+12);
   let best=null, bd=tol;
   S.pieces.forEach(pc=>{
@@ -2109,7 +2109,7 @@ function drawBumpPreview(){
   const pc=S.pieces.find(p=>p.id===target.pieceId);
   if(!pc) return;
   const length=Math.max(0.5, parseLen($("bumpLength").value)||3);
-  const width=Math.max(0.5, parseLen($("bumpWidthIn").value)||3);
+  const width=Math.max(0.5, parseLen($("bumpWidthIn").value)||30);
   const dir=target.inside ? -1 : 1;
   const g=bumpPreviewGeom(pc, target, length, width, dir);
   if(!g) return;
@@ -4250,7 +4250,7 @@ const HINTS={
   rotate_straighten:"Tap an edge to rotate that piece so the edge lies flat and faces down against the grid.",
   edge:"Pick a type above, then tap any side to mark it that type. Red = unfinished (default), green = finished, yellow = appliance, purple = mitered.",
   cutout:"Tap inside a piece to place a cutout. Tap an existing marker to remove it.",
-  bump:"Set Length/Width above, then slide along any edge — outside the piece bumps out, inside notches in. Tap to place. Tap an existing bump's marker to remove it.",
+  bump:"Set Length/Height above, then slide along any edge — outside the piece bumps out, inside notches in. Tap to place. Tap an existing bump's marker to remove it.",
   bumpEdit:"Tap the box left or right of a bump and type an exact gap to move it. Tap a bump's marker to remove it.",
   curve:"Curves (radii) is coming soon — rounding a corner instead of squaring it off.",
   fillet:"Tap an edge, then a second edge on the same piece — both get extended to a single square corner, closing whatever gap or notch sits between them.",
