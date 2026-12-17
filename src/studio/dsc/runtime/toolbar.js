@@ -157,11 +157,22 @@
     S.attachRole = null; returnTo = null; setRole('counter'); S.miterPreview = null;
     setEdgeMode('finished');
   }
-  G.counters.onclick = function () { byHand = false; returnTo = null; setRole('counter'); enterRole(); };
-  G.details.onclick = function () { goDetail(lastDetail); };
-  G.verticals.onclick = function () { byHand = false; returnTo = null; setRole(lastVertical); enterRole(); syncToolUI(); draw(); };
-  G.edges.onclick = function () { leaveVerticals(); if (S.tool !== 'edge') $('tEdge').click(); else syncToolUI(); draw(); };
-  G.cutouts.onclick = function () { S.attachRole = null; if (S.tool !== 'cutout') $('tCutout').click(); else syncToolUI(); };
+  // Tapping the phase that's already on hides its options (the tool stays on); tapping it again
+  // shows them. Another phase always opens with its options showing.
+  var collapsed = false, lastGroup = null;
+  function phase(k, fn) {
+    return function () {
+      var was = group() === k, keep = collapsed;
+      fn();
+      collapsed = was ? !keep : false; lastGroup = group();
+      syncToolUI();
+    };
+  }
+  G.counters.onclick = phase('counters', function () { byHand = false; returnTo = null; setRole('counter'); enterRole(); });
+  G.details.onclick = phase('details', function () { goDetail(lastDetail); });
+  G.verticals.onclick = phase('verticals', function () { byHand = false; returnTo = null; setRole(lastVertical); enterRole(); syncToolUI(); draw(); });
+  G.edges.onclick = phase('edges', function () { leaveVerticals(); if (S.tool !== 'edge') $('tEdge').click(); else syncToolUI(); draw(); });
+  G.cutouts.onclick = phase('cutouts', function () { S.attachRole = null; if (S.tool !== 'cutout') $('tCutout').click(); else syncToolUI(); });
   D.curve.onclick = function () { goDetail('curve'); };
   D.bump.onclick = function () { goDetail('bump'); };
   vertBar.addEventListener('click', function (e) {
@@ -193,6 +204,8 @@
       if (S.drawRole !== 'counter') { returnTo = null; setRole('counter'); }
     }
     var g = group();
+    if (g !== lastGroup) { collapsed = false; lastGroup = g; }   // got here some other way: options open
+    mainBar.parentNode.classList.toggle('phaseCollapsed', collapsed);
     document.body.classList.toggle('attachMode', !!S.attachRole);
     drawBar.classList.toggle('role', S.drawRole !== 'counter');
     drawBar.classList.toggle('hand', byHand);
@@ -296,6 +309,6 @@
 
   syncToolUI(); draw();
   setRole(S.drawRole);
-  window.DSC_TOOLBAR = { group: group, setRole: setRole, enterRole: enterRole, heights: roleDepth,
+  window.DSC_TOOLBAR = { group: group, collapsed: function () { return collapsed; }, setRole: setRole, enterRole: enterRole, heights: roleDepth,
     attach: attach, cancel: backToPiece, setHeight: setHeight, attaching: function () { return S.attachRole && returnTo != null ? S.attachRole : null; } };
 })();

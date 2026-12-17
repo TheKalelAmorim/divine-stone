@@ -293,3 +293,28 @@ body.attachMode #edgeSubBar{display:none!important}
 /* Verticals row: Backsplash · Waterfall · Height */
 #vertGroupBar .roleH{display:flex;align-items:center;gap:6px}
 #vertGroupBar .roleH input{width:64px;min-height:40px;font-size:16px;border:1px solid var(--border,#E2E8F0);border-radius:10px;padding:4px 8px;background:#fff;color:#0F172A}
+
+/* ---- Each phase's options sit right under its own button (desktop / iPad), as an indented
+   subsection with a line running from the button down and into it. toolbar.js: tap the phase
+   that's on to hide its options, tap again to show them. ---- */
+.toolStack.phaseCollapsed>.toolbar:not(:first-child){display:none!important}
+@media (min-width:700px){
+  .toolStack>.toolbar:first-child{display:contents}
+  .toolStack>*{order:60}
+  #gCounters{order:10} #drawGroupBar{order:11}
+  #gDetails{order:20} #detailGroupBar{order:21} #bumpSubBar,#curveSubBar,#filletSubBar,#offsetSubBar{order:22}
+  #gVerticals{order:30} #vertGroupBar{order:31}
+  #gEdges{order:40} #edgeSubBar{order:41}
+  #gCutouts{order:50}
+  .toolStack>.toolbar:not(:first-child){position:relative;overflow:visible;margin-left:16px!important;margin-top:-4px;
+    border-left:0!important;border-top:0!important;border-radius:10px!important;padding:4px!important}
+  /* the connector: down out of the button, then a rounded turn right into the first option */
+  .toolStack>.toolbar:not(:first-child)::before{content:"";position:absolute;left:-10px;top:-8px;width:9px;height:30px;
+    border-left:2px solid #10B981;border-bottom:2px solid #10B981;border-bottom-left-radius:7px;pointer-events:none}
+  /* a phase's second options row (Curves › Corner · Arch) hangs off the row above, one step in */
+  #bumpSubBar,#curveSubBar,#filletSubBar,#offsetSubBar{margin-left:30px!important}
+  /* open / closed chevron on the phase that's on */
+  .toolStack>.toolbar:first-child>button.on::after{content:"";float:right;width:6px;height:6px;margin:5px 2px 0 6px;
+    border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);transition:transform .15s}
+  .toolStack.phaseCollapsed>.toolbar:first-child>button.on::after{transform:rotate(-45deg);margin-top:4px}
+}
