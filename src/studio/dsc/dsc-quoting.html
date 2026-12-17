@@ -1070,9 +1070,14 @@ function cornerLabel(deg){
 
 /* Angle badge on every interior corner: a green circle with the angle inside.
    Click it to open the corner dial (runtime/angleDial.js). */
+const BADGE_FULL=2.0, BADGE_MIN=0.6;   // corner badges: full size from 2 px/in, gone below 1.2
 function pivotHandles(pc){
   if(!pc.path || pc.path.length < 3) return;
   if(dimsLocked()) return;   // angles are locked while Rotate, Bump, Fillet, or Offset mode is on
+  // zoomed out, the badges shrink with the drawing (full size from BADGE_FULL px per inch) and
+  // drop out once they'd be too small to read; they come back as you zoom in
+  const k=Math.min(1, S.zoom/BADGE_FULL);
+  if(k < BADGE_MIN) return;
   for(let j=1;j<pc.path.length-1;j++){
     const deg=cornerAngle(pc.path, j);
     if(deg==null) continue;
@@ -1080,9 +1085,9 @@ function pivotHandles(pc){
     // dial (cornerLabel): a square corner is 90, the ends are 0
     const s=toScreen(pc.path[j]);
     const t=cornerLabel(deg)+"°";
-    ctx.font="700 11px ui-sans-serif,system-ui,sans-serif";
+    ctx.font="700 "+(Math.round(11*k*10)/10)+"px ui-sans-serif,system-ui,sans-serif";
     ctx.textAlign="center"; ctx.textBaseline="middle";
-    const R=Math.max(20, ctx.measureText(t).width/2+5);   // one size for all ("-22.5°" fits)
+    const R=Math.max(20*k, ctx.measureText(t).width/2+5*k);   // one size for all ("-22.5°" fits)
     ctx.fillStyle=css("--accent");
     ctx.beginPath(); ctx.arc(s.x,s.y,R,0,7); ctx.fill();
     ctx.strokeStyle="#fff"; ctx.lineWidth=2;
@@ -1090,7 +1095,7 @@ function pivotHandles(pc){
     ctx.fillStyle=css("--accent-ink");
     ctx.fillText(t, s.x, s.y+0.5);
 
-    const H=Math.max(22, R);                          // hit box: at least 44px across
+    const H=Math.max(22*k, R);                        // hit box: 44px across at full size
     S.pivots.push({x:s.x-H, y:s.y-H, w:H*2, h:H*2, cx:s.x, cy:s.y,
                    pieceId:pc.id, idx:j});
   }

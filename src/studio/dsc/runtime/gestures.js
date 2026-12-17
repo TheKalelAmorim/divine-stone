@@ -171,7 +171,9 @@
     e.preventDefault(); swallow(e);
     var p = pos(e);
     var mouseWheel = e.deltaMode === 1 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY));
-    if (e.ctrlKey) zoomAt(p, Math.exp(-e.deltaY * 0.01));            // trackpad pinch
+    if (e.ctrlKey) zoomAt(p, Math.exp(-e.deltaY * 0.01));            // trackpad pinch (and Control + scroll)
+    // Command + scroll zooms too (Mac); a mouse wheel's big steps get the gentler wheel rate
+    else if (e.metaKey) zoomAt(p, Math.exp(-e.deltaY * (mouseWheel ? (e.deltaMode === 1 ? 0.05 : 0.0015) : 0.01)));
     else if (mouseWheel) zoomAt(p, Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015)));
     else panBy(-e.deltaX, -e.deltaY);                                  // trackpad scroll
   }, { capture: true, passive: false });
