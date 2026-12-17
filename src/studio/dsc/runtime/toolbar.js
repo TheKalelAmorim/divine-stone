@@ -70,7 +70,7 @@
     radius: btn('dRadius', 'Radius', 'Round a corner'),
     arch: btn('dArch', 'Arches', 'Bow an edge out or in'),
     diag: btn('dDiag', 'Diagonals', 'Clip a corner off, or fill in an inside corner'),
-    fill: btn('dFill', 'Fill', 'Tap two edges to close the gap between them'),
+    fill: btn('dFill', 'Fill/Trim', 'Tap two edges to close the gap between them'),
   };
   Object.keys(D).forEach(function (k) { detailBar.appendChild(D[k]); });
   var lastDetail = 'bump';   // the first in the list

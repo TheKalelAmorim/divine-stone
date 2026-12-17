@@ -3178,7 +3178,17 @@ function filletChamferCore(pts, legOf, edged, i1, i2, len){
   return {pts:newPts, legOf:newLegOf, edged:newEdged, cutA:{x:TA.x,y:TA.y}, cutB:{x:TB.x,y:TB.y}};
 }
 /** Which core a stored or new corner uses: a diagonal, a radius, or a square close-up. */
+/* A one-leg run (a straight piece, a backsplash) marks BOTH end caps -1, so a
+   rotated ring can't say which one is the start cap from legOf alone. Note
+   where the start cap sits on the way in (the ring coming in is always in
+   buildRun order, start cap last), for normalizeRingStart right after. */
+let ringStartCapMid=null;
 function filletCore(pts, legOf, edged, i1, i2, radius, chamfer){
+  ringStartCapMid=null;
+  if(legOf.indexOf(-1)!==legOf.lastIndexOf(-1)){
+    const s=legOf.lastIndexOf(-1), n=pts.length;
+    ringStartCapMid={x:(pts[s].x+pts[(s+1)%n].x)/2, y:(pts[s].y+pts[(s+1)%n].y)/2};
+  }
   return chamfer>0 ? filletChamferCore(pts,legOf,edged,i1,i2,chamfer)
        : radius>0  ? filletRoundCore(pts,legOf,edged,i1,i2,radius)
        :             filletSquareCore(pts,legOf,edged,i1,i2);
@@ -3205,7 +3215,13 @@ function capEndIndexOf(legOf){
    value -1 — the only piece that could collide on that value is a single-
    leg run, which is a straight run with no corner to ever fillet. */
 function normalizeRingStart(pts, legOf, edged){
-  const startIdx=legOf.indexOf(-1);
+  let startIdx=legOf.indexOf(-1);
+  if(startIdx!==legOf.lastIndexOf(-1)){
+    // one-leg run: both caps are -1 — the start cap is the one where it was before
+    if(!ringStartCapMid) return {pts,legOf,edged};
+    let bd=Infinity; startIdx=-1;
+    legOf.forEach((v,k)=>{ if(v!==-1) return; const d=distToSeg(ringStartCapMid, pts[k], pts[(k+1)%pts.length]); if(d<bd){ bd=d; startIdx=k; } });
+  }
   const rot=startIdx<0 ? 0 : (startIdx+1)%pts.length;
   if(rot===0) return {pts,legOf,edged};
   const spin = arr => arr.slice(rot).concat(arr.slice(0,rot));
@@ -3221,6 +3237,25 @@ function faceForEdge(legOf, i, capEndIdx){
    (leg, face) identity — the inverse of faceForEdge. Used to re-locate a
    stored fillet's two anchor edges after the piece has been rebuilt (a
    resize, an angle change, a new bump) and every index has shifted. */
+/* Both anchor edges of a stored corner (radius, diagonal, fill). A bump splits
+   a face into several edges that all carry the same (leg, face), so pick the
+   pair that sits closest together around the ring — the two edges that
+   actually meet at that corner — not just the first edge of each face. */
+function findFacePair(legOf, leg1, face1, leg2, face2){
+  const capEndIdx=capEndIndexOf(legOf), n=legOf.length, c1=[], c2=[];
+  for(let i=0;i<n;i++){
+    const fe=faceForEdge(legOf, i, capEndIdx); if(!fe) continue;
+    if(fe.leg===leg1 && fe.face===face1) c1.push(i);
+    if(fe.leg===leg2 && fe.face===face2) c2.push(i);
+  }
+  let best=[-1,-1], bd=Infinity;
+  c1.forEach(i=>c2.forEach(j=>{
+    if(i===j) return;
+    const d=Math.min((j-i+n)%n, (i-j+n)%n);
+    if(d<bd){ bd=d; best=[i,j]; }
+  }));
+  return best;
+}
 function findEdgeByFace(legOf, leg, face){
   const capEndIdx=capEndIndexOf(legOf);
   for(let i=0;i<legOf.length;i++){
@@ -3238,8 +3273,7 @@ function findEdgeByFace(legOf, leg, face){
 function applyFilletsToRun(pts, legOf, edged, fillets){
   let curPts=pts, curLegOf=legOf, curEdged=edged;
   (fillets||[]).forEach(f=>{
-    const i1=findEdgeByFace(curLegOf, f.leg1, f.face1);
-    const i2=findEdgeByFace(curLegOf, f.leg2, f.face2);
+    const [i1,i2]=findFacePair(curLegOf, f.leg1, f.face1, f.leg2, f.face2);
     if(i1<0 || i2<0 || i1===i2) return;
     const res = filletCore(curPts,curLegOf,curEdged,i1,i2,f.radius,f.chamfer);
     if(!res || res.error) return;
@@ -3305,8 +3339,7 @@ function addFillet(pc, fe1, fe2, radius, chamfer){
   // failure on the new one specifically gets a real error message instead
   // of silently doing nothing like a stale fillet would on a routine rebuild
   const before=applyFilletsToRun(curPts, curLegOf, curEdged, pc.fillets);
-  const i1=findEdgeByFace(before.legOf, fe1.leg, fe1.face);
-  const i2=findEdgeByFace(before.legOf, fe2.leg, fe2.face);
+  const [i1,i2]=findFacePair(before.legOf, fe1.leg, fe1.face, fe2.leg, fe2.face);
   if(i1<0 || i2<0 || i1===i2){ flashHint("Couldn't find those edges anymore — try again."); return; }
   const res = filletCore(before.pts,before.legOf,before.edged,i1,i2,radius,chamfer);
   if(!res || res.error){ flashHint((res&&res.error)||"Those edges don't close up cleanly — try a different pair."); return; }

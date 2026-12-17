@@ -302,7 +302,7 @@ window.DSC_CURVES = (function () {
     var e0 = run.pts.map(function () { return false; }), cur = { pts: run.pts, legOf: run.legOf, edged: e0 }, out = [];
     if (pc.bumps && pc.bumps.length) { var bb = applyBumpsToRun(run.pts, run.legOf, e0, pc.bumps, run.legs, pc.path); cur = { pts: bb.pts, legOf: bb.legOf, edged: bb.edged }; }
     pc.fillets.forEach(function (f) {
-      var i1 = findEdgeByFace(cur.legOf, f.leg1, f.face1), i2 = findEdgeByFace(cur.legOf, f.leg2, f.face2);
+      var fp = findFacePair(cur.legOf, f.leg1, f.face1, f.leg2, f.face2), i1 = fp[0], i2 = fp[1];
       if (i1 < 0 || i2 < 0 || i1 === i2) return;
       var res = filletCore(cur.pts, cur.legOf, cur.edged, i1, i2, f.radius, f.chamfer);
       if (!res || res.error) return;
