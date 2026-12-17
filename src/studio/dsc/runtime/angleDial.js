@@ -8,7 +8,8 @@
 //   labels      a square corner is 90; the numbers fall to 0 at both ends: opening it up
 //               (obtuse) 90 to 0 at straight, closing it in (acute) 90 to 0 (cornerLabel).
 //   click a leg to set the angle, or drag the highlighted leg; snaps to the step, or 0.1° in Free
-//   Outside / Inside  which corner stays put while the angle changes (setCornerAngle's anchor)
+//   Outside / Inside  which corner stays put while the angle changes (setCornerAngle's anchor);
+//               that corner gets a bright ring on the drawing while the dial is open
 //
 // Limits, so no impossible shapes: outward it stops at 180° (straight). Inward it stops where the
 // inside corner reaches the end of a leg (an inside edge would shrink to nothing and fold back) or
@@ -22,7 +23,7 @@
 (function () {
   var C = 105, R = 80, LR = 94;                    // LR: where the rim labels sit
   var css = document.createElement('style');
-  css.textContent = '#cnDial:focus{outline:none}#cnDial .cdLbl{align-self:center;padding:0 4px 0 8px;color:#64748B;font-size:12px;font-weight:600}';
+  css.textContent = '#cnDial:focus{outline:none}';
   document.head.appendChild(css);
   var dial = null, step = 15, anchor = 'outside';
   var MODES = [[15, '15°'], [22.5, '22.5°'], [0, 'Free']];
@@ -144,7 +145,7 @@
       + '<line id="cdLeg" x1="' + C + '" y1="' + C + '" stroke="#059669" stroke-width="4" stroke-linecap="round"/><circle id="cdKnob" r="9" fill="#10B981" stroke="#fff" stroke-width="2.5"/>'
       + '<circle cx="' + C + '" cy="' + C + '" r="24" fill="#fff" stroke="#E2E8F0"/><text id="cdDeg" x="' + C + '" y="' + (C + 5) + '" text-anchor="middle" font-size="14" font-weight="600" fill="#0F172A"></text></svg>'
       + '<div class="pdRow" role="group" aria-label="Snap">' + MODES.map(function (m) { return '<button type="button" data-step="' + m[0] + '">' + m[1] + '</button>'; }).join('') + '</div>'
-      + '<div class="pdRow" role="group" aria-label="Pivot"><span class="cdLbl">Pivot</span><button type="button" data-anchor="outside" title="Keep the outside corner where it is">Outside</button><button type="button" data-anchor="inside" title="Keep the inside corner where it is">Inside</button></div>';
+      + '<div class="pdRow" role="group" aria-label="Pivot"><button type="button" data-anchor="outside" title="Keep the outside corner where it is">Outside</button><button type="button" data-anchor="inside" title="Keep the inside corner where it is">Inside</button></div>';
     document.body.appendChild(dial);
     // beside the corner, kept on screen
     var r = cv.getBoundingClientRect(), dr = dial.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight;
@@ -185,6 +186,7 @@
         anchor = b.dataset.anchor; angleCtx.anchor = anchor;
         angleCtx.lim = limits(angleCtx, anchor);
         apply(angleCtx.deg);                           // same angle, the other corner held
+        draw();                                        // move the pivot ring
       }
     });
     dial.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
@@ -210,5 +212,34 @@
   }, true);
   window.addEventListener('wheel', function (e) { if (dial && !dial.contains(e.target)) closeAngleEditor(false); }, { capture: true, passive: true });
 
-  window.DSC_ANGLE_DIAL = { isOpen: function () { return !!dial; }, limits: function () { return angleCtx && angleCtx.lim; } };
+  // ---------- the pivot corner: a bright ring on the drawing ----------
+  /** The outline point that stays put: of the two outline corners next to this bend, the inside
+   *  one sits toward the bend's opening (along the bisector of its two legs), the outside one away. */
+  function pivotPoint(ctx) {
+    var pc = pieceById(ctx.pieceId); if (!pc || !pc.path) return null;
+    var P = pc.path[ctx.idx], A = pc.path[ctx.idx - 1], B = pc.path[ctx.idx + 1]; if (!A || !B) return null;
+    function u(a, b) { var l = Math.hypot(b.x - a.x, b.y - a.y) || 1; return { x: (b.x - a.x) / l, y: (b.y - a.y) / l }; }
+    var ua = u(P, A), ub = u(P, B), bis = { x: ua.x + ub.x, y: ua.y + ub.y };
+    if (Math.hypot(bis.x, bis.y) < 1e-6) bis = { x: -ua.y * ctx.sign, y: ua.x * ctx.sign };   // straight: the turning side
+    var two = pc.pts.slice().sort(function (a, b) { return Math.hypot(a.x - P.x, a.y - P.y) - Math.hypot(b.x - P.x, b.y - P.y); }).slice(0, 2);
+    if (two.length < 2) return null;
+    var d0 = (two[0].x - P.x) * bis.x + (two[0].y - P.y) * bis.y, d1 = (two[1].x - P.x) * bis.x + (two[1].y - P.y) * bis.y;
+    var inside = d0 > d1 ? two[0] : two[1], outside = d0 > d1 ? two[1] : two[0];
+    return ctx.anchor === 'inside' ? inside : outside;
+  }
+  var baseDraw = draw;
+  draw = function () {
+    baseDraw.apply(this, arguments);
+    if (!dial || !angleCtx) return;
+    var p = pivotPoint(angleCtx); if (!p) return;
+    var s = toScreen(p);
+    ctx.save();
+    ctx.beginPath(); ctx.arc(s.x, s.y, 13, 0, 7); ctx.fillStyle = 'rgba(16,185,129,.22)'; ctx.fill();
+    ctx.lineWidth = 6; ctx.strokeStyle = '#fff'; ctx.stroke();
+    ctx.lineWidth = 3.5; ctx.strokeStyle = '#10B981'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(s.x, s.y, 3, 0, 7); ctx.fillStyle = '#059669'; ctx.fill();
+    ctx.restore();
+  };
+
+  window.DSC_ANGLE_DIAL = { pivot: function () { return angleCtx && pivotPoint(angleCtx); }, isOpen: function () { return !!dial; }, limits: function () { return angleCtx && angleCtx.lim; } };
 })();
