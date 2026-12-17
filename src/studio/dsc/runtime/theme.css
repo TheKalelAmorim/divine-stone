@@ -312,7 +312,10 @@ body.attachMode #edgeSubBar{display:none!important}
   #dBump{order:25} #bumpSubBar{order:26}
   #dDiag{order:27} #curveSubBar.diag{order:28}
   #dFill{order:29} #filletSubBar{order:30} #offsetSubBar{order:31}
-  #gVerticals{order:40} #vertGroupBar{order:41}
+  /* Verticals: Backsplash, Waterfall, and Height right under whichever one is picked */
+  #gVerticals{order:40}
+  #role-backsplash{order:41} #vertGroupBar .roleH{order:42}
+  #role-waterfall{order:43} #vertGroupBar.wf .roleH{order:44}
   #gEdges{order:50} #edgeSubBar{order:51}
   #gCutouts{order:60}
   .toolStack>.toolbar:not(:first-child){position:relative;overflow:visible;margin-left:16px!important;margin-top:-4px;
@@ -341,4 +344,27 @@ body.attachMode #edgeSubBar{display:none!important}
   .toolStack>.toolbar:first-child>button.on::after{content:"";float:right;width:6px;height:6px;margin:5px 2px 0 6px;
     border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);transition:transform .15s}
   .toolStack.phaseCollapsed>.toolbar:first-child>button.on::after{transform:rotate(-45deg);margin-top:4px}
+}
+
+/* ---- Verticals nests like Details: its items are their own boxes, Height opens under the picked one ---- */
+@media (min-width:700px){
+  .toolStack #vertGroupBar.show{display:contents}
+  .toolStack #vertGroupBar::before{display:none}
+  .toolStack #vertGroupBar>button{position:relative;overflow:visible;margin-left:16px;margin-top:-4px;min-height:44px;
+    background:#fff;border:1px solid #E2E8F0;border-radius:10px;color:#334155;font-size:14px;font-weight:500;box-shadow:none}
+  .toolStack #vertGroupBar>button.on{background:#ECFDF5;border-color:#10B981;color:#047857;font-weight:600}
+  .toolStack #vertGroupBar>button::before{content:"";position:absolute;left:-11px;top:-8px;width:10px;height:calc(50% + 8px);
+    border-left:2px solid #10B981;border-bottom:2px solid #10B981;border-bottom-left-radius:7px;pointer-events:none}
+  .toolStack #vertGroupBar>button:not(#role-waterfall)::after{content:"";position:absolute;left:-11px;top:50%;height:calc(50% + 8px);
+    border-left:2px solid #10B981;pointer-events:none}
+  /* Height: an options tray hanging off the picked item */
+  .toolStack #vertGroupBar>.roleH{position:relative;margin-left:32px;margin-top:-4px;padding:4px 8px;background:#F1F5F9;
+    border-radius:10px;flex-direction:column;align-items:stretch;gap:2px}
+  .toolStack #vertGroupBar>.roleH .dimLabel{font-size:12px;color:#64748B;padding:2px 2px 0}
+  .toolStack #vertGroupBar>.roleH input{width:100%}
+  .toolStack #vertGroupBar>.roleH::before{content:"";position:absolute;left:-10px;top:-8px;width:9px;height:30px;
+    border-left:2px solid #10B981;border-bottom:2px solid #10B981;border-bottom-left-radius:7px;pointer-events:none}
+  /* under Backsplash the line carries on past it to Waterfall */
+  .toolStack #vertGroupBar:not(.wf)>.roleH::after{content:"";position:absolute;left:-26px;top:-8px;bottom:-8px;
+    border-left:2px solid #10B981;pointer-events:none}
 }

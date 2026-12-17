@@ -4,7 +4,7 @@
 //
 //   Counters   Depth                                   (draw runs: tool 'rect')
 //   Details    Radius · Arch · Bumps · Diagonals · Fill, each one's options right under it
-//   Verticals  Backsplash · Waterfall · Height         (tap a counter edge: 'edge' + attachRole)
+//   Verticals  Backsplash · Waterfall, Height right under the picked one         (tap a counter edge: 'edge' + attachRole)
 //   Edges      Finished · Unfinished · Appliance · Mitered · Profile   ('edge')
 //   Cutouts    (tap inside a counter: 'cutout')
 //
@@ -237,6 +237,7 @@
     var dn = detailNow();
     Object.keys(D).forEach(function (k) { D[k].classList.toggle('on', k === dn); });
     vertBar.querySelectorAll('button[data-role]').forEach(function (b) { b.classList.toggle('on', b.dataset.role === S.drawRole); });
+    vertBar.classList.toggle('wf', S.drawRole === 'waterfall');   // Height sits under the picked one (theme.css)
 
   };
 
