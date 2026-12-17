@@ -3122,6 +3122,48 @@ function filletRoundCore(pts, legOf, edged, i1, i2, radius){
   return {pts:newPts, legOf:newLegOf, edged:newEdged};
 }
 
+/* Diagonal (chamfer): the same two-edge corner as the round core, both edges trimmed back `len`
+   from where they meet, joined by one straight cut instead of an arc. On an outside corner that
+   clips stone off; on an inside corner the same cut adds a triangle of stone. */
+function filletChamferCore(pts, legOf, edged, i1, i2, len){
+  const n=pts.length;
+  if(i1===i2 || n<4 || !(len>0)) return {error:"Those edges don't close up cleanly — try a different pair."};
+  const fwd=(i2-i1+n)%n, bwd=(i1-i2+n)%n;
+  const eA = fwd<=bwd ? i1 : i2;
+  const eB = fwd<=bwd ? i2 : i1;
+  const A0=pts[eA], A1=pts[(eA+1)%n];
+  const B0=pts[eB], B1=pts[(eB+1)%n];
+  const ip=lineIntersect(A0, {x:A1.x-A0.x, y:A1.y-A0.y}, B0, {x:B1.x-B0.x, y:B1.y-B0.y});
+  if(!ip) return {error:"Those edges run parallel — they never meet."};
+  const toA=unitVec({x:A0.x-ip.x, y:A0.y-ip.y});
+  const toB=unitVec({x:B1.x-ip.x, y:B1.y-ip.y});
+  if(!toA || !toB) return {error:"Those edges don't form a real corner."};
+  const dot=Math.max(-1, Math.min(1, toA.x*toB.x + toA.y*toB.y));
+  if(Math.acos(dot) < 0.01 || Math.acos(dot) > Math.PI-0.01) return {error:"Those edges are too straight to cut — try a different corner."};
+  const cap = Math.min(edgeLen(A0,ip), edgeLen(B1,ip));
+  if(len > cap*0.999) return {error:"That diagonal is longer than the edges next to it — try a shorter one."};
+  const TA={x:ip.x+toA.x*len, y:ip.y+toA.y*len};
+  const TB={x:ip.x+toB.x*len, y:ip.y+toB.y*len};
+  const newPts=[], newLegOf=[], newEdged=[];
+  let k=(eB+1)%n, guard=0;
+  while(true){
+    newPts.push(pts[k]); newLegOf.push(legOf[k]); newEdged.push(edged[k]);
+    if(k===eA) break;
+    k=(k+1)%n;
+    if(++guard>n) return {error:"Those edges don't close up cleanly — try a different pair."};
+  }
+  // the cut itself (TA -> TB) takes the edge type of the edge it continues
+  newPts.push(TA); newLegOf.push("fillet"); newEdged.push(edged[eA]);
+  newPts.push(TB); newLegOf.push(legOf[eB]); newEdged.push(edged[eB]);
+  return {pts:newPts, legOf:newLegOf, edged:newEdged};
+}
+/** Which core a stored or new corner uses: a diagonal, a radius, or a square close-up. */
+function filletCore(pts, legOf, edged, i1, i2, radius, chamfer){
+  return chamfer>0 ? filletChamferCore(pts,legOf,edged,i1,i2,chamfer)
+       : radius>0  ? filletRoundCore(pts,legOf,edged,i1,i2,radius)
+       :             filletSquareCore(pts,legOf,edged,i1,i2);
+}
+
 /* Which (leg, face) edge index i actually is, in whatever pts/legOf array
    it currently sits in — same cap-boundary detection used by the bump code
    (findBumpTarget, labelEdges) to tell A-face from B-face and start-cap
@@ -3179,8 +3221,7 @@ function applyFilletsToRun(pts, legOf, edged, fillets){
     const i1=findEdgeByFace(curLegOf, f.leg1, f.face1);
     const i2=findEdgeByFace(curLegOf, f.leg2, f.face2);
     if(i1<0 || i2<0 || i1===i2) return;
-    const res = f.radius>0 ? filletRoundCore(curPts,curLegOf,curEdged,i1,i2,f.radius)
-                            : filletSquareCore(curPts,curLegOf,curEdged,i1,i2);
+    const res = filletCore(curPts,curLegOf,curEdged,i1,i2,f.radius,f.chamfer);
     if(!res || res.error) return;
     let cleaned=cleanupFlushBump(res.pts, res.legOf, res.edged);
     if(cleaned.pts.length<3 || selfIntersects(cleaned.pts)) return;
@@ -3198,14 +3239,13 @@ function applyFilletsToRun(pts, legOf, edged, fillets){
    way pc.bumps already does. Picking an edge that has no stable leg/face
    identity falls back to a one-time direct edit, same as before: it'll
    still close the gap right now, it just won't survive a later rebuild. */
-function doFillet(pc, i1, i2, radius){
+function doFillet(pc, i1, i2, radius, chamfer){
   const capEndIdx=capEndIndexOf(pc.legOf);
   const fe1=faceForEdge(pc.legOf, i1, capEndIdx);
   const fe2=faceForEdge(pc.legOf, i2, capEndIdx);
-  if(fe1 && fe2 && pc.path){ addFillet(pc, fe1, fe2, radius); return; }
+  if(fe1 && fe2 && pc.path){ addFillet(pc, fe1, fe2, radius, chamfer); return; }
 
-  const res = radius>0 ? filletRoundCore(pc.pts,pc.legOf,pc.edged,i1,i2,radius)
-                        : filletSquareCore(pc.pts,pc.legOf,pc.edged,i1,i2);
+  const res = filletCore(pc.pts,pc.legOf,pc.edged,i1,i2,radius,chamfer);
   if(!res || res.error){ flashHint((res&&res.error)||"Those edges don't close up cleanly — try a different pair."); return; }
   let cleaned=cleanupFlushBump(res.pts, res.legOf, res.edged);
   if(cleaned.pts.length<3 || selfIntersects(cleaned.pts)){
@@ -3216,8 +3256,10 @@ function doFillet(pc, i1, i2, radius){
   pc.pts=cleaned.pts; pc.legOf=cleaned.legOf; pc.edged=cleaned.edged;
   refresh();
 }
-function addFillet(pc, fe1, fe2, radius){
-  const trial=(pc.fillets||[]).concat([{id:nextFilletId++, leg1:fe1.leg, face1:fe1.face, leg2:fe2.leg, face2:fe2.face, radius}]);
+function addFillet(pc, fe1, fe2, radius, chamfer){
+  const rec={id:nextFilletId++, leg1:fe1.leg, face1:fe1.face, leg2:fe2.leg, face2:fe2.face, radius};
+  if(chamfer>0) rec.chamfer=chamfer;
+  const trial=(pc.fillets||[]).concat([rec]);
   const h=pieceHalves(pc);
   const run=buildRun(pc.path, null, h, pc.side);
   if(!run){ flashHint("Couldn't make that corner."); return; }
@@ -3235,8 +3277,7 @@ function addFillet(pc, fe1, fe2, radius){
   const i1=findEdgeByFace(before.legOf, fe1.leg, fe1.face);
   const i2=findEdgeByFace(before.legOf, fe2.leg, fe2.face);
   if(i1<0 || i2<0 || i1===i2){ flashHint("Couldn't find those edges anymore — try again."); return; }
-  const res = radius>0 ? filletRoundCore(before.pts,before.legOf,before.edged,i1,i2,radius)
-                        : filletSquareCore(before.pts,before.legOf,before.edged,i1,i2);
+  const res = filletCore(before.pts,before.legOf,before.edged,i1,i2,radius,chamfer);
   if(!res || res.error){ flashHint((res&&res.error)||"Those edges don't close up cleanly — try a different pair."); return; }
   let cleaned=cleanupFlushBump(res.pts, res.legOf, res.edged);
   if(cleaned.pts.length<3 || selfIntersects(cleaned.pts)){

@@ -3,7 +3,7 @@
 // button, so every tool keeps its behaviour:
 //
 //   Counters   Depth                                   (draw runs: tool 'rect')
-//   Details    Curves · Bumps, then that one's options (shape edits: 'curve' / 'bump')
+//   Details    Radius · Arch · Bumps · Diagonals · Fill, each one's options right under it
 //   Verticals  Backsplash · Waterfall · Height         (tap a counter edge: 'edge' + attachRole)
 //   Edges      Finished · Unfinished · Appliance · Mitered · Profile   ('edge')
 //   Cutouts    (tap inside a counter: 'cutout')
@@ -56,10 +56,29 @@
   mainBar.insertAdjacentElement('afterend', drawBar);
   drawBar.insertAdjacentElement('afterend', detailBar);
   detailBar.insertAdjacentElement('afterend', vertBar);
-  // Details: which shape edit; its own options row (curveSubBar / bumpSubBar) shows under this one
-  var D = { curve: btn('dCurve', 'Curves', 'Round corners and arch edges'), bump: btn('dBump', 'Bumps', 'Bump out or notch in an edge') };
-  detailBar.appendChild(D.curve); detailBar.appendChild(D.bump);
-  var lastDetail = 'curve';
+  // Details: one list of shape edits. Each one's options (curveSubBar / bumpSubBar / filletSubBar)
+  // open right under it (theme.css orders them on desktop).
+  //   Radius     Curves, corner mode     round a corner by the typed radius
+  //   Arch       Curves, arch mode       bow an edge out or in
+  //   Bumps      Bump tool               bump out or notch in an edge
+  //   Diagonals  Curves, diag mode       clip an outside corner / fill an inside one by the typed length
+  //   Fill       Fillet tool             tap two edges to close the gap between them
+  var D = {
+    radius: btn('dRadius', 'Radius', 'Round a corner'),
+    arch: btn('dArch', 'Arch', 'Bow an edge out or in'),
+    bump: btn('dBump', 'Bumps', 'Bump out or notch in an edge'),
+    diag: btn('dDiag', 'Diagonals', 'Clip a corner off, or fill in an inside corner'),
+    fill: btn('dFill', 'Fill', 'Tap two edges to close the gap between them'),
+  };
+  Object.keys(D).forEach(function (k) { detailBar.appendChild(D[k]); });
+  var lastDetail = 'radius';
+  var CURVE_MODE = { radius: 'corner', arch: 'arch', diag: 'diag' };
+  function detailNow() {
+    if (S.tool === 'bump') return 'bump';
+    if (S.tool === 'fillet') return 'fill';
+    if (S.tool === 'curve') return S.curveMode === 'arch' ? 'arch' : S.curveMode === 'diag' ? 'diag' : 'radius';
+    return null;
+  }
 
   // Draw: roles, then the existing Run / Poly method button, then the quick splash estimate
   var ROLES = [['counter', 'Tops'], ['backsplash', 'Backsplash'], ['waterfall', 'Waterfall']];
@@ -83,10 +102,10 @@
   function legacySplash() { return (+($('bsLf') && $('bsLf').value) || 0) > 0; }
 
   // Hidden extras (see the top of this file)
-  ['role-counter', 'tCurve', 'mBump', 'mCurve', 'mBumpEdit', 'mRotateFree', 'mRotateParallel', 'mRotateAlign', 'mRotateStraighten', 'tUnits', 'mApex', 'roleHand', 'mDrawMode']
+  ['role-counter', 'tCurve', 'mCurveCorner', 'mCurveArch', 'mBump', 'mCurve', 'mBumpEdit', 'mRotateFree', 'mRotateParallel', 'mRotateAlign', 'mRotateStraighten', 'tUnits', 'mApex', 'roleHand', 'mDrawMode']
     .forEach(function (id) { if ($(id)) $(id).classList.add('tbHidden'); });
   // Short labels on the options rows
-  [['mCurveCorner', 'Corner'], ['mCurveArch', 'Arch']].forEach(function (x) { if ($(x[0])) $(x[0]).textContent = x[1]; });
+  [['mCurveCorner', 'Corner'], ['mCurveArch', 'Arch'], ['mFilletSquare', 'Square'], ['mFilletRound', 'Rounded']].forEach(function (x) { if ($(x[0])) $(x[0]).textContent = x[1]; });
   document.querySelectorAll('#curveSubBar .dimLabel').forEach(function (l) { l.textContent = l.textContent.replace(/\s*\(in\)/, ''); });
   if ($('miterHeightLabel')) $('miterHeightLabel').textContent = 'Height';
   // Snap: a floating button on the canvas, top right (styled like Fit and Undo); tap to cycle
@@ -119,7 +138,7 @@
   function group() {
     if (S.tool === 'rect') return 'counters';
     if (S.tool === 'edge') return S.attachRole && returnTo == null ? 'verticals' : S.attachRole ? 'counters' : 'edges';
-    if (S.tool === 'curve' || S.tool === 'bump') return 'details';
+    if (S.tool === 'curve' || S.tool === 'bump' || S.tool === 'fillet') return 'details';
     if (S.tool === 'cutout') return 'cutouts';
     return null;
   }
@@ -148,7 +167,8 @@
 
   function goDetail(k) {
     lastDetail = k; S.attachRole = null;
-    if (k === 'curve') { if (S.tool !== 'curve') $('tCurve').click(); }
+    if (CURVE_MODE[k]) { if (S.tool !== 'curve') $('tCurve').click(); DSC_CURVES.setMode(CURVE_MODE[k]); }
+    else if (k === 'fill') { if (S.tool !== 'fillet') $('tFillet').click(); }
     else { if (S.tool !== 'bump') $('tBump').click(); if (S.bumpMode !== 'bump') setBumpMode('bump'); }
     syncToolUI();
   }
@@ -173,8 +193,7 @@
   G.verticals.onclick = phase('verticals', function () { byHand = false; returnTo = null; setRole(lastVertical); enterRole(); syncToolUI(); draw(); });
   G.edges.onclick = phase('edges', function () { leaveVerticals(); if (S.tool !== 'edge') $('tEdge').click(); else syncToolUI(); draw(); });
   G.cutouts.onclick = phase('cutouts', function () { S.attachRole = null; if (S.tool !== 'cutout') $('tCutout').click(); else syncToolUI(); });
-  D.curve.onclick = function () { goDetail('curve'); };
-  D.bump.onclick = function () { goDetail('bump'); };
+  Object.keys(D).forEach(function (k) { D[k].onclick = function () { goDetail(k); }; });
   vertBar.addEventListener('click', function (e) {
     var b = e.target.closest('button[data-role]'); if (!b) return;
     lastVertical = b.dataset.role; byHand = false;
@@ -215,7 +234,8 @@
     drawBar.classList.toggle('show', g === 'counters');
     detailBar.classList.toggle('show', g === 'details');
     vertBar.classList.toggle('show', g === 'verticals');
-    D.curve.classList.toggle('on', S.tool === 'curve'); D.bump.classList.toggle('on', S.tool === 'bump');
+    var dn = detailNow();
+    Object.keys(D).forEach(function (k) { D[k].classList.toggle('on', k === dn); });
     vertBar.querySelectorAll('button[data-role]').forEach(function (b) { b.classList.toggle('on', b.dataset.role === S.drawRole); });
 
   };

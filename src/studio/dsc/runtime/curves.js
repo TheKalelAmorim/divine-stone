@@ -87,6 +87,7 @@ window.DSC_CURVES = (function () {
 
   // ---------- targets ----------
   function radius() { return Math.max(0, parseLen($('curveRadius').value) || 0); }
+  function diagLen() { return Math.max(0, parseLen($('diagLen').value) || 0); }
   function height() { return Math.max(0, parseLen($('archHeight').value) || 0); }
   function apexT() {
     if (!apexOn) return 0.5;
@@ -132,6 +133,12 @@ window.DSC_CURVES = (function () {
   function makePreview(t) {
     if (!t) return null;
     var pc = t.pc;
+    if (S.curveMode === 'diag') {   // Diagonals: clip an outside corner / fill an inside one
+      var L = diagLen(); if (!(L > 0)) return { kind: 'diag', pc: pc, i: t.i, prev: t.prev, error: 'Set a length above 0.' };
+      var rd = filletChamferCore(pc.pts, pc.legOf || pc.pts.map(function () { return 0; }), pc.edged || [], t.prev, t.i, L);
+      if (!rd || rd.error) return { kind: 'diag', pc: pc, i: t.i, prev: t.prev, error: (rd && rd.error) || "That diagonal doesn't fit there." };
+      return { kind: 'diag', pc: pc, i: t.i, prev: t.prev, len: L, pts: rd.pts.slice(pc.pts.length - 1), at: pc.pts[t.i] };
+    }
     if (S.curveMode !== 'arch') {
       var r = radius(); if (!(r > 0)) return { kind: 'corner', pc: pc, i: t.i, prev: t.prev, error: 'Set a radius above 0.' };
       var res = filletRoundCore(pc.pts, pc.legOf || pc.pts.map(function () { return 0; }), pc.edged || [], t.prev, t.i, r);
@@ -163,7 +170,7 @@ window.DSC_CURVES = (function () {
       tag = pv.error || ((pv.h > 0 ? 'Arch out ' : 'Arch in ') + fmtIn(Math.abs(pv.h)) + (Math.abs(pv.t - 0.5) > 1e-3 ? ' · apex ' + Math.round(pv.t * 100) + '%' : ''));
       at = toScreen(pv.error ? pv.pc.pts[pv.i] : pv.apex);
     } else {
-      tag = pv.error || ('R ' + fmtIn(pv.r)); at = toScreen(pv.at || pv.pc.pts[pv.i]);
+      tag = pv.error || (pv.kind === 'diag' ? 'Diagonal ' + fmtIn(pv.len) : 'R ' + fmtIn(pv.r)); at = toScreen(pv.at || pv.pc.pts[pv.i]);
     }
     ctx.setLineDash([]); ctx.font = '600 12px Inter, system-ui, sans-serif';
     var tw = ctx.measureText(tag).width + 14, x = Math.max(4, Math.min(cv.clientWidth - tw - 4, at.x - tw / 2)), y = Math.max(4, at.y - 34);
@@ -176,7 +183,7 @@ window.DSC_CURVES = (function () {
     ctx.save();
     S.pieces.forEach(function (pc) {
       corners(pc).forEach(function (c) {
-        var s = toScreen(c.p), on = pv && pv.kind === 'corner' && pv.pc === pc && pv.i === c.i;
+        var s = toScreen(c.p), on = pv && pv.kind !== 'arch' && pv.pc === pc && pv.i === c.i;
         ctx.beginPath(); ctx.arc(s.x, s.y, on ? 9 : 7, 0, 7);
         ctx.fillStyle = on ? '#10B981' : 'rgba(255,255,255,.95)'; ctx.fill();
         ctx.lineWidth = 2; ctx.strokeStyle = '#059669'; ctx.stroke();
@@ -189,7 +196,7 @@ window.DSC_CURVES = (function () {
     ctx.save(); ctx.font = DSC_LOD ? DSC_LOD.font(600, 11) : '600 11px Inter, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     S.pieces.forEach(function (pc) {
       filletMarkers(pc).forEach(function (m) {
-        if (S.tool === 'curve') return;                                   // Curves shows its ✎ markers instead
+        if (S.tool === 'curve' || m.kind !== 'corner') return;            // a diagonal's cut shows its own length                                   // Curves shows its ✎ markers instead
         var c = pc.pts.reduce(function (t, q) { return { x: t.x + q.x / pc.pts.length, y: t.y + q.y / pc.pts.length }; }, { x: 0, y: 0 });
         var dx = m.at.x - c.x, dy = m.at.y - c.y, d = Math.hypot(dx, dy) || 1;
         var s = toScreen(m.at), tx = s.x + dx / d * 16, ty = s.y + dy / d * 16, txt = 'R ' + fmtIn(m.r);
@@ -244,6 +251,7 @@ window.DSC_CURVES = (function () {
     if (!p) return;
     if (p.error) { flashHint(p.error); return; }
     if (p.kind === 'corner') { doFillet(p.pc, p.prev, p.i, p.r); return; }
+    if (p.kind === 'diag') { doFillet(p.pc, p.prev, p.i, 0, p.len); return; }
     commitArch(p);
   }
 
@@ -279,7 +287,7 @@ window.DSC_CURVES = (function () {
   /** Where each stored radius sits (replays the piece's build to find each fillet's arc). */
   var fmCache = {};
   function filletMarkers(pc) {
-    if (!pc.path || !(pc.fillets || []).some(function (f) { return f.radius > 0; })) return [];
+    if (!pc.path || !(pc.fillets || []).some(function (f) { return f.radius > 0 || f.chamfer > 0; })) return [];
     var key = JSON.stringify([pc.path, pc.fillets, pc.bumps, pc.side, pc.widths, pc.hA, pc.hB]);
     var hit = fmCache[pc.id];
     if (hit && hit.key === key) return hit.out.map(function (m) { return Object.assign({}, m, { pc: pc }); });
@@ -292,17 +300,18 @@ window.DSC_CURVES = (function () {
     pc.fillets.forEach(function (f) {
       var i1 = findEdgeByFace(cur.legOf, f.leg1, f.face1), i2 = findEdgeByFace(cur.legOf, f.leg2, f.face2);
       if (i1 < 0 || i2 < 0 || i1 === i2) return;
-      var res = f.radius > 0 ? filletRoundCore(cur.pts, cur.legOf, cur.edged, i1, i2, f.radius) : filletSquareCore(cur.pts, cur.legOf, cur.edged, i1, i2);
+      var res = filletCore(cur.pts, cur.legOf, cur.edged, i1, i2, f.radius, f.chamfer);
       if (!res || res.error) return;
       var arc = null;
-      if (f.radius > 0) {   // the arc is the run of 'fillet' points spliced in at the end, plus TB
+      if (f.radius > 0 || f.chamfer > 0) {   // the arc (or the diagonal cut) is the run of 'fillet' points spliced in at the end, plus TB
         var k = res.legOf.length - 1; while (k > 0 && res.legOf[k - 1] === 'fillet') k--;
         arc = res.pts.slice(k);
       }
       var cl = cleanupFlushBump(res.pts, res.legOf, res.edged);
       if (cl.pts.length < 3 || selfIntersects(cl.pts)) return;
       cur = normalizeRingStart(cl.pts, cl.legOf, cl.edged);
-      if (arc && arc.length) out.push({ kind: 'corner', pc: pc, id: f.id, r: f.radius, at: arc[Math.floor(arc.length / 2)] });
+      if (arc && arc.length && f.chamfer > 0) out.push({ kind: 'diag', pc: pc, id: f.id, len: f.chamfer, at: { x: (arc[0].x + arc[arc.length - 1].x) / 2, y: (arc[0].y + arc[arc.length - 1].y) / 2 } });
+      else if (arc && arc.length) out.push({ kind: 'corner', pc: pc, id: f.id, r: f.radius, at: arc[Math.floor(arc.length / 2)] });
     });
     return out;
   }
@@ -344,7 +353,11 @@ window.DSC_CURVES = (function () {
   function openEdit(m) {
     editing = { kind: m.kind, pc: m.pc, id: m.id }; pv = null;
     var f = function (id, label, val) { return '<label class="crvF"><span>' + label + '</span><input id="' + id + '" type="text" inputmode="decimal" autocomplete="off" value="' + val + '"></label>'; };
-    if (m.kind === 'corner') {
+    if (m.kind === 'diag') {
+      panel.innerHTML = '<div class="crvHead"><b>Diagonal corner</b><button type="button" class="crvX" aria-label="Close">✕</button></div>'
+        + f('crvL', 'Length (in)', +m.len.toFixed(3))
+        + '<p class="crvMsg" id="crvMsg"></p><div class="crvActions"><button type="button" id="crvDel" class="danger">Remove diagonal</button><button type="button" id="crvSave" class="primary">Save</button></div>';
+    } else if (m.kind === 'corner') {
       panel.innerHTML = '<div class="crvHead"><b>Corner radius</b><button type="button" class="crvX" aria-label="Close">✕</button></div>'
         + f('crvR', 'Radius (in)', +m.r.toFixed(3))
         + '<p class="crvMsg" id="crvMsg"></p><div class="crvActions"><button type="button" id="crvDel" class="danger">Remove radius</button><button type="button" id="crvSave" class="primary">Save</button></div>';
@@ -383,13 +396,18 @@ window.DSC_CURVES = (function () {
     if (b.classList.contains('crvX')) return closeEdit();
     if (b.dataset.dir) { panel.querySelectorAll('.crvSeg button').forEach(function (x) { x.classList.toggle('on', x === b); }); return; }
     if (b.id === 'crvDel') {
-      if (editing.kind === 'corner') change(pc, function () { pc.fillets = pc.fillets.filter(function (f) { return f.id !== id; }); }, null, "Couldn't remove that radius.");
+      if (editing.kind === 'corner' || editing.kind === 'diag') change(pc, function () { pc.fillets = pc.fillets.filter(function (f) { return f.id !== id; }); }, null, "Couldn't remove that corner.");
       else change(pc, function () { pc.arches = pc.arches.filter(function (a) { return a.id !== id; }); }, null, "Couldn't remove that arch.");
       return closeEdit();
     }
     if (b.id === 'crvSave') {
       var ok;
-      if (editing.kind === 'corner') {
+      if (editing.kind === 'diag') {
+        var L = parseLen($('crvL').value);
+        if (!(L > 0)) { $('crvMsg').textContent = 'Type a length above 0 (or tap Remove diagonal).'; return; }
+        ok = change(pc, function () { pc.fillets.forEach(function (f) { if (f.id === id) f.chamfer = L; }); },
+          function () { return filletMarkers(pc).some(function (m) { return m.id === id; }); }, "That diagonal doesn't fit there — try a shorter one.");
+      } else if (editing.kind === 'corner') {
         var r = parseLen($('crvR').value);
         if (!(r > 0)) { $('crvMsg').textContent = 'Type a radius above 0 (or tap Remove radius).'; return; }
         ok = change(pc, function () { pc.fillets.forEach(function (f) { if (f.id === id) f.radius = r; }); },
@@ -414,18 +432,19 @@ window.DSC_CURVES = (function () {
   bar.className = 'toolbar'; bar.id = 'curveSubBar';
   bar.innerHTML = '<button type="button" id="mCurveCorner">Corner radius</button><button type="button" id="mCurveArch">Arch edge</button>'
     + '<label class="subField crvCorner"><span class="dimLabel">Radius (in)</span><input id="curveRadius" type="text" inputmode="decimal" value="3" style="width:60px"></label>'
+    + '<label class="subField crvDiag"><span class="dimLabel">Length (in)</span><input id="diagLen" type="text" inputmode="decimal" value="3" style="width:60px"></label>'
     + '<label class="subField crvArch"><span class="dimLabel">Height (in)</span><input id="archHeight" type="text" inputmode="decimal" value="2" style="width:60px"></label>'
     + '<button type="button" id="mApex" class="crvArch crvSecondary">Apex: centre</button>'
     + '<label class="subField crvApex"><span class="dimLabel">Apex at %</span><input id="archApex" type="text" inputmode="decimal" value="50" style="width:52px"></label>';
   $('bumpSubBar').insertAdjacentElement('afterend', bar);
   var apexOn = false;
-  if (S.curveMode !== 'arch') S.curveMode = 'corner';
+  if (S.curveMode !== 'arch' && S.curveMode !== 'diag') S.curveMode = 'corner';
 
   function setMode(m) { S.curveMode = m; pv = null; syncToolUI(); draw(); }
   $('mCurveCorner').onclick = function () { setMode('corner'); };
   $('mCurveArch').onclick = function () { setMode('arch'); };
   $('mApex').onclick = function () { apexOn = !apexOn; if (!apexOn) $('archApex').value = '50'; syncToolUI(); };
-  ['curveRadius', 'archHeight', 'archApex'].forEach(function (id) {
+  ['curveRadius', 'archHeight', 'archApex', 'diagLen'].forEach(function (id) {
     $(id).addEventListener('input', function () { if (pv) { pv = makePreview(pv.kind === 'arch' ? { pc: pv.pc, i: pv.i, inside: pv.h < 0 } : { pc: pv.pc, i: pv.i, prev: pv.prev }); draw(); } });
     $(id).addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter') this.blur(); });
   });
@@ -443,11 +462,11 @@ window.DSC_CURVES = (function () {
   var prevSync = syncToolUI;
   syncToolUI = function () {
     prevSync.apply(this, arguments);
-    var on = S.tool === 'curve', arch = S.curveMode === 'arch';
+    var on = S.tool === 'curve', arch = S.curveMode === 'arch', diag = S.curveMode === 'diag';
     btn.classList.toggle('on', on);
     bar.classList.toggle('show', on);
-    $('mCurveCorner').classList.toggle('on', !arch); $('mCurveArch').classList.toggle('on', arch);
-    bar.classList.toggle('arch', arch); bar.classList.toggle('apex', arch && apexOn);
+    $('mCurveCorner').classList.toggle('on', !arch && !diag); $('mCurveArch').classList.toggle('on', arch);
+    bar.classList.toggle('arch', arch); bar.classList.toggle('diag', diag); bar.classList.toggle('apex', arch && apexOn);
     $('mApex').textContent = apexOn ? 'Apex: off centre' : 'Apex: centre';
     $('mApex').classList.toggle('on', apexOn);
     if (on) $('hint').textContent = HINTS.curve;
@@ -504,5 +523,7 @@ window.DSC_CURVES = (function () {
     hits: function (w, pointerType) { return !!(markerAt(w, pointerType) || target(w, pointerType)); },
     markers: markers,
     corners: corners, archEdge: archEdge,
+    /** 'corner' (radius) | 'arch' | 'diag' — the Details list picks it */
+    setMode: function (m) { S.curveMode = m; pv = null; if (editing) closeEdit(); syncToolUI(); draw(); },
   };
 })();

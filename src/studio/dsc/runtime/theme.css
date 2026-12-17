@@ -223,6 +223,9 @@ input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:tex
 #curveSubBar.arch .crvArch{display:flex}
 #curveSubBar.arch .crvCorner{display:none}
 #curveSubBar.apex .crvApex{display:flex}
+#curveSubBar .crvDiag{display:none}
+#curveSubBar.diag .crvDiag{display:flex}
+#curveSubBar.diag .crvCorner{display:none}
 #curveSubBar input{min-height:40px;font-size:14px;border-radius:10px;border:1px solid var(--line);padding:4px 8px}
 .toolStack .toolbar:not(:first-child) #mApex{font-size:12px;color:var(--muted)}
 .toolStack .toolbar:not(:first-child) #mApex.on{color:#047857}
@@ -300,19 +303,40 @@ body.attachMode #edgeSubBar{display:none!important}
 .toolStack.phaseCollapsed>.toolbar:not(:first-child){display:none!important}
 @media (min-width:700px){
   .toolStack>.toolbar:first-child{display:contents}
-  .toolStack>*{order:60}
+  .toolStack>*{order:70}
   #gCounters{order:10} #drawGroupBar{order:11}
-  #gDetails{order:20} #detailGroupBar{order:21} #bumpSubBar,#curveSubBar,#filletSubBar,#offsetSubBar{order:22}
-  #gVerticals{order:30} #vertGroupBar{order:31}
-  #gEdges{order:40} #edgeSubBar{order:41}
-  #gCutouts{order:50}
+  /* Details: each item, then its options right under it */
+  #gDetails{order:20}
+  #dRadius{order:21} #curveSubBar{order:22}
+  #dArch{order:23} #curveSubBar.arch{order:24}
+  #dBump{order:25} #bumpSubBar{order:26}
+  #dDiag{order:27} #curveSubBar.diag{order:28}
+  #dFill{order:29} #filletSubBar{order:30} #offsetSubBar{order:31}
+  #gVerticals{order:40} #vertGroupBar{order:41}
+  #gEdges{order:50} #edgeSubBar{order:51}
+  #gCutouts{order:60}
   .toolStack>.toolbar:not(:first-child){position:relative;overflow:visible;margin-left:16px!important;margin-top:-4px;
     border-left:0!important;border-top:0!important;border-radius:10px!important;padding:4px!important}
   /* the connector: down out of the button, then a rounded turn right into the first option */
   .toolStack>.toolbar:not(:first-child)::before{content:"";position:absolute;left:-10px;top:-8px;width:9px;height:30px;
     border-left:2px solid #10B981;border-bottom:2px solid #10B981;border-bottom-left-radius:7px;pointer-events:none}
   /* a phase's second options row (Curves › Corner · Arch) hangs off the row above, one step in */
-  #bumpSubBar,#curveSubBar,#filletSubBar,#offsetSubBar{margin-left:30px!important}
+  #bumpSubBar,#curveSubBar,#filletSubBar,#offsetSubBar{margin-left:32px!important}
+  /* Details' list: its items are their own boxes in the column (no tray), as sketched */
+  .toolStack #detailGroupBar.show{display:contents}
+  .toolStack #detailGroupBar::before{display:none}
+  .toolStack #detailGroupBar>button{position:relative;overflow:visible;margin-left:16px;margin-top:-4px;min-height:44px;
+    background:#fff;border:1px solid #E2E8F0;border-radius:10px;color:#334155;font-size:14px;font-weight:500;box-shadow:none}
+  .toolStack #detailGroupBar>button.on{background:#ECFDF5;border-color:#10B981;color:#047857;font-weight:600}
+  /* the line from Details runs down their left side, turning into each one, and stops at Fill */
+  .toolStack #detailGroupBar>button::before{content:"";position:absolute;left:-11px;top:-8px;width:10px;height:calc(50% + 8px);
+    border-left:2px solid #10B981;border-bottom:2px solid #10B981;border-bottom-left-radius:7px;pointer-events:none}
+  .toolStack #detailGroupBar>button:not(#dFill)::after{content:"";position:absolute;left:-11px;top:50%;height:calc(50% + 8px);
+    border-left:2px solid #10B981;pointer-events:none}
+  /* an item's options tray: hangs off its item, and the line carries on past it to the next item */
+  .toolStack>#curveSubBar,.toolStack>#bumpSubBar{overflow:visible}
+  .toolStack>#curveSubBar::after,.toolStack>#bumpSubBar::after{content:"";position:absolute;left:-26px;top:-8px;bottom:-8px;
+    border-left:2px solid #10B981;pointer-events:none}
   /* open / closed chevron on the phase that's on */
   .toolStack>.toolbar:first-child>button.on::after{content:"";float:right;width:6px;height:6px;margin:5px 2px 0 6px;
     border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);transition:transform .15s}
