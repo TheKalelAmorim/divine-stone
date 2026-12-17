@@ -374,7 +374,7 @@
 
   // ---------- keyboard shortcuts (computer) ----------
   // One key jumps straight to a tool, like tapping it (but never hides its options):
-  //   C Counters · B Backsplash · W Waterfall · U Bumps · R Radius · A Arches · D Diagonals
+  //   C Counters · B Backsplash · W Waterfall · U Bumps · R Radius · A Arches · D Diagonals · F Fill/Trim
   //   E Edges · Q Cutouts · Tab fits every piece on screen.
   // Ignored while typing in a field, with Ctrl / Cmd / Alt held, or while the layout workspace is open.
   function goVertical(role) { lastVertical = role; byHand = false; returnTo = null; setRole(role); enterRole(); syncToolUI(); draw(); }
@@ -386,6 +386,7 @@
     r: function () { goDetail('radius'); },
     a: function () { goDetail('arch'); },
     d: function () { goDetail('diag'); },
+    f: function () { goDetail('fill'); },
     e: function () { leaveVerticals(); if (S.tool !== 'edge') $('tEdge').click(); },
     q: function () { S.attachRole = null; if (S.tool !== 'cutout') $('tCutout').click(); },
   };
@@ -410,7 +411,7 @@
   // (the outer page often has the keyboard focus, so listen there too)
   [window].concat((function () { try { return window.parent !== window ? [window.parent] : []; } catch (_) { return []; } })())
     .forEach(function (w) { w.addEventListener('keydown', shortcut); });
-  [['gCounters', 'C'], ['role-backsplash', 'B'], ['role-waterfall', 'W'], ['dBump', 'U'], ['dRadius', 'R'], ['dArch', 'A'], ['dDiag', 'D'], ['gEdges', 'E'], ['gCutouts', 'Q'], ['btnFit', 'Tab']]
+  [['gCounters', 'C'], ['role-backsplash', 'B'], ['role-waterfall', 'W'], ['dBump', 'U'], ['dRadius', 'R'], ['dArch', 'A'], ['dDiag', 'D'], ['dFill', 'F'], ['gEdges', 'E'], ['gCutouts', 'Q'], ['btnFit', 'Tab']]
     .forEach(function (x) { var b = $(x[0]); if (b) b.title = (b.title || b.textContent) + ' (' + x[1] + ')'; });
 
   syncToolUI(); draw();
