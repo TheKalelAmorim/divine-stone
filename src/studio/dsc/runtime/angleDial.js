@@ -5,6 +5,8 @@
 //   legs        0° to 180°, on the side the corner turns to. A faint green leg at each snap stop
 //               (15° or 22.5°); Free shows plain legs every 15°, none highlighted
 //   highlighted the leg going out of the corner = its current angle (180° is straight)
+//   labels      read from square: a 90° corner is 0; opening it up (obtuse) counts 0 to 90 (90 =
+//               straight), closing it in (acute) counts 0 to -90. Inside, angles stay 1–180°.
 //   click a leg to set the angle, or drag the highlighted leg; snaps to the step, or 0.1° in Free
 //   Outside / Inside  which corner stays put while the angle changes (setCornerAngle's anchor)
 //
@@ -18,7 +20,7 @@
 // the drawing's own code still opens it from the badge, keeps the angle on a click away and on a
 // tool change, and puts it back on Escape. Closing records one Undo step.
 (function () {
-  var C = 105, R = 92;
+  var C = 105, R = 80, LR = 94;                    // LR: where the rim labels sit
   var css = document.createElement('style');
   css.textContent = '#cnDial:focus{outline:none}#cnDial .cdLbl{align-self:center;padding:0 4px 0 8px;color:#64748B;font-size:12px;font-weight:600}';
   document.head.appendChild(css);
@@ -93,17 +95,25 @@
     }
     return g;
   }
+  /** An angle read from square, e.g. 0°, 45°, -22.5°. */
+  function fmt(v) { v = Math.round(v * 10) / 10; return (v === 0 ? 0 : v) + '°'; }
+  function rimLabels(ctx) {
+    return [0, 45, 90, 135, 180].map(function (t) {
+      var f = ctx.beta + ctx.sign * rad(t), x = C + LR * Math.cos(f), y = C + LR * Math.sin(f) + 4;
+      return '<text x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" text-anchor="middle" font-size="11" font-weight="600" fill="#64748B">' + (t - 90) + '</text>';
+    }).join('');
+  }
   function render() {
     var ctx = angleCtx; if (!dial || !ctx) return;
     var s0 = { x: C + R * Math.cos(ctx.beta), y: C + R * Math.sin(ctx.beta) };
     var e0 = { x: C + R * Math.cos(ctx.beta + ctx.sign * Math.PI), y: C + R * Math.sin(ctx.beta + ctx.sign * Math.PI) };
     dial.querySelector('#cdHalf').setAttribute('d', 'M' + C + ',' + C + ' L' + s0.x.toFixed(2) + ',' + s0.y.toFixed(2) + ' A' + R + ',' + R + ' 0 0 ' + (ctx.sign > 0 ? 1 : 0) + ' ' + e0.x.toFixed(2) + ',' + e0.y.toFixed(2) + ' Z');
-    dial.querySelector('#cdLegs').innerHTML = legsSvg(ctx);
+    dial.querySelector('#cdLegs').innerHTML = legsSvg(ctx) + rimLabels(ctx);
     var f = ctx.beta + ctx.sign * rad(ctx.deg), ex = C + R * Math.cos(f), ey = C + R * Math.sin(f);
     var leg = dial.querySelector('#cdLeg'), knob = dial.querySelector('#cdKnob');
     leg.setAttribute('x2', ex.toFixed(2)); leg.setAttribute('y2', ey.toFixed(2));
     knob.setAttribute('cx', ex.toFixed(2)); knob.setAttribute('cy', ey.toFixed(2));
-    dial.querySelector('#cdDeg').textContent = (Math.round(ctx.deg * 10) / 10) + '°';
+    dial.querySelector('#cdDeg').textContent = fmt(ctx.deg - 90);
     dial.querySelectorAll('[data-step]').forEach(function (b) { b.setAttribute('aria-pressed', String(+b.dataset.step === step)); });
     dial.querySelectorAll('[data-anchor]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.anchor === anchor)); });
   }
