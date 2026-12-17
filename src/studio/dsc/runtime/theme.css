@@ -437,3 +437,15 @@ body.attachMode #edgeSubBar{display:none!important}
     border-left:2px solid #10B981;border-bottom:2px solid #10B981;border-bottom-left-radius:7px;pointer-events:none}
   .toolStack #cutGroupBar:not(.lastOpen)>.cutOpts::after{content:"";position:absolute;left:-26px;top:-8px;bottom:-8px;border-left:2px solid #10B981;pointer-events:none}
 }
+
+/* ---- Tap the picked item again to hide its options (toolbar.js subCollapsed) ---- */
+.toolStack.subCollapsed #curveSubBar,.toolStack.subCollapsed #bumpSubBar,.toolStack.subCollapsed #filletSubBar,
+.toolStack.subCollapsed #vertGroupBar>.roleH,.toolStack.subCollapsed #edgeProfiles,.toolStack.subCollapsed #miterTray,
+.toolStack.subCollapsed #cutOpts{display:none!important}
+/* open / closed arrow on the picked item that has options */
+.toolStack .hasOpts.on{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23047857' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")!important;
+  background-repeat:no-repeat!important;background-position:right 8px center!important;padding-right:24px!important}
+.toolStack.subCollapsed .hasOpts.on{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23047857' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 6 6 6-6 6'/%3E%3C/svg%3E")!important}
+/* white arrow on the edge types' solid colours */
+.toolStack #edgeSubBar>.hasOpts.on{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")!important}
+.toolStack.subCollapsed #edgeSubBar>.hasOpts.on{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 6 6 6-6 6'/%3E%3C/svg%3E")!important}
