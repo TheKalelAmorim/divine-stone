@@ -3,7 +3,8 @@
 // button, so every tool keeps its behaviour:
 //
 //   Counters   Depth                                   (draw runs: tool 'rect')
-//   Details    Radius · Arch · Bumps · Diagonals · Fill, each one's options right under it
+//   Verticals  (see below)
+//   Details    Bumps · Radius · Arches · Diagonals · Fill, each one's options right under it
 //   Verticals  Backsplash · Waterfall, Height right under the picked one         (tap a counter edge: 'edge' + attachRole)
 //   Edges      Finished (› profiles) · Unfinished · Appliance · Mitered (› Height)   ('edge')
 //   Cutouts    (tap inside a counter: 'cutout')
@@ -40,8 +41,8 @@
   ['tRect', 'tBump', 'tCurve', 'tFillet', 'tOffset', 'tEdge', 'tCutout'].forEach(function (id) { if ($(id)) $(id).classList.add('tbHidden'); });
   var G = {
     counters: btn('gCounters', 'Counters'),
-    details: btn('gDetails', 'Details'),
     verticals: btn('gVerticals', 'Verticals'),
+    details: btn('gDetails', 'Details'),
     edges: btn('gEdges', 'Edges'),
     cutouts: btn('gCutouts', 'Cutouts'),
   };
@@ -65,14 +66,14 @@
   //   Fill       Fillet tool             tap two edges to close the gap between them (square only:
   //                                      round the new corner with Radius; no options row)
   var D = {
-    radius: btn('dRadius', 'Radius', 'Round a corner'),
-    arch: btn('dArch', 'Arch', 'Bow an edge out or in'),
     bump: btn('dBump', 'Bumps', 'Bump out or notch in an edge'),
+    radius: btn('dRadius', 'Radius', 'Round a corner'),
+    arch: btn('dArch', 'Arches', 'Bow an edge out or in'),
     diag: btn('dDiag', 'Diagonals', 'Clip a corner off, or fill in an inside corner'),
     fill: btn('dFill', 'Fill', 'Tap two edges to close the gap between them'),
   };
   Object.keys(D).forEach(function (k) { detailBar.appendChild(D[k]); });
-  var lastDetail = 'radius';
+  var lastDetail = 'bump';   // the first in the list
   var CURVE_MODE = { radius: 'corner', arch: 'arch', diag: 'diag' };
   function detailNow() {
     if (S.tool === 'bump') return 'bump';
@@ -147,6 +148,10 @@
     // the old job-wide Profile picker: the list above replaces it (it stays as the default for
     // edges marked finished before profiles were per edge)
     var oldProf = $('edgeSel') && $('edgeSel').closest('label'); if (oldProf) oldProf.classList.add('tbHidden');
+    // Finished, Mitered, Appliance, Unfinished
+    $('mEdgeFinished').insertAdjacentElement('afterend', $('mEdgeMitered'));
+    $('mEdgeMitered').insertAdjacentElement('afterend', $('mEdgeAppliance'));
+    $('mEdgeAppliance').insertAdjacentElement('afterend', $('mEdgeUnfinished'));
     var miterTray = el('div', { id: 'miterTray', class: 'miterTray' });
     miterTray.appendChild($('miterHeightLabel')); miterTray.appendChild($('miterHeight'));
     $('mEdgeMitered').insertAdjacentElement('afterend', miterTray);

@@ -307,20 +307,20 @@ body.attachMode #edgeSubBar{display:none!important}
   #gCounters{order:10} #drawGroupBar{order:11}
   /* Details: each item, then its options right under it */
   #gDetails{order:20}
-  #dRadius{order:21} #curveSubBar{order:22}
-  #dArch{order:23} #curveSubBar.arch{order:24}
-  #dBump{order:25} #bumpSubBar{order:26}
+  #dBump{order:21} #bumpSubBar{order:22}
+  #dRadius{order:23} #curveSubBar{order:24}
+  #dArch{order:25} #curveSubBar.arch{order:26}
   #dDiag{order:27} #curveSubBar.diag{order:28}
   #dFill{order:29} #filletSubBar{order:30} #offsetSubBar{order:31}
   /* Verticals: Backsplash, Waterfall, and Height right under whichever one is picked */
-  #gVerticals{order:40}
-  #role-backsplash{order:41} #vertGroupBar .roleH{order:42}
-  #role-waterfall{order:43} #vertGroupBar.wf .roleH{order:44}
+  #gVerticals{order:12}   /* Verticals comes right after Counters */
+  #role-backsplash{order:13} #vertGroupBar .roleH{order:14}
+  #role-waterfall{order:15} #vertGroupBar.wf .roleH{order:16}
   /* Edges: Finished › profiles, Unfinished, Appliance, Mitered › Height */
   #gEdges{order:50}
   #mEdgeFinished{order:51} #edgeProfiles{order:52}
-  #mEdgeUnfinished{order:53} #mEdgeAppliance{order:54}
-  #mEdgeMitered{order:55} #miterTray{order:56}
+  #mEdgeMitered{order:53} #miterTray{order:54}
+  #mEdgeAppliance{order:55} #mEdgeUnfinished{order:56}
   #gCutouts{order:60}
   .toolStack>.toolbar:not(:first-child){position:relative;overflow:visible;margin-left:16px!important;margin-top:-4px;
     border-left:0!important;border-top:0!important;border-radius:10px!important;padding:4px!important}
@@ -396,7 +396,7 @@ body.attachMode #edgeSubBar{display:none!important}
   .toolStack #edgeSubBar>.edgeModeBtn.mitered.on{background:var(--edge-mitered);border-color:var(--edge-mitered);color:#fff;font-weight:600}
   .toolStack #edgeSubBar>button::before{content:"";position:absolute;left:-11px;top:-8px;width:10px;height:calc(50% + 8px);
     border-left:2px solid #10B981;border-bottom:2px solid #10B981;border-bottom-left-radius:7px;pointer-events:none}
-  .toolStack #edgeSubBar>button:not(#mEdgeMitered)::after{content:"";position:absolute;left:-11px;top:50%;height:calc(50% + 8px);
+  .toolStack #edgeSubBar>button:not(#mEdgeUnfinished)::after{content:"";position:absolute;left:-11px;top:50%;height:calc(50% + 8px);
     border-left:2px solid #10B981;pointer-events:none}
   /* option trays: hang off their item; under Finished the line carries on to the next item */
   .toolStack #edgeSubBar>#edgeProfiles,.toolStack #edgeSubBar>#miterTray{position:relative;margin-left:32px;margin-top:-4px;padding:4px;
@@ -406,7 +406,7 @@ body.attachMode #edgeSubBar{display:none!important}
   .toolStack #edgeSubBar>#edgeProfiles button{text-align:left}
   .toolStack #edgeSubBar>#edgeProfiles::before,.toolStack #edgeSubBar>#miterTray::before{content:"";position:absolute;left:-10px;top:-8px;width:9px;height:30px;
     border-left:2px solid #10B981;border-bottom:2px solid #10B981;border-bottom-left-radius:7px;pointer-events:none}
-  .toolStack #edgeSubBar>#edgeProfiles::after{content:"";position:absolute;left:-26px;top:-8px;bottom:-8px;border-left:2px solid #10B981;pointer-events:none}
+  .toolStack #edgeSubBar>#miterTray::after,.toolStack #edgeSubBar>#edgeProfiles::after{content:"";position:absolute;left:-26px;top:-8px;bottom:-8px;border-left:2px solid #10B981;pointer-events:none}
 }
 @media (min-width:700px){ .toolStack{width:176px} }   /* room for the longer edge profile names */
 /* Fill closes gaps square only (rounding is Radius), so it has no options row */
