@@ -82,6 +82,11 @@
       mode = 'pan'; down = { id: e.pointerId, x: p.x, y: p.y, lx: p.x, ly: p.y, moved: false, moveOnly: true };
       e.preventDefault(); e.stopImmediatePropagation(); return;
     }
+    if (e.shiftKey) {   // Shift + drag anywhere just moves the view: no piece or edge is touched
+      mode = 'pan'; down = { id: e.pointerId, x: p.x, y: p.y, lx: p.x, ly: p.y, moved: false };
+      S.hover = null; cv.style.cursor = 'grabbing'; draw();
+      e.preventDefault(); e.stopImmediatePropagation(); return;
+    }
     mode = null;
     snapshot = JSON.stringify(S.pieces);
     var w = toWorld(p);
@@ -110,6 +115,13 @@
       if (dz && e.pointerId === dz.id) { zoomAt(dz.anchor, Math.exp(-(p.y - dz.ly) * DZ_RATE)); dz.ly = p.y; }
       return;
     }
+    if (!down && e.shiftKey && e.target === cv) {   // Shift held: nothing lights up, it's a hand
+      e.stopImmediatePropagation();
+      if (S.hover) { S.hover = null; draw(); }
+      cv.style.cursor = 'grab'; return;
+    }
+    if (!down && !e.shiftKey && cv.style.cursor === 'grab') cv.style.cursor = '';   // Shift let go
+
     if (!down || e.pointerId !== down.id) return;
 
     if (!down.moved && Math.hypot(p.x - down.x, p.y - down.y) > TAP_SLOP) down.moved = true;
@@ -130,7 +142,7 @@
       swallow(e);
       // in move mode a still tap can start a double-tap-and-drag zoom
       lastTap = down && down.moveOnly && !down.moved && wasTouch ? { t: Date.now(), x: down.x, y: down.y } : null;
-      mode = null; down = null; cv.style.cursor = ''; return;
+      mode = null; down = null; cv.style.cursor = e.shiftKey ? 'grab' : ''; return;
     }
     if (e.type === 'pointercancel') { abandonToolGesture(); down = null; draw(); swallow(e); return; }
     if (down && e.pointerId === down.id) {
@@ -161,20 +173,32 @@
 
   // Move mode: no clicks reach the tool either (nothing gets selected or opened).
   ['click', 'dblclick', 'contextmenu'].forEach(function (t) {
-    stage.addEventListener(t, function (e) { if (e.target === cv && window.DSC_DOCK && DSC_DOCK.moveOnly()) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+    stage.addEventListener(t, function (e) { if (e.target === cv && (e.shiftKey || (window.DSC_DOCK && DSC_DOCK.moveOnly()))) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   });
   // A tap on the canvas must not steal focus from an open dimension box.
   stage.addEventListener('mousedown', function (e) { if (e.target === cv) e.preventDefault(); }, true);
+
+  // pressing / letting go of Shift over the canvas swaps to the hand and back
+  function shiftCursor(e) {
+    if (e.key !== 'Shift' || mode === 'pan') return;
+    if (e.type === 'keydown') { cv.style.cursor = 'grab'; if (S.hover) { S.hover = null; draw(); } }
+    else cv.style.cursor = '';
+  }
+  // (the outer page often has the keyboard focus, so listen there too)
+  [document].concat((function () { try { return window.parent !== window ? [window.parent.document] : []; } catch (_) { return []; } })())
+    .forEach(function (d) { d.addEventListener('keydown', shiftCursor, true); d.addEventListener('keyup', shiftCursor, true); });
 
   stage.addEventListener('wheel', function (e) {
     if (e.target !== cv) return;
     e.preventDefault(); swallow(e);
     var p = pos(e);
     var mouseWheel = e.deltaMode === 1 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY));
-    if (e.ctrlKey) zoomAt(p, Math.exp(-e.deltaY * 0.01));            // trackpad pinch (and Control + scroll)
+    // zoom rates are half what they used to be (they felt too fast)
+    var PINCH = 0.005, WHEEL = e.deltaMode === 1 ? 0.025 : 0.00075;
+    if (e.ctrlKey) zoomAt(p, Math.exp(-e.deltaY * PINCH));            // trackpad pinch (and Control + scroll)
     // Command + scroll zooms too (Mac); a mouse wheel's big steps get the gentler wheel rate
-    else if (e.metaKey) zoomAt(p, Math.exp(-e.deltaY * (mouseWheel ? (e.deltaMode === 1 ? 0.05 : 0.0015) : 0.01)));
-    else if (mouseWheel) zoomAt(p, Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015)));
+    else if (e.metaKey) zoomAt(p, Math.exp(-e.deltaY * (mouseWheel ? WHEEL : PINCH)));
+    else if (mouseWheel) zoomAt(p, Math.exp(-e.deltaY * WHEEL));
     else panBy(-e.deltaX, -e.deltaY);                                  // trackpad scroll
   }, { capture: true, passive: false });
 })();
