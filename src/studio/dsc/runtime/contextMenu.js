@@ -26,19 +26,22 @@
     '#pcDial{position:fixed;z-index:60;width:232px;background:#fff;border:1px solid #E2E8F0;border-radius:16px;' +
     'box-shadow:0 10px 30px rgba(15,23,42,.16);padding:10px;font:14px Inter,system-ui,sans-serif;color:#0F172A;user-select:none;-webkit-user-select:none}' +
     '#pcDial svg{display:block;width:210px;height:210px;margin:0 auto;touch-action:none;cursor:pointer}' +
-    '#pcDial .pdRow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}' +
-    '#pcDial .pdName{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:4px}' +
+    '#pcDial .pdRow{display:flex;gap:4px;margin-top:6px;padding:3px;background:#F1F5F9;border-radius:12px}' +
+    '#pcDial .pdRow button{flex:1 1 0;border:0;background:transparent}' +
+    '#pcDial .pdName{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px 4px}' +
     '#pcDial button{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid #E2E8F0;background:#fff;color:#475569;font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}' +
     '#pcDial button[aria-pressed="true"]{background:#ECFDF5;border-color:#A7F3D0;color:#047857}';
 
   // ---------- rotation dial ----------
   // A circle with a leg every 15°, read clockwise from the top. The legs every 45° are faintly
   // highlighted; the leg the piece is turned to (its total rotation, 0 for a new piece) is
-  // highlighted. Click a leg to turn the piece to it, or drag the highlighted leg round: the piece
-  // turns live about its middle, snapping to every 15° (Snap 15°, the default) or following the
-  // pointer to 0.1° (Free). Each click / drag is one Undo step. Escape or a click outside closes it.
+  // highlighted. Pick the snap step under the dial: 15° (the default) or 22.5° draws a faintly
+  // highlighted leg at each stop; Free draws plain legs every 15° and none highlighted. Click a leg
+  // to turn the piece to it, or drag the highlighted leg round: the piece turns live about its
+  // middle, snapping to the step, or following the pointer to 0.1° in Free. Each click / drag is one Undo step. Escape or a click outside closes it.
   var NS = 'http://www.w3.org/2000/svg', R = 92, C = 105;
-  var dial = null, dctx = null, freeMode = false;
+  var dial = null, dctx = null, step = 15;          // snap step in degrees: 15, 22.5, or 0 = free
+  var MODES = [[15, '15°'], [22.5, '22.5°'], [0, 'Free']];
   function norm(d) { d = ((d % 360) + 360) % 360; return Math.abs(d - 360) < 1e-6 ? 0 : d; }
   function closeDial() { if (dial) { dial.remove(); dial = null; dctx = null; } }
   function openDial(pc, x, y) {
@@ -51,26 +54,23 @@
     dctx = { pc: pc, orig: orig, start: start, ang: Math.round(start * 10) / 10, pivot: centroidOf(orig.pts), drag: false, moved: false };
     dial = document.createElement('div'); dial.id = 'pcDial'; dial.setAttribute('role', 'dialog'); dial.setAttribute('aria-label', 'Rotate ' + (pc.name || 'piece'));
     var svg = '<svg viewBox="0 0 210 210" aria-hidden="true"><circle cx="' + C + '" cy="' + C + '" r="' + R + '" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>';
-    for (var a = 0; a < 360; a += 15) {
-      var t = a * Math.PI / 180, ex = C + R * Math.sin(t), ey = C - R * Math.cos(t), major = a % 45 === 0;
-      svg += '<line x1="' + C + '" y1="' + C + '" x2="' + ex.toFixed(2) + '" y2="' + ey.toFixed(2) + '" stroke="' + (major ? '#6EE7B7' : '#E2E8F0') + '" stroke-width="' + (major ? 2.5 : 1.5) + '" stroke-linecap="round"/>';
-    }
+    svg += '<g id="pdLegs"></g>';
     svg += '<line id="pdLeg" x1="' + C + '" y1="' + C + '" stroke="#059669" stroke-width="4" stroke-linecap="round"/><circle id="pdKnob" r="9" fill="#10B981" stroke="#fff" stroke-width="2.5"/>'
       + '<circle cx="' + C + '" cy="' + C + '" r="24" fill="#fff" stroke="#E2E8F0"/><text id="pdDeg" x="' + C + '" y="' + (C + 5) + '" text-anchor="middle" font-size="14" font-weight="600" fill="#0F172A"></text></svg>';
-    dial.innerHTML = svg + '<div class="pdRow"><span class="pdName">' + esc(pc.name || 'Piece') + '</span>'
-      + '<button type="button" id="pdSnap" aria-pressed="' + (!freeMode) + '">' + (freeMode ? 'Free' : 'Snap 15°') + '</button></div>';
+    dial.innerHTML = '<div class="pdName">' + esc(pc.name || 'Piece') + '</div>' + svg + '<div class="pdRow" role="group" aria-label="Snap">'
+      + MODES.map(function (m) { return '<button type="button" data-step="' + m[0] + '">' + m[1] + '</button>'; }).join('') + '</div>';
     document.body.appendChild(dial);
     var r = dial.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight;
     dial.style.left = Math.max(4, Math.min(x, W - r.width - 4)) + 'px';
     dial.style.top = Math.max(4, Math.min(y, H - r.height - 4)) + 'px';
-    paint();
+    legs(); paint();
     var sv = dial.querySelector('svg');
     function angleAt(e) {
       var b = sv.getBoundingClientRect(), k = 210 / b.width;
       var dx = (e.clientX - b.left) * k - C, dy = (e.clientY - b.top) * k - C;
       return norm(Math.atan2(dx, -dy) * 180 / Math.PI);
     }
-    function nearest15(a) { return norm(Math.round(a / 15) * 15); }
+    function nearest(a, st) { return norm(Math.round(a / st) * st); }
     function diff(a, b) { var d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); }
     sv.addEventListener('pointerdown', function (e) {
       if (e.button !== 0) return;
@@ -78,18 +78,19 @@
       var a = angleAt(e);
       dctx.drag = true; dctx.moved = false;
       try { sv.setPointerCapture(e.pointerId); } catch (_) {}
-      if (diff(a, dctx.ang) > 10) set(nearest15(a));        // a click on another leg: turn to it
+      if (diff(a, dctx.ang) > 10) set(nearest(a, step || 15));   // a click on another leg: turn to it
     });
     sv.addEventListener('pointermove', function (e) {
       if (!dctx || !dctx.drag) return;
       var a = angleAt(e);
-      set(freeMode ? norm(Math.round(a * 10) / 10) : nearest15(a));
+      set(step ? nearest(a, step) : norm(Math.round(a * 10) / 10));
     });
     function end() { if (!dctx || !dctx.drag) return; dctx.drag = false; if (dctx.moved) { dctx.moved = false; refresh(); } }
     sv.addEventListener('pointerup', end);
     sv.addEventListener('pointercancel', end);
-    dial.querySelector('#pdSnap').addEventListener('click', function () {
-      freeMode = !freeMode; this.setAttribute('aria-pressed', String(!freeMode)); this.textContent = freeMode ? 'Free' : 'Snap 15°';
+    dial.querySelector('.pdRow').addEventListener('click', function (e) {
+      var bt = e.target.closest('button[data-step]'); if (!bt) return;
+      step = +bt.dataset.step; legs();
     });
     dial.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
     dial.addEventListener('contextmenu', function (e) { e.preventDefault(); });
@@ -100,6 +101,17 @@
     dctx.ang = a; dctx.moved = true;
     rotatePieceTo(dctx.pc, dctx.pivot, (a - dctx.start) * Math.PI / 180, dctx.orig);
     paint(); draw();
+  }
+  /** The legs for the snap step: a faint green leg at each stop; Free: plain legs every 15°. */
+  function legs() {
+    if (!dial) return;
+    var g = '', st = step || 15, hi = !!step;
+    for (var i = 0; i * st < 360 - 1e-9; i++) {
+      var t = i * st * Math.PI / 180, ex = C + R * Math.sin(t), ey = C - R * Math.cos(t);
+      g += '<line x1="' + C + '" y1="' + C + '" x2="' + ex.toFixed(2) + '" y2="' + ey.toFixed(2) + '" stroke="' + (hi ? '#6EE7B7' : '#E2E8F0') + '" stroke-width="' + (hi ? 2 : 1.5) + '" stroke-linecap="round"/>';
+    }
+    dial.querySelector('#pdLegs').innerHTML = g;
+    dial.querySelectorAll('.pdRow button').forEach(function (b) { b.setAttribute('aria-pressed', String(+b.dataset.step === step)); });
   }
   function paint() {
     if (!dial) return;
