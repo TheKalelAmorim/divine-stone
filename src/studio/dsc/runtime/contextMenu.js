@@ -175,10 +175,129 @@
     menu.querySelector('#pcmRename').focus({ preventScroll: true });
   }
 
+  // ---------- bump menu: right-click a bump to type its exact place and size ----------
+  // Gaps are measured along the edge, from the bump to the edge's end or to the next bump on that
+  // edge (whichever is closer), on each side. Each field applies on Enter or when you leave it
+  // (one Undo step each); the menu stays open and shows the new numbers.
+  css.textContent +=
+    '#bumpMenu{min-width:240px}#bumpMenu .bmRow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 10px;min-height:44px}' +
+    '#bumpMenu .bmRow span{color:#64748B;font-weight:500;font-size:13px}' +
+    '#bumpMenu .bmRow input{width:84px;min-height:40px;font:inherit;font-weight:600;color:#0F172A;border:1px solid #E2E8F0;border-radius:8px;padding:4px 8px;text-align:right;outline:none}' +
+    '#bumpMenu .bmRow input:focus{border-color:#10B981;box-shadow:0 0 0 3px #ECFDF5}' +
+    '#bumpMenu .bmMsg{color:#B91C1C;font-size:12.5px;padding:0 10px;min-height:0}#bumpMenu .bmMsg:empty{display:none}';
+  function bumpAt(scr) {
+    var w = toWorld(scr), hit = null;
+    (S.bumpLabels || []).some(function (b) {
+      if (scr.x >= b.x - 4 && scr.x <= b.x + b.w + 4 && scr.y >= b.y - 4 && scr.y <= b.y + b.h + 4) { hit = b; return true; }
+    });
+    if (hit) { var pc0 = S.pieces.find(function (p) { return p.id === hit.pieceId; }); return pc0 ? { pc: pc0, id: hit.bumpId } : null; }
+    var found = null;
+    S.pieces.some(function (pc) {
+      if (!pc.path || !pc.bumps || !pc.bumps.length) return false;
+      var run = buildRun(pc.path, null, pieceHalves(pc), pc.side); if (!run) return false;
+      var L = bumpEdgeLines(run, pc.bumps, pc.path);
+      return pc.bumps.some(function (b) {
+        var l = L[b.id]; if (!l) return false;
+        var poly = [l.w1.a, l.w1.b, l.w2.a, l.w2.b];
+        if (ptInPoly(w, poly)) { found = { pc: pc, id: b.id }; return true; }
+        return false;
+      });
+    });
+    return found;
+  }
+  function ptInPoly(p, P) {
+    var c = false;
+    for (var i = 0, j = P.length - 1; i < P.length; j = i++)
+      if ((P[i].y > p.y) !== (P[j].y > p.y) && p.x < (P[j].x - P[i].x) * (p.y - P[i].y) / (P[j].y - P[i].y) + P[i].x) c = !c;
+    return c;
+  }
+  function f2(v) { return String(Math.round(v * 100) / 100); }
+  /** What the bump's two sides are called on screen, and its gaps. */
+  function bumpInfo(pc, id) {
+    var b = (pc.bumps || []).find(function (x) { return x.id === id; }); if (!b) return null;
+    var g = bumpGapGeom(pc, b); if (!g) return null;
+    var s0 = toScreen(g.a), s1 = toScreen({ x: g.a.x + g.u.x * g.L, y: g.a.y + g.u.y * g.L });
+    var horiz = Math.abs(s1.x - s0.x) >= Math.abs(s1.y - s0.y);
+    var loFirst = horiz ? s0.x <= s1.x : s0.y <= s1.y;          // is the t=0 end the left (top) one?
+    var names = horiz ? ['left', 'right'] : ['top', 'bottom'];
+    var lo = { side: 'lo', gap: Math.max(0, g.center - g.half - g.lo), toBump: g.lo > 1e-3, name: loFirst ? names[0] : names[1] };
+    var hi = { side: 'hi', gap: Math.max(0, g.hi - g.center - g.half), toBump: g.hi < g.L - 1e-3, name: loFirst ? names[1] : names[0] };
+    return { b: b, g: g, sides: loFirst ? [lo, hi] : [hi, lo] };
+  }
+  function setBumpSize(pc, id, width, depth) {
+    var b = pc.bumps.find(function (x) { return x.id === id; }), g = bumpGapGeom(pc, b);
+    var half = bumpHalf(width, g.L);
+    if (g.center - half < g.lo - 1e-6 || g.center + half > g.hi + 1e-6) return 'That length runs into the ' + (g.lo > 1e-3 || g.hi < g.L - 1e-3 ? 'next bump or the end' : 'end') + ' of the edge.';
+    var trial = pc.bumps.map(function (x) { return x.id === id ? Object.assign({}, x, { width: width, depth: depth }) : x; });
+    var run = buildRun(pc.path, null, pieceHalves(pc), pc.side); if (!run) return "Couldn't change that bump.";
+    var test = applyBumpsToRun(run.pts, run.legOf, run.pts.map(function () { return false; }), trial, run.legs, pc.path);
+    if (selfIntersects(test.pts)) return "That size doesn't fit there.";
+    pc.bumps = trial; applyRun(pc, run); refresh();
+    return '';
+  }
+  function openBump(pc, id, x, y) {
+    close(); closeDial();
+    var info = bumpInfo(pc, id); if (!info) return;
+    toolAt = S.tool;
+    menu = document.createElement('div');
+    menu.id = 'pcMenu'; menu.className = 'bumpMenu'; menu.setAttribute('role', 'dialog');
+    var wrap = document.createElement('div'); wrap.id = 'bumpMenu';
+    menu.appendChild(wrap);
+    document.body.appendChild(menu);
+    function row(label, key, val) {
+      return '<label class="bmRow"><span>' + label + '</span><input type="text" inputmode="decimal" data-k="' + key + '" value="' + f2(val) + '"></label>';
+    }
+    function render(msg) {
+      info = bumpInfo(pc, id); if (!info) { close(); return; }
+      var b = info.b, out = b.depth >= 0;
+      wrap.innerHTML = '<div class="pcmHead"><span class="pcmName">' + (out ? 'Bump out' : 'Bump in') + '</span><span class="pcmArea">' + esc(pc.name || 'Piece') + '</span></div>' +
+        info.sides.map(function (sd) { return row('Gap to ' + (sd.toBump ? 'bump on ' + sd.name : sd.name + ' end'), sd.side, sd.gap); }).join('') +
+        row('Length', 'width', b.width) + row('Height', 'depth', Math.abs(b.depth)) +
+        '<div class="bmMsg" role="status">' + (msg ? esc(msg) : '') + '</div>' +
+        '<button type="button" role="menuitem" id="bmRemove">' + TRASH + 'Remove bump</button>';
+      wrap.querySelectorAll('input').forEach(function (inp) {
+        var start = inp.value;
+        function apply() {
+          if (inp.value === start) return;
+          var v = parseLen(inp.value), k = inp.dataset.k, err = '';
+          if (!isFinite(v) || v < 0 || ((k === 'width' || k === 'depth') && !(v > 0))) err = 'Type a size in inches.';
+          else if (k === 'lo' || k === 'hi') {
+            var sd = info.sides.filter(function (s) { return s.side === k; })[0];
+            var max = sd.gap + info.sides.filter(function (s) { return s.side !== k; })[0].gap;
+            if (v > max + 1e-6) err = 'The most that side can be is ' + f2(max) + '".';
+            else setBumpGap(pc, id, k, v);
+          } else {
+            var b = info.b, sign = b.depth < 0 ? -1 : 1;
+            err = setBumpSize(pc, id, k === 'width' ? v : b.width, k === 'depth' ? sign * v : b.depth);
+          }
+          var focusKey = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.k;
+          render(err);
+          var nf = focusKey && wrap.querySelector('input[data-k="' + focusKey + '"]'); if (nf) { nf.focus(); nf.select(); }
+        }
+        inp.addEventListener('keydown', function (e) {
+          e.stopPropagation();                          // keep the drawing's shortcuts out
+          if (e.key === 'Enter') { e.preventDefault(); apply(); }
+          if (e.key === 'Escape') { e.preventDefault(); closeAll(); }
+        });
+        inp.addEventListener('change', apply);
+      });
+      wrap.querySelector('#bmRemove').addEventListener('click', function () { close(); removeBump(pc, id); });
+    }
+    render('');
+    var r = menu.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight;
+    menu.style.left = Math.max(4, Math.min(x, W - r.width - 4)) + 'px';
+    menu.style.top = Math.max(4, Math.min(y, H - r.height - 4)) + 'px';
+    menu.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+    menu.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    var first = wrap.querySelector('input'); if (first) { first.focus({ preventScroll: true }); first.select(); }
+  }
+
   window.addEventListener('contextmenu', function (e) {
     if (e.target !== cv) return;
     e.preventDefault();                                 // never the browser's own menu on the drawing
     var r = cv.getBoundingClientRect(), scr = { x: e.clientX - r.left, y: e.clientY - r.top };
+    var bh = bumpAt(scr);
+    if (bh) { e.stopImmediatePropagation(); openBump(bh.pc, bh.id, e.clientX, e.clientY); return; }
     // Rotate tool: a right-click on its handle opens the rotate dial, as before.
     var rb = S.rotateHandleBox;
     if (S.tool === 'rotate' && rb && scr.x >= rb.x && scr.x <= rb.x + rb.w && scr.y >= rb.y && scr.y <= rb.y + rb.h) { close(); return; }
@@ -204,5 +323,5 @@
   var redraw = draw;
   draw = function () { redraw.apply(this, arguments); if ((menu || dial) && S.tool !== toolAt) closeAll(); };
 
-  window.DSC_PIECE_MENU = { open: open, close: closeAll, isOpen: function () { return !!menu; }, dialOpen: function () { return !!dial; } };
+  window.DSC_PIECE_MENU = { openBump: openBump, bumpAt: bumpAt, open: open, close: closeAll, isOpen: function () { return !!menu; }, dialOpen: function () { return !!dial; } };
 })();
