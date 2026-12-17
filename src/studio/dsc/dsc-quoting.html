@@ -2421,10 +2421,9 @@ function applyResize(pc, d, w){
   const dropChain = ()=>{ d.chain=null; return resizeFromEdge(pc, d.edge, along, orig, 0); };
 
   // pulling the cap back into its pivot wins over any turning: the corner comes off, silently,
-  // and so does every corner before it the cursor keeps backing over (collapseBack)
-  if(L+along < COLLAPSE && orig.path.length>2){
-    if(collapseBack(pc, orig, isEnd, w)){ d.chain=null; return true; }
-    if(Math.abs(perp)<thr) return dropChain();
+  // and so does every corner before it the cursor keeps backing over (rebaseCollapse)
+  if(L+along < COLLAPSE && orig.path.length>2 && rebaseCollapse(pc, d, isEnd)){
+    return applyResize(pc, d, w);   // carry on from the shorter piece (may take the next one too)
   }
 
   let freshChain=false;
@@ -2495,35 +2494,34 @@ function applyResize(pc, d, w){
   return true;
 }
 
-/* Backing a run's end over corners that were already there: same rule as a new run's own
-   corners. While the cursor is less than COLLAPSE along the end leg (back at its corner, or past
-   it), the corner comes off and the end follows the leg before it.
-   Repeats corner after corner; the run's last leg is never removed. Everything is worked out from
-   the geometry captured at pointer-down, so moving forward again puts the corners back. */
-function collapseBack(pc, orig, isEnd, w){
-  const P=orig.path.map(p=>({x:p.x,y:p.y})), hA=orig.hA.slice(), hB=orig.hB.slice();
-  const cur={x:snap(w.x), y:snap(w.y)};
-  const endLeg=()=>{
-    const a = isEnd ? P[P.length-2] : P[1], b = isEnd ? P[P.length-1] : P[0];
-    const L=edgeLen(a,b)||1;
-    return {a, u:{x:(b.x-a.x)/L, y:(b.y-a.y)/L}};
-  };
-  let removed=0;
-  while(P.length>2){
-    const e=endLeg();
-    if(!(alongPerp(e.a, cur, e.u).along < COLLAPSE)) break;
-    if(isEnd){ P.pop(); hA.pop(); hB.pop(); } else { P.shift(); hA.shift(); hB.shift(); }
-    removed++;
-  }
-  if(!removed) return false;
-  const e=endLeg();
-  const len=Math.max(SNAP, alongPerp(e.a, cur, e.u).along);
-  const tip={x:e.a.x+e.u.x*len, y:e.a.y+e.u.y*len};
-  if(isEnd) P[P.length-1]=tip; else P[0]=tip;
-  const run=buildRun(P, null, {hA, hB}, orig.side);
+/* Backing a run's end over a corner that was already there: same rule as a new run's own
+   corners. The corner comes off, silently, and the drag carries on exactly as if the end of the
+   shorter piece had been grabbed at that corner (d.orig / d.edge / d.nm / d.start are re-based on
+   it). So backing up further takes the next corner off, moving forward lengthens that leg, and
+   turning starts a new corner; a removed corner doesn't pop back by itself (Undo brings it back
+   after letting go). The run's last leg is never removed. */
+function rebaseCollapse(pc, d, isEnd){
+  const o=d.orig;
+  if(o.path.length<=2) return false;
+  const P=o.path.map(p=>({x:p.x,y:p.y})), hA=o.hA.slice(), hB=o.hB.slice();
+  if(isEnd){ P.pop(); hA.pop(); hB.pop(); } else { P.shift(); hA.shift(); hB.shift(); }
+  const run=buildRun(P, null, {hA, hB}, o.side);
   if(!run || !run.ok) return false;
   pc.path=P;
   applyRun(pc, run);
+  // the new end cap: of the cap edges, the one nearest the run's new end point
+  const target = isEnd ? P[P.length-1] : P[0];
+  let edge=-1, best=Infinity, mid=null;
+  pc.legOf.forEach((v,k)=>{
+    if(v>=0) return;
+    const a=pc.pts[k], b=pc.pts[(k+1)%pc.pts.length], m={x:(a.x+b.x)/2, y:(a.y+b.y)/2};
+    const dd=Math.hypot(m.x-target.x, m.y-target.y);
+    if(dd<best){ best=dd; edge=k; mid=m; }
+  });
+  if(edge<0) return false;
+  const h=pieceHalves(pc);
+  d.orig={path:pc.path.map(p=>({x:p.x,y:p.y})), hA:h.hA, hB:h.hB, side:pc.side, legOf:pc.legOf.slice()};
+  d.edge=edge; d.nm=edgeNormal(pc.pts, edge); d.start=mid; d.chain=null;
   return true;
 }
 
