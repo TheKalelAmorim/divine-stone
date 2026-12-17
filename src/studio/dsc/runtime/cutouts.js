@@ -359,7 +359,7 @@
     }
     if (onDraw) { if (mode || sel) { sel = null; close(true); } return; }
     var pc = pieceAt(w);
-    if (pc) { e.stopPropagation(); openAdd(pc, w); draw(); return; }
+    if (pc) { e.stopPropagation(); if (mode) close(false); placeAt(pc, w, cur); return; }   // drop the picked cutout here
     if (mode) { sel = null; close(true); }
   }, true);
   stage.addEventListener('pointermove', function (e) {
@@ -393,6 +393,60 @@
     }
   });
 
+  // --- Cutouts list (toolbar): pick a cutout, set its size right under it, then tap counters ---
+  // Each item keeps its own sizes (a copy of its preset), so a 33" kitchen sink stays 33" for
+  // the next one. Tapping a placed cutout still opens its editor (position, rotate, delete).
+  var cur = 'kitchen';
+  var sizes = {}; PRESETS.forEach(function (p) { sizes[p.key] = { shape: p.shape, w: p.w, d: p.d, r: p.r, basin: p.basin }; });
+  function placeAt(pc, w, key) {
+    var p = presetOf(key), z = sizes[key]; if (!pc || !p) return;
+    var ang = key === 'outlet' ? 0 : runAngle(pc, w), at = w;
+    if (key !== 'outlet') { var mid = acrossCentre(pc, at, ang); if (mid) at = { x: mid.x, y: mid.y }; }   // centred front-to-back
+    var co = { id: nextCutoutId++, type: p.type, preset: p.key, shape: z.shape, w: z.w, d: z.d, r: z.shape === 'rect' ? z.r : 0, basin: z.basin, ang: ang, x: at.x, y: at.y };
+    pc.cutouts = pc.cutouts || []; pc.cutouts.push(co);
+    sel = { pieceId: pc.id, id: co.id };
+    refresh();
+  }
+  var list = document.createElement('div'); list.id = 'cutGroupBar'; list.className = 'toolbar groupBar';
+  var opts = document.createElement('div'); opts.id = 'cutOpts'; opts.className = 'cutOpts';
+  PRESETS.forEach(function (p, i) {
+    var b = document.createElement('button'); b.type = 'button'; b.id = 'cut-' + p.key; b.dataset.cut = p.key;
+    b.textContent = p.label; b.title = 'Pick, then tap a counter to place it';
+    b.style.order = 61 + 2 * i; if (i === PRESETS.length - 1) b.classList.add('lastItem');
+    list.appendChild(b);
+  });
+  list.appendChild(opts);
+  document.querySelector('.toolStack').appendChild(list);
+  function fieldRow(id, label, v) { return '<label class="coF"><span>' + label + '</span><input id="' + id + '" inputmode="decimal" autocomplete="off" value="' + fmtIn(v) + '"></label>'; }
+  function renderOpts() {
+    var z = sizes[cur], i = PRESETS.findIndex(function (p) { return p.key === cur; }), sink = SINKS[presetOf(cur).type];
+    opts.style.order = 62 + 2 * i;
+    list.classList.toggle('lastOpen', i === PRESETS.length - 1);
+    opts.innerHTML = '<div class="coSeg" role="group" aria-label="Shape">' + [['rect', 'Rectangle'], ['oval', 'Oval'], ['round', 'Round']].map(function (sh) {
+        return '<button type="button" data-cshape="' + sh[0] + '" class="' + (z.shape === sh[0] ? 'on' : '') + '">' + sh[1] + '</button>'; }).join('') + '</div>'
+      + (z.shape === 'round' ? fieldRow('cutW', 'Diameter', z.w) : fieldRow('cutW', 'Width', z.w) + fieldRow('cutD', 'Length', z.d))
+      + (z.shape === 'rect' ? fieldRow('cutR', 'Radius', z.r || 0) : '')
+      + (sink ? fieldRow('cutB', 'Depth', z.basin || 0) : '');
+    list.querySelectorAll('button[data-cut]').forEach(function (b) { b.classList.toggle('on', b.dataset.cut === cur); });
+  }
+  list.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.cut) { cur = b.dataset.cut; if (S.tool !== 'cutout') $('tCutout').click(); renderOpts(); return; }
+    if (b.dataset.cshape) { sizes[cur].shape = b.dataset.cshape; renderOpts(); }
+  });
+  opts.addEventListener('input', function (e) {
+    var v = parseLen(e.target.value), z = sizes[cur]; if (!isFinite(v) || v < 0) return;
+    if (e.target.id === 'cutW') z.w = Math.max(0.25, v);
+    if (e.target.id === 'cutD') z.d = Math.max(0.25, v);
+    if (e.target.id === 'cutR') z.r = v;
+    if (e.target.id === 'cutB') z.basin = v;
+  });
+  opts.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter') e.target.blur(); });
+  renderOpts();
+  var prevSyncCut = syncToolUI;
+  syncToolUI = function () { prevSyncCut.apply(this, arguments); list.classList.toggle('show', S.tool === 'cutout'); };
+  syncToolUI();
+
   if (typeof HINTS === 'object') HINTS.cutout = 'Tap inside a piece to add a sink, cooktop or outlet. Tap a cutout to edit it; drag to move (it snaps to centrelines).';
 
   // Older cutouts: give them a size, and turn them to follow their run.
@@ -412,6 +466,8 @@
   }
   window.DSC_CUTOUTS = {
     presets: PRESETS,
+    /** Cutouts list: which one is picked, and pick one */
+    picked: function () { return cur; }, pick: function (k) { if (presetOf(k)) { cur = k; renderOpts(); } },
     /** Piece panel: open the add picker for this piece (lands in its middle). */
     add: function (pc) { openAdd(pc, middleOf(pc)); draw(); },
     /** Piece panel: open the editor for one of its cutouts. */
