@@ -1716,13 +1716,10 @@ cv.addEventListener("pointerup", ()=>{
   if(drag && drag.pan){ drag=null; cv.style.cursor=""; draw(); return; }
   if(drag && drag.rotate){ drag=null; refresh(); return; }
   if(drag && drag.resize){
-    // NOT recentering here on purpose: growing one face's width (the live
-    // preview during the drag already shows just that one face moving) used
-    // to snap back to a centered path on release. For a leg with neighbours
-    // on both sides, that recentering translates its shared corner points —
-    // which changes the bend angle to whatever's next to it, as a pure side
-    // effect of a width change. Leaving the path where it already is keeps
-    // the release matching what the drag just showed, and angles untouched.
+    // put each leg's line (and its corner badge) back in the middle of the new width. The
+    // outline and every angle stay exactly as the drag left them (recenterLegs refuses otherwise)
+    const pc=S.pieces.find(p=>p.id===drag.pieceId);
+    if(pc) recenterLegs(pc);
     drag=null;
     refresh(); return;
   }
@@ -3499,22 +3496,34 @@ function setCornerAngle(pc, j, deg, orig, flip, anchor){
    to each leg — which is along its neighbours' own direction — so every offset
    line lands in exactly the same place and the drawn shape does not budge. */
 function recenterLegs(pc){
-  if(!pc.path || pc.path.length<2) return;
-  const u=unitDirs(pc.path), h=pieceHalves(pc);
-  const path=pc.path.map(p=>({x:p.x,y:p.y}));
-  for(let j=0;j<u.length;j++){
-    const off=(h.hA[j]-h.hB[j])/2;
-    if(Math.abs(off) < 1e-9) continue;
-    const nm={x:-u[j].y*pc.side, y:u[j].x*pc.side};
-    path[j].x   += nm.x*off; path[j].y   += nm.y*off;
-    path[j+1].x += nm.x*off; path[j+1].y += nm.y*off;
-    const w=h.hA[j]+h.hB[j];
-    h.hA[j]=w/2; h.hB[j]=w/2;
-  }
-  const run=buildRun(path, null, h, pc.side);
-  if(!run || !run.ok) return;          // leave it alone if anything looks off
-  pc.path=path;
-  applyRun(pc, run);
+  if(!pc.path || pc.path.length<2) return false;
+  const u=unitDirs(pc.path), h=pieceHalves(pc), n=u.length;
+  const off=u.map((_,j)=>(h.hA[j]-h.hB[j])/2);
+  if(off.every(o=>Math.abs(o)<1e-9)) return false;
+  // each leg's centre line, slid to the middle of its own width
+  const lines=u.map((d,j)=>{ const nm={x:-d.y*pc.side, y:d.x*pc.side};
+    return {p:{x:pc.path[j].x+nm.x*off[j], y:pc.path[j].y+nm.y*off[j]}, d}; });
+  // the new corner is where the two neighbouring centre lines meet, so any bend angle keeps
+  // exactly the same outline (the old one-leg-at-a-time shift only held for square corners)
+  const meet=(A,B)=>{ const den=A.d.x*B.d.y-A.d.y*B.d.x;
+    if(Math.abs(den)<1e-9) return null;
+    const t=((B.p.x-A.p.x)*B.d.y-(B.p.y-A.p.y)*B.d.x)/den;
+    return {x:A.p.x+A.d.x*t, y:A.p.y+A.d.y*t}; };
+  const path=[{x:lines[0].p.x, y:lines[0].p.y}];
+  for(let k=1;k<n;k++){ const m=meet(lines[k-1], lines[k]); if(!m) return false; path.push(m); }
+  const e=pc.path[n], nmE={x:-u[n-1].y*pc.side, y:u[n-1].x*pc.side};
+  path.push({x:e.x+nmE.x*off[n-1], y:e.y+nmE.y*off[n-1]});
+  const hh={hA:h.hA.map((a,j)=>(a+h.hB[j])/2), hB:h.hA.map((a,j)=>(a+h.hB[j])/2)};
+  const run=buildRun(path, null, hh, pc.side);
+  if(!run || !run.ok) return false;          // leave it alone if anything looks off
+  // only take it if the counter itself doesn't move at all
+  const before={pts:pc.pts, legOf:pc.legOf, edged:pc.edged, path:pc.path, side:pc.side,
+                widths:pc.widths, hA:pc.hA, hB:pc.hB};
+  pc.path=path; applyRun(pc, run);
+  const same = pc.pts.length===before.pts.length &&
+    pc.pts.every((q,i)=>Math.hypot(q.x-before.pts[i].x, q.y-before.pts[i].y) < 0.01);
+  if(!same){ Object.assign(pc, before); return false; }
+  return true;
 }
 
 /* Rebuild a piece from a path + half-widths, rejecting anything invalid. */
