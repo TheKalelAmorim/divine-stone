@@ -1508,7 +1508,7 @@ cv.addEventListener("pointerdown", e=>{
   else {
     const m=magnetPoint(w);
     const s0={x:snap(m.x), y:snap(m.y)};
-    drag={rect:true, axis:null, side:null, path:[s0], cur:s0};
+    drag={rect:true, axis:null, axes:[], side:null, path:[s0], cur:s0};
   }
 });
 cv.addEventListener("pointermove", e=>{
@@ -1649,6 +1649,19 @@ cv.addEventListener("pointermove", e=>{
       if(Math.hypot(ax,ay) >= SNAP*2) drag.axis = snapDir(ax, ay, 90);
     }
 
+    // Backing up over a corner made in this drag takes it off again, silently: once the
+    // cursor is less than COLLAPSE along the leg after it (back at the corner, or past it),
+    // the corner goes and the previous leg's direction comes back. As many as you like; the
+    // start of the run is never undone.
+    while(drag.axis && drag.path.length>=2 && alongPerp(last, drag.cur, drag.axis).along < COLLAPSE){
+      drag.path.pop();
+      drag.axis = drag.axes.pop() || drag.axis;
+      last = drag.path[drag.path.length-1];
+    }
+    if(drag.path.length===1 && drag.side!=null){   // straight again: the next turn may go either way
+      drag.side=null; drag.lastValid=null; drag.lastPath=null;
+    }
+
     // A perpendicular move past TURN locks the current leg and starts a new one.
     // Repeats indefinitely, so U and Z shapes come out of one continuous drag.
     if(drag.axis){
@@ -1659,6 +1672,7 @@ cv.addEventListener("pointermove", e=>{
         // ignore a "turn" that just continues in the same direction
         if(nd && Math.abs(nd.x*drag.axis.x + nd.y*drag.axis.y) < 0.999){
           drag.path.push(corner);
+          drag.axes.push(drag.axis);
           drag.axis = nd;
           last = drag.path[drag.path.length-1];
         }
@@ -2436,9 +2450,10 @@ function applyResize(pc, d, w){
   const cur={x:snap(w.x), y:snap(w.y)};
   let last=ch.pts[ch.pts.length-1];
 
-  // cursor came back onto a pivot -> take it off again, so the chain unwinds
+  // cursor backed up over a pivot (less than COLLAPSE along the leg after it) -> take it off
+  // again, so the chain unwinds; same rule as drawing a new run
   while(ch.pts.length>=2 &&
-        Math.hypot(cur.x-last.x, cur.y-last.y) < COLLAPSE){
+        alongPerp(last, cur, ch.dirs[ch.dirs.length-1]).along < COLLAPSE){
     ch.pts.pop(); ch.dirs.pop();
     last = ch.pts[ch.pts.length-1];
   }
