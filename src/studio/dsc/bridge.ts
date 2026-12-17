@@ -8,7 +8,6 @@
 //   runtime/chrome.js       labels, details sheet, view controls, undo link   (after the tool)
 //   runtime/legacy.js       makes old rectangle pieces resizable
 //   runtime/gestures.js     keeps pan/zoom separate from drawing
-//   runtime/piecePanel.js   the selected piece: name, cutouts, backsplash / waterfall, delete
 //   runtime/contextMenu.js  right-click a piece (any drawing tool): Delete piece
 //   runtime/cutouts.js      sinks/cooktops/outlets: presets, shapes, centrelines, snapping
 //   runtime/curves.js       Curves tool: corner radii (inside + outside) and arched edges
@@ -24,7 +23,6 @@ import lodJs from './runtime/lod.js?raw';
 import chromeJs from './runtime/chrome.js?raw';
 import legacyJs from './runtime/legacy.js?raw';
 import gesturesJs from './runtime/gestures.js?raw';
-import piecePanelJs from './runtime/piecePanel.js?raw';
 import contextMenuJs from './runtime/contextMenu.js?raw';
 import cutoutsJs from './runtime/cutouts.js?raw';
 import curvesJs from './runtime/curves.js?raw';
@@ -127,7 +125,7 @@ const script = (js: string) => `<script>${js.replace(/<\/script/gi, '<\\/script'
 const HEAD = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">'
   + `<style>${themeCss}\n${layoutCss}</style>`;
 // Each runs in order after the tool; one failing must not take down the others.
-const AFTER = [chromeJs, legacyJs, gesturesJs, cutoutsJs, curvesJs, toolbarJs, dockJs, piecePanelJs, contextMenuJs, layoutGeomJs, layoutModelJs, layoutViewJs, layoutSquarerJs, layoutSeamJs]
+const AFTER = [chromeJs, legacyJs, gesturesJs, cutoutsJs, curvesJs, toolbarJs, dockJs, contextMenuJs, layoutGeomJs, layoutModelJs, layoutViewJs, layoutSquarerJs, layoutSeamJs]
   .map(js => script(`try{${js}}catch(e){console.error("DSC module failed", e)}`)).join('');
 
 /** The full document for one job's iframe. */

@@ -9,9 +9,9 @@
 //   Cutouts    (tap inside a counter: 'cutout')
 //
 // Rotate and Delete are on the right-click menu of a piece (contextMenu.js).
-// The piece panel (piecePanel.js) can still add a backsplash / waterfall to one piece:
-// DSC_TOOLBAR.attach(role, pieceId) waits for the edge tap, then comes back to Counters with that
-// piece selected. From the Verticals phase you stay in Verticals to add more.
+// There is no floating piece box: clicking a piece in Counters just selects it. DSC_TOOLBAR.attach
+// (role, pieceId) is kept for a caller that adds one vertical and returns to that piece; the
+// Verticals phase stays in Verticals to add more.
 //
 // Hidden but still in the page (bring one back by un-hiding it here): Fillet, Offset, the Rotate
 // tool, Parallel, Align, Straighten, the units toggle, Run/Poly, Draw by hand, bump Edit and every

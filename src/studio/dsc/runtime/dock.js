@@ -54,7 +54,7 @@
   }
   function thaw() { if (!frozen) return; frozen = false; cv.style.height = ''; resize(); }
   var anim = 0;
-  function full() { var pp = $('piecePanel'); return Math.max(tools.offsetHeight, pp ? pp.offsetHeight : 0); }   // the tools' (or piece panel's) natural height
+  function full() { return tools.offsetHeight; }   // the tools' natural height
   /** Animate the drawer open or shut, from its current (or given) height. */
   function slide(open, fromH, ms) {
     if (!phone.matches) { setMin(!open); return; }
