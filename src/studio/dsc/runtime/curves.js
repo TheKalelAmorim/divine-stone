@@ -552,49 +552,59 @@ window.DSC_CURVES = (function () {
   function pos(e) { var r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
   function busy() { return window.DSC_GESTURE && DSC_GESTURE.busy(); }
   function mine(e) { return S.tool === 'curve' && e.target === cv; }
+  // Two steps, like Verticals: 1) click (tap) a corner / edge: the dotted preview appears there and
+  // stays — nothing follows the mouse. 2) Click it again: it's cut in. Clicking another corner / edge
+  // moves the preview; empty space or Escape clears it. For an arch, which side of the edge the first
+  // click lands on picks out / in; clicking the other side flips it. The X on a placed curve (hover,
+  // or tap it) still removes it, and its right-click menu still edits it.
+  function samePlace(t, p) {
+    if (!t || !p || t.pc !== p.pc || t.i !== p.i) return false;
+    return p.kind !== 'arch' || (t.inside ? -1 : 1) === (p.h < 0 ? -1 : 1);
+  }
+  function nearPreview(scr, p, touch) {
+    if (!p || !p.pts) return false;
+    var tol = touch ? 22 : 12, s = p.pts.map(toScreen);
+    for (var k = 0; k + 1 < s.length; k++) if (segDist(scr, s[k], s[k + 1]) < tol) return true;
+    return false;
+  }
+  window.DSC_PREVIEW_HIT = window.DSC_PREVIEW_HIT || [];   // gestures.js: a tap on the pinned preview isn't a double-tap zoom
+  DSC_PREVIEW_HIT.push(function (scr) { return S.tool === 'curve' && !!pv && (samePlace(target(toWorld(scr), 'touch'), pv) || nearPreview(scr, pv, true)); });
   stage.addEventListener('pointerdown', function (e) {
     if (!mine(e)) return;
     e.stopPropagation();               // never reaches the drawing tool (it would draw / move)
-    if (busy() || e.button !== 0) { pv = null; act = null; draw(); return; }
-    var w0 = toWorld(pos(e)), mk = (e.pointerType === 'mouse' && hoverMk) || markerAt(w0, e.pointerType);
+    if (busy() || e.button !== 0) { act = null; return; }
+    var scr = pos(e), w0 = toWorld(scr), touch = e.pointerType !== 'mouse';
+    var mk = (!touch && hoverMk) || markerAt(w0, e.pointerType);
     if (mk) { hoverMk = null; if (editing) closeEdit(); removeCurve(mk); return; }   // the X (or a tap on it) removes that curve
     if (editing) closeEdit();
     var t = target(w0, e.pointerType);
-    if (!t) { if (e.pointerType !== 'mouse') { pv = null; draw(); } return; }   // empty: gestures.js pans
-    act = { id: e.pointerId, type: e.pointerType };
-    try { cv.setPointerCapture(e.pointerId); } catch (_) {}
-    pv = makePreview(t); draw();
+    if (pv && (samePlace(t, pv) || nearPreview(scr, pv, touch))) {   // 2nd click: cut it in (one that doesn't fit stays, with its reason)
+      if (pv.error) { flashHint(pv.error); return; }
+      var p = pv; pv = null; commit(p); draw(); return;
+    }
+    pv = t ? makePreview(t) : null;    // 1st click: pin the preview (empty space clears it; a finger then pans)
+    cv.style.cursor = pv ? 'pointer' : '';
+    draw();
   }, true);
   stage.addEventListener('pointermove', function (e) {
-    if (S.tool !== 'curve' || (e.target !== cv && !(act && act.id === e.pointerId))) return;
+    if (S.tool !== 'curve' || e.target !== cv) return;
     e.stopPropagation();
-    if (busy()) { if (pv || act) { pv = null; act = null; draw(); } return; }
-    if (act && act.id !== e.pointerId) return;
-    if (!act && e.pointerType !== 'mouse') return;
-    if (!act) {                                       // hovering near a radius: show its X, no new-curve preview
-      var hm = curveAt(pos(e)), had = hoverMk;
-      hoverMk = hm;
-      if (hm) { pv = null; cv.style.cursor = 'pointer'; draw(); return; }
-      if (had) { cv.style.cursor = ''; draw(); }
-    }
-    var t = target(toWorld(pos(e)), e.pointerType);   // slide (finger) or hover (mouse)
-    var np = makePreview(t);
-    if (!np && !pv) return;
-    pv = np; cv.style.cursor = pv ? 'pointer' : ''; draw();
+    if (busy() || e.pointerType !== 'mouse') return;
+    var hm = curveAt(pos(e)), had = hoverMk;          // hovering near a placed curve: show its X
+    hoverMk = hm;
+    if (hm) { cv.style.cursor = 'pointer'; draw(); return; }
+    if (had) draw();
+    var w = toWorld(pos(e));
+    cv.style.cursor = (pv && nearPreview(pos(e), pv, false)) || target(w, e.pointerType) ? 'pointer' : '';
   }, true);
   function end(e) {
     if (S.tool !== 'curve') return;
-    if (act && act.id === e.pointerId) {
-      e.stopPropagation(); act = null;
-      if (e.type === 'pointerup' && !busy()) { var p = pv; pv = e.pointerType === 'mouse' ? pv : null; commit(p); if (e.pointerType === 'mouse') pv = null; }
-      else pv = null;
-      draw(); return;
-    }
     if (e.target === cv) e.stopPropagation();
   }
   stage.addEventListener('pointerup', end, true);
   stage.addEventListener('pointercancel', end, true);
-  stage.addEventListener('pointerleave', function (e) { if (S.tool === 'curve' && e.pointerType === 'mouse' && !act && (pv || hoverMk)) { pv = null; hoverMk = null; draw(); } }, true);
+  stage.addEventListener('pointerleave', function (e) { if (S.tool === 'curve' && e.pointerType === 'mouse' && hoverMk) { hoverMk = null; draw(); } }, true);
+  window.addEventListener('keydown', function (e) { if (e.key === 'Escape' && S.tool === 'curve' && pv) { pv = null; draw(); } });
 
   return {
     applyArches: applyArches,
@@ -604,6 +614,8 @@ window.DSC_CURVES = (function () {
     /** Right-click support (contextMenu.js): the radius near a screen point, and changing it. */
     curveAt: curveAt, radiusAt: curveAt, setRadius: setRadius, setDiag: setDiag, setArch: setArch, removeCurve: removeCurve, removeRadius: removeRadius,
     corners: corners, archEdge: archEdge,
+    /** the pinned preview, if any (tests) */
+    preview: function () { return pv; },
     /** 'corner' (radius) | 'arch' | 'diag' — the Details list picks it */
     setMode: function (m) { S.curveMode = m; pv = null; if (editing) closeEdit(); syncToolUI(); draw(); },
   };

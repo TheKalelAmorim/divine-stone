@@ -326,13 +326,13 @@
     var r = cv.getBoundingClientRect();
     S.miterPreview = findMiterTarget(toWorld({ x: e.clientX - r.left, y: e.clientY - r.top }));
   }, true);
-  // ---------- two-step placing (Waterfall, for now) ----------
+  // ---------- two-step placing (Waterfall, Backsplash; Bumps below; Radius / Arches / Diagonals in curves.js) ----------
   // Nothing follows the mouse. 1) Click near a counter edge: the preview appears there and stays.
   // 2) Click the preview: the piece is placed (and selected). Clicking another edge moves the
   // preview; clicking empty space clears it. Without leaving Verticals, a placed piece of this
   // role can be resized: drag any of its edges (its height or its length), or tap its dimension
   // boxes to type a size, as in Counters.
-  var TWO_STEP = { waterfall: true };
+  var TWO_STEP = { waterfall: true, backsplash: true };
   function twoStep() { return S.tool === 'edge' && S.edgeMode === 'mitered' && !!S.attachRole && !!TWO_STEP[S.attachRole]; }
   function placedEdgeAt(scr, touch) {             // an edge of a placed piece of this role (drag to resize)
     var w = toWorld(scr), best = null, bd = (touch ? 22 : 10) / S.zoom;
@@ -366,8 +366,13 @@
   stageEl.addEventListener('pointerdown', function (e) {
     if (!twoStep() || e.target !== cv || e.button !== 0 || S.spaceDown) return;
     var scr = scrOf(e), w = toWorld(scr), touch = e.pointerType !== 'mouse';
+    if (onPreview(w, touch)) {                       // 2nd click, on the preview: place it (before any dimension box under it)
+      e.stopPropagation(); e.preventDefault();
+      var tp = S.miterPreview, host = S.pieces.find(function (p) { return p.id === tp.pieceId; });
+      if (host) doMiter(host, tp.edge);
+      return;
+    }
     if (S.labels.some(function (b) { return scr.x >= b.x && scr.x <= b.x + b.w && scr.y >= b.y && scr.y <= b.y + b.h; })) return;   // a dimension box: its editor
-    if (onPreview(w, touch)) return;                 // 2nd click, on the preview: the drawing places it (doMiter)
     e.stopPropagation(); e.preventDefault();
     if (typeof dimCtx !== 'undefined' && dimCtx) closeDimEditor();
     var hv = placedEdgeAt(scr, touch);
@@ -394,6 +399,56 @@
   }, true);
   window.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && twoStep() && S.miterPreview) { S.miterPreview = null; draw(); }
+  });
+
+  // Bumps, the same way: 1) click near an edge: the bump preview appears there and stays (inside
+  // the piece it notches in, outside it bumps out). 2) Click on it: placed. Another spot moves it,
+  // empty space or Escape clears it. Hovering a placed bump still shows its X; its gap boxes and
+  // right-click menu work as before.
+  function bumpTwoStep() { return S.tool === 'bump' && S.bumpMode === 'bump' && !S.bumpEdit; }
+  function onBumpPreview(t) {                      // is target t on the pinned bump preview?
+    var p = S.bumpPreview; if (!p || !t) return false;
+    if (t.pieceId !== p.pieceId || t.leg !== p.leg || t.face !== p.face || !!t.inside !== !!p.inside) return false;
+    var len = parseLen($('bumpLength').value) || 30;
+    return Math.abs(t.t * t.L - p.t * p.L) <= Math.min(len, p.L) / 2 + 2;
+  }
+  stageEl.addEventListener('pointerdown', function (e) {
+    if (!bumpTwoStep() || e.target !== cv || e.button !== 0 || S.spaceDown) return;
+    var scr = scrOf(e), w = toWorld(scr);
+    var inBox = function (b) { return scr.x >= b.x && scr.x <= b.x + b.w && scr.y >= b.y && scr.y <= b.y + b.h; };
+    if (S.labels.some(inBox) || (S.gapGhosts || []).some(inBox) || S.bumpLabels.some(inBox) || S.bumpHover) return;   // gap box / a bump's X: as before
+    var t = findBumpTarget(w);
+    if (onBumpPreview(t)) { placingBump = true; return; }   // 2nd click, on the preview: the drawing places it
+    e.stopPropagation(); e.preventDefault();
+    if (typeof dimCtx !== 'undefined' && dimCtx) closeDimEditor();
+    S.bumpPreview = t;                               // 1st click: pin the preview there (or clear it)
+    draw();
+  }, true);
+  window.DSC_PREVIEW_HIT = window.DSC_PREVIEW_HIT || [];   // gestures.js: a tap on a pinned preview isn't a double-tap zoom
+  DSC_PREVIEW_HIT.push(function (scr) { return twoStep() && onPreview(toWorld(scr), true); });
+  DSC_PREVIEW_HIT.push(function (scr) { return bumpTwoStep() && onBumpPreview(findBumpTarget(toWorld(scr))); });
+  var pinnedBump, placingBump = false;
+  stageEl.addEventListener('pointerdown', function () {   // after the drawing placed it: nothing pinned now
+    if (!placingBump) return;
+    placingBump = false; S.bumpPreview = null; pinnedBump = null; draw();
+  });
+  stageEl.addEventListener('pointermove', function (e) {
+    if (!bumpTwoStep() || drag || e.target !== cv) return;
+    pinnedBump = S.bumpPreview;                      // the drawing's hover moves it; put it back after
+  }, true);
+  stageEl.addEventListener('pointermove', function (e) {
+    if (!bumpTwoStep() || drag || e.target !== cv) return;
+    var moved = S.bumpPreview !== pinnedBump;
+    S.bumpPreview = pinnedBump || null;
+    if (!S.bumpHover && e.pointerType === 'mouse') {
+      var t = findBumpTarget(toWorld(scrOf(e)));
+      cv.style.cursor = t ? 'pointer' : '';
+    }
+    if (moved) draw();
+  });
+  stageEl.addEventListener('pointerleave', function () { if (bumpTwoStep() && pinnedBump !== undefined) { S.bumpPreview = pinnedBump || null; draw(); } });
+  window.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && bumpTwoStep() && S.bumpPreview) { S.bumpPreview = null; pinnedBump = null; draw(); }
   });
 
   /** Run f with the miter height set to the role's height (the preview's size and its label). */

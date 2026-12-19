@@ -72,7 +72,8 @@
       // second tap of a double-tap: hold and drag to zoom (not while drawing a polygon,
       // where a double-tap finishes the shape, nor while typing a dimension)
       var poly = S.tool === 'rect' && S.drawMode === 'poly';
-      if (lastTap && !poly && !dimCtx && Date.now() - lastTap.t < DTAP_MS && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < DTAP_PX) {
+      var onPin = (window.DSC_PREVIEW_HIT || []).some(function (fn) { try { return fn(p); } catch (_) { return false; } });   // a 2nd tap placing a pinned preview
+      if (lastTap && !poly && !dimCtx && !onPin && Date.now() - lastTap.t < DTAP_MS && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < DTAP_PX) {
         lastTap = null; mode = 'dzoom'; dz = { id: e.pointerId, anchor: p, ly: p.y }; down = null;
         e.preventDefault(); swallow(e); return;
       }
