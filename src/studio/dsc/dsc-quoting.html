@@ -3672,9 +3672,33 @@ function setCornerAngle(pc, j, deg, orig, flip, anchor){
     return {x:p.x + dx*cos - dy*sin, y:p.y + dx*sin + dy*cos};
   });
 
-  // 2. put the outside edges back to the length they had (skipped entirely
-  // for "center", which leaves the pure rotation above as the whole result)
+  // 2. "outside" / "inside": turn everything downstream about that corner of the outline
+  // itself (where the two legs' faces meet), so it stays exactly put whatever each leg's
+  // width — the mitre math below only holds when both legs are the same width. The path
+  // corner is then where the incoming centre line meets the turned outgoing one.
+  let pinned=false;
   if(anchor!=="center"){
+    const outF=outerFaceAt(P, j, orig.side), face = anchor==="inside" ? (outF==="hA" ? "hB" : "hA") : outF;
+    const fl=k=>{ const a=P[k], c=P[k+1], L=edgeLen(a,c)||1, d={x:(c.x-a.x)/L, y:(c.y-a.y)/L};
+      const nm={x:-d.y*orig.side, y:d.x*orig.side}, o=(face==="hA" ? 1 : -1)*orig[face][k];
+      return {p:{x:a.x+nm.x*o, y:a.y+nm.y*o}, d}; };
+    const meet=(A,B)=>{ const den=A.d.x*B.d.y-A.d.y*B.d.x; if(Math.abs(den)<1e-6) return null;
+      const s=((B.p.x-A.p.x)*B.d.y-(B.p.y-A.p.y)*B.d.x)/den; return {x:A.p.x+A.d.x*s, y:A.p.y+A.d.y*s}; };
+    const Q=meet(fl(j-1), fl(j));
+    if(Q){
+      const rot=P.map((q,k)=>{
+        if(k<=j) return {x:q.x, y:q.y};
+        const dx=q.x-Q.x, dy=q.y-Q.y;
+        return {x:Q.x + dx*cos - dy*sin, y:Q.y + dx*sin + dy*cos};
+      });
+      const inL={p:P[j-1], d:{x:Math.cos(t.inA), y:Math.sin(t.inA)}};
+      const pj=meet(inL, {p:rot[j+1], d:dir});
+      if(pj){ rot[j]=pj; path=rot; pinned=true; }
+    }
+  }
+  // (fallback, e.g. a straight corner: put the outside edges back to the length they had;
+  // skipped entirely for "center", which leaves the pure rotation above as the whole result)
+  if(anchor!=="center" && !pinned){
     const face=outerFaceAt(path, j, orig.side);
     const hOutPrev=orig[outerFaceAt(P, j, orig.side)];
     const hOut=orig[face];
