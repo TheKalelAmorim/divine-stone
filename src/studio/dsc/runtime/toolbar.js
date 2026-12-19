@@ -308,7 +308,7 @@
     }
     refresh();
     if (returnTo != null) backToPiece();                // from the piece panel: back to that piece
-    else { S.miterPreview = null; syncToolUI(); draw(); }   // Verticals phase: ready for the next edge
+    else { S.miterPreview = null; if (TWO_STEP[role]) S.sel = np.id; syncToolUI(); draw(); }   // Verticals phase: ready for the next edge
   };
   // the preview shows a backsplash in blue (a waterfall keeps the miter purple)
   var prevPreview = drawMiterPreview;
@@ -322,10 +322,80 @@
   drawMiterPreview = function () { return S.attachRole === 'waterfall' ? withHeight(prevPreview2, this, arguments) : prevPreview2.apply(this, arguments); };
   // A finger has no hover, so on a tap pick the edge under it first (Mitered used to need a hover)
   document.getElementById('stage').addEventListener('pointerdown', function (e) {
-    if (S.tool !== 'edge' || S.edgeMode !== 'mitered' || (e.pointerType === 'mouse' && S.miterPreview)) return;
+    if (S.tool !== 'edge' || S.edgeMode !== 'mitered' || twoStep() || (e.pointerType === 'mouse' && S.miterPreview)) return;
     var r = cv.getBoundingClientRect();
     S.miterPreview = findMiterTarget(toWorld({ x: e.clientX - r.left, y: e.clientY - r.top }));
   }, true);
+  // ---------- two-step placing (Waterfall, for now) ----------
+  // Nothing follows the mouse. 1) Click near a counter edge: the preview appears there and stays.
+  // 2) Click the preview: the piece is placed (and selected). Clicking another edge moves the
+  // preview; clicking empty space clears it. Without leaving Verticals, a placed piece of this
+  // role can be resized: drag any of its edges (its height or its length), or tap its dimension
+  // boxes to type a size, as in Counters.
+  var TWO_STEP = { waterfall: true };
+  function twoStep() { return S.tool === 'edge' && S.edgeMode === 'mitered' && !!S.attachRole && !!TWO_STEP[S.attachRole]; }
+  function placedEdgeAt(scr, touch) {             // an edge of a placed piece of this role (drag to resize)
+    var w = toWorld(scr), best = null, bd = (touch ? 22 : 10) / S.zoom;
+    S.pieces.forEach(function (pc) {
+      if (pc.role !== S.attachRole || !pc.legOf || !pc.path) return;
+      for (var i = 0; i < pc.pts.length; i++) {
+        if (typeof pc.legOf[i] !== 'number') continue;
+        var d = distToSeg(w, pc.pts[i], pc.pts[(i + 1) % pc.pts.length]);
+        if (d < bd) { bd = d; best = { pieceId: pc.id, edge: i }; }
+      }
+    });
+    return best;
+  }
+  function previewRect() {
+    var t = S.miterPreview, pc = t && S.pieces.find(function (p) { return p.id === t.pieceId; });
+    var h = roleDepth[S.attachRole];
+    return pc && h > 0 ? miterRectFor(pc, t.edge, h) : null;
+  }
+  function onPreview(w, touch) {
+    var r = previewRect(); if (!r) return false;
+    if (pointIn(w, r)) return true;
+    var pad = (touch ? 14 : 6) / S.zoom;
+    return r.some(function (p, i) { return distToSeg(w, p, r[(i + 1) % r.length]) < pad; });
+  }
+  function rolePieceAt(w) {
+    for (var i = S.pieces.length - 1; i >= 0; i--) { var pc = S.pieces[i]; if (pc.role === S.attachRole && pointIn(w, pc.pts)) return pc; }
+    return null;
+  }
+  function scrOf(e) { var r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+  var stageEl = document.getElementById('stage');
+  stageEl.addEventListener('pointerdown', function (e) {
+    if (!twoStep() || e.target !== cv || e.button !== 0 || S.spaceDown) return;
+    var scr = scrOf(e), w = toWorld(scr), touch = e.pointerType !== 'mouse';
+    if (S.labels.some(function (b) { return scr.x >= b.x && scr.x <= b.x + b.w && scr.y >= b.y && scr.y <= b.y + b.h; })) return;   // a dimension box: its editor
+    if (onPreview(w, touch)) return;                 // 2nd click, on the preview: the drawing places it (doMiter)
+    e.stopPropagation(); e.preventDefault();
+    if (typeof dimCtx !== 'undefined' && dimCtx) closeDimEditor();
+    var hv = placedEdgeAt(scr, touch);
+    if (hv) {                                        // drag a placed piece's edge: resize it, as in Counters
+      var pc = S.pieces.find(function (p) { return p.id === hv.pieceId; }), h = pieceHalves(pc);
+      grab(e); S.sel = pc.id; S.miterPreview = null; S.hover = null;
+      drag = { resize: true, pieceId: pc.id, edge: hv.edge, start: w, nm: edgeNormal(pc.pts, hv.edge),
+        orig: { path: pc.path.map(function (p) { return { x: p.x, y: p.y }; }), hA: h.hA, hB: h.hB, side: pc.side, legOf: pc.legOf.slice() } };
+      refresh(); return;
+    }
+    var own = rolePieceAt(w);
+    if (own) { S.sel = own.id; S.miterPreview = null; draw(); return; }   // a placed one: select it
+    S.miterPreview = findMiterTarget(w);             // 1st click: the preview appears on the nearest edge
+    draw();
+  }, true);
+  stageEl.addEventListener('pointermove', function (e) {
+    if (!twoStep() || drag || e.target !== cv) return;
+    e.stopPropagation();                             // the preview no longer follows the mouse
+    var scr = scrOf(e), w = toWorld(scr), hv = e.pointerType === 'mouse' ? placedEdgeAt(scr, false) : null;
+    var changed = (hv && hv.pieceId) !== (S.hover && S.hover.pieceId) || (hv && hv.edge) !== (S.hover && S.hover.edge);
+    S.hover = hv;
+    cv.style.cursor = hv ? 'move' : onPreview(w, false) || findMiterTarget(w) ? 'pointer' : '';
+    if (changed) draw();
+  }, true);
+  window.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && twoStep() && S.miterPreview) { S.miterPreview = null; draw(); }
+  });
+
   /** Run f with the miter height set to the role's height (the preview's size and its label). */
   function withHeight(f, self, args) {
     var mh = $('miterHeight'), keep = mh.value; mh.value = roleDepth[S.attachRole];
