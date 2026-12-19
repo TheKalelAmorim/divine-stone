@@ -124,6 +124,48 @@
     render();
   }
 
+  /** Where the dial goes: of a ring of spots around the corner (and just outside the piece on each
+   *  side), the one that covers the least of the piece, counting where the piece will be across the
+   *  whole range the corner can turn (so a swinging leg doesn't pass under it); other pieces count
+   *  a little. Ties go to the spot nearest the corner. Kept on screen. */
+  function placeDial(ctx, box, dr) {
+    var r = cv.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight, w = dr.width, h = dr.height;
+    var cx = r.left + box.cx, cy = r.top + box.cy, M = 4;
+    var clampX = function (x) { return Math.max(M, Math.min(x, W - w - M)); }, clampY = function (y) { return Math.max(M, Math.min(y, H - h - M)); };
+    var toPage = function (p) { var s = toScreen(p); return { x: r.left + s.x, y: r.top + s.y }; };
+    // the piece now, plus where it can swing to (weighted less), and the other pieces
+    var shapes = [], lim = ctx.lim || { min: ctx.start, max: ctx.start };
+    var pc = pieceById(ctx.pieceId);
+    if (pc) shapes.push({ pts: pc.pts.map(toPage), k: 3 });
+    [lim.min, (lim.min + ctx.start) / 2, (ctx.start + lim.max) / 2, lim.max].forEach(function (d) {
+      var p = shapeAt(ctx, d, anchor); if (p) shapes.push({ pts: p.map(toPage), k: 1 });
+    });
+    S.pieces.forEach(function (p) { if (p.id !== ctx.pieceId) shapes.push({ pts: p.pts.map(toPage), k: 0.4 }); });
+    var all = shapes.reduce(function (a, s) { return a.concat(s.pts); }, []);
+    var bb = all.reduce(function (b, p) { return { l: Math.min(b.l, p.x), r: Math.max(b.r, p.x), t: Math.min(b.t, p.y), b: Math.max(b.b, p.y) }; }, { l: cx, r: cx, t: cy, b: cy });
+    var G = 24, cands = [];
+    [40, 90, 150].forEach(function (d) {
+      for (var a = 0; a < 16; a++) {
+        var t = a * Math.PI / 8, px = cx + Math.cos(t) * (d + w / 2) - w / 2, py = cy + Math.sin(t) * (d + h / 2) - h / 2;
+        cands.push({ x: px, y: py });
+      }
+    });
+    cands.push({ x: bb.r + G, y: cy - h / 2 }, { x: bb.l - G - w, y: cy - h / 2 }, { x: cx - w / 2, y: bb.t - G - h }, { x: cx - w / 2, y: bb.b + G });
+    var best = null;
+    cands.forEach(function (c) {
+      var x = clampX(c.x), y = clampY(c.y), cover = 0;
+      for (var i = 0; i < 7; i++) for (var j = 0; j < 7; j++) {
+        var q = { x: x + w * (i + 0.5) / 7, y: y + h * (j + 0.5) / 7 };
+        shapes.forEach(function (s) { if (pointIn(q, s.pts)) cover += s.k; });
+      }
+      // the dial must not sit on the corner badge itself
+      if (cx > x - 18 && cx < x + w + 18 && cy > y - 18 && cy < y + h + 18) cover += 1000;
+      var dist = Math.hypot(x + w / 2 - cx, y + h / 2 - cy), score = cover * 1000 + dist;
+      if (!best || score < best.s) best = { x: x, y: y, s: score };
+    });
+    return best || { x: clampX(cx + 40), y: clampY(cy - h / 2) };
+  }
+
   openAngleEditor = function (box, pieceId, idx) {
     if (angleCtx) closeAngleEditor(false);
     var pc = pieceById(pieceId);
@@ -146,12 +188,9 @@
       + '<div class="pdRow" role="group" aria-label="Snap">' + MODES.map(function (m) { return '<button type="button" data-step="' + m[0] + '">' + m[1] + '</button>'; }).join('') + '</div>'
       + '<div class="pdRow" role="group" aria-label="Pivot"><button type="button" data-anchor="outside" title="Keep the outside corner where it is">Outside</button><button type="button" data-anchor="inside" title="Keep the inside corner where it is">Inside</button></div>';
     document.body.appendChild(dial);
-    // beside the corner, kept on screen
-    var r = cv.getBoundingClientRect(), dr = dial.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight;
-    var x = r.left + box.cx + 40, y = r.top + box.cy - dr.height / 2;
-    if (x + dr.width > W - 4) x = r.left + box.cx - 40 - dr.width;
-    dial.style.left = Math.max(4, Math.min(x, W - dr.width - 4)) + 'px';
-    dial.style.top = Math.max(4, Math.min(y, H - dr.height - 4)) + 'px';
+    // near the corner but off the piece, so the piece can be seen moving (placeDial)
+    var pos = placeDial(angleCtx, box, dial.getBoundingClientRect());
+    dial.style.left = pos.x + 'px'; dial.style.top = pos.y + 'px';
     render(); draw();
     dial.focus({ preventScroll: true });              // so Escape reaches the drawing (puts the angle back)
 
