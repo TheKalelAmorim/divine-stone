@@ -408,6 +408,23 @@
   // following the mouse). Hovering a placed bump still shows its X; its gap boxes and right-click
   // menu work as before.
   function bumpTwoStep() { return S.tool === 'bump' && S.bumpMode === 'bump' && !S.bumpEdit; }
+  // No bump on top of another: over an existing bump's stretch of the edge (or where the free
+  // stretch beside it is too short for this bump) there is no target, so no preview and no place.
+  var rawBumpTarget = findBumpTarget;
+  findBumpTarget = function (w) {
+    var t = rawBumpTarget.apply(this, arguments); if (!t) return t;
+    var pc = S.pieces.find(function (p) { return p.id === t.pieceId; }); if (!pc || !(pc.bumps || []).length) return t;
+    var at = t.t * t.L, gap = bumpFreeGap(pc, t.leg, t.face, t.L, at);
+    var half = bumpHalf(parseLen($('bumpLength').value) || 30, t.L);
+    var over = pc.bumps.some(function (b) {                 // inside an existing bump's own stretch
+      if (b.leg !== t.leg || b.face !== t.face) return false;
+      var h = bumpHalf(b.width, t.L), c = bumpCenterDist(b.t * t.L, 0, t.L, h);
+      return at > c - h && at < c + h;
+    });
+    if (over) return null;
+    if (at < gap.lo - 1e-6 || at > gap.hi + 1e-6 || gap.hi - gap.lo < 2 * half - 1e-6) return null;
+    return t;
+  };
   function onBumpPreview(t) {                      // is target t on the pinned bump preview?
     var p = S.bumpPreview; if (!p || !t) return false;
     if (t.pieceId !== p.pieceId || t.leg !== p.leg || t.face !== p.face || !!t.inside !== !!p.inside) return false;
