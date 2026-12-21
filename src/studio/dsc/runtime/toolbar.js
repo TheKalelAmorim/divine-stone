@@ -135,8 +135,10 @@
   if (eb && $('mEdgeFinished')) {
     eb.insertBefore($('mEdgeFinished'), eb.firstChild);
     profTray = el('div', { id: 'edgeProfiles', class: 'edgeProfiles', role: 'group', 'aria-label': 'Edge profile' });
+    // Retired profiles stay in EDGES (saved jobs store the list position) but aren't offered.
+    var RETIRED = { 'Custom': 1, 'Mitered 2"': 1, 'Demi Bullnose': 1, 'Cove': 1, 'DuPont': 1, 'Ritz Carlton': 1, 'Lamination': 1 };
     EDGES.forEach(function (m, k) {
-      if (m.name === 'Custom') return;
+      if (RETIRED[m.name]) return;
       var b = btn('prof' + k, m.name.split(' /')[0], m.name + ' edge'); b.dataset.prof = m.name; profTray.appendChild(b);
     });
     $('mEdgeFinished').insertAdjacentElement('afterend', profTray);
@@ -147,6 +149,9 @@
     if (!S.edgeProfile) S.edgeProfile = edgeProfileName('finished');   // starts on the job's default
     // the old job-wide Profile picker: the list above replaces it (it stays as the default for
     // edges marked finished before profiles were per edge)
+    if ($('edgeSel')) [].forEach.call($('edgeSel').options, function (o, k) {
+      if (RETIRED[o.textContent] && o.textContent !== 'Custom' && k !== $('edgeSel').selectedIndex) o.hidden = true;
+    });
     var oldProf = $('edgeSel') && $('edgeSel').closest('label'); if (oldProf) oldProf.classList.add('tbHidden');
     // Finished, Mitered, Appliance, Unfinished
     $('mEdgeFinished').insertAdjacentElement('afterend', $('mEdgeMitered'));
