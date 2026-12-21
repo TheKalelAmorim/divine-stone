@@ -167,6 +167,9 @@ window.DSC_CURVES = (function () {
   // ---------- preview ----------
   var pv = null;   // {kind:'corner'|'arch', pc, i, prev, pts (curve, world), apex, base, error}
   function makePreview(t) {
+    var p = makePreviewRaw(t); if (p) p.ptsRef = p.pc.pts; return p;
+  }
+  function makePreviewRaw(t) {
     if (!t) return null;
     var pc = t.pc;
     if (S.curveMode === 'diag') {   // Diagonals: clip an outside corner / fill an inside one
@@ -193,8 +196,14 @@ window.DSC_CURVES = (function () {
   }
   function drawPreview() {
     if (!pv) return;
+    // a pinned preview whose piece has changed since (resized, rebuilt, undone, deleted) is stale: drop it
+    if (S.pieces.indexOf(pv.pc) < 0 || pv.pc.pts !== pv.ptsRef) { pv = null; return; }
+    ctx.save();
+    try { drawPreviewIn(); } finally { ctx.restore(); }   // never leave the dash (or anything) switched on
+  }
+  function drawPreviewIn() {
     var col = pv.error ? '#DC2626' : '#059669';
-    ctx.save(); ctx.lineWidth = 2.5; ctx.strokeStyle = col; ctx.setLineDash([6, 5]);
+    ctx.lineWidth = 2.5; ctx.strokeStyle = col; ctx.setLineDash([6, 5]);
     if (pv.pts) { ctx.beginPath(); pv.pts.forEach(function (q, k) { var s = toScreen(q); k ? ctx.lineTo(s.x, s.y) : ctx.moveTo(s.x, s.y); }); ctx.stroke(); }
     var tag, at;
     if (pv.kind === 'arch') {
@@ -212,7 +221,6 @@ window.DSC_CURVES = (function () {
     var tw = ctx.measureText(tag).width + 14, x = Math.max(4, Math.min(cv.clientWidth - tw - 4, at.x - tw / 2)), y = Math.max(4, at.y - 34);
     ctx.fillStyle = pv.error ? '#7F1D1D' : '#0F172A'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, tw, 22, 11) : ctx.rect(x, y, tw, 22); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(tag, x + tw / 2, y + 11);
-    ctx.restore();
   }
   /** Rings on every corner a radius can go on (Corner radius mode). */
   function drawCorners() {
@@ -577,6 +585,7 @@ window.DSC_CURVES = (function () {
     var mk = (!touch && hoverMk) || markerAt(w0, e.pointerType);
     if (mk) { hoverMk = null; if (editing) closeEdit(); removeCurve(mk); return; }   // the X (or a tap on it) removes that curve
     if (editing) closeEdit();
+    if (pv && (S.pieces.indexOf(pv.pc) < 0 || pv.pc.pts !== pv.ptsRef)) pv = null;   // stale: its piece changed
     var t = target(w0, e.pointerType);
     if (pv && (samePlace(t, pv) || nearPreview(scr, pv, touch))) {   // 2nd click: cut it in (one that doesn't fit stays, with its reason)
       if (pv.error) { flashHint(pv.error); return; }

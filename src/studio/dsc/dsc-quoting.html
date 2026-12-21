@@ -947,6 +947,7 @@ function css(v){ return getComputedStyle(document.documentElement).getPropertyVa
 function draw(){
   const w = cv.clientWidth, h = cv.clientHeight;
   ctx.clearRect(0,0,w,h);
+  ctx.setLineDash([]); ctx.globalAlpha=1;   // every frame starts clean: a dash left on by a failed draw can't spread
   S.labels = [];
   S.pivots = [];
   S.cutoutLabels = [];

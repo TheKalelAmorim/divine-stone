@@ -534,6 +534,10 @@
   var TINT = { backsplash: 'rgba(59,130,246,.16)', waterfall: 'rgba(168,85,247,.16)' };
   var prevDraw = draw;
   draw = function () {
+    // a pinned preview whose piece (or edge) is gone — deleted, undone, rebuilt — is dropped
+    var has = function (id) { return S.pieces.find(function (p) { return p.id === id; }); };
+    if (S.miterPreview) { var mp = has(S.miterPreview.pieceId); if (!mp || S.miterPreview.edge >= mp.pts.length) S.miterPreview = null; }
+    if (S.bumpPreview && !has(S.bumpPreview.pieceId)) S.bumpPreview = null;
     prevDraw.apply(this, arguments);
     ctx.save();
     S.pieces.forEach(function (pc) {
