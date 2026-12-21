@@ -407,12 +407,43 @@
   // tap it to place it, tap elsewhere to move it. Empty space or Escape clears it (back to nothing
   // following the mouse). Hovering a placed bump still shows its X; its gap boxes and right-click
   // menu work as before.
+  // The live preview stays on the edge that was clicked (bumpLock): it glides along that edge only,
+  // however near another edge the cursor gets; which side of that edge the cursor is on still picks
+  // bump out / notch in. A click near that edge places it; near another edge moves the preview there;
+  // anywhere else clears it.
   function bumpTwoStep() { return S.tool === 'bump' && S.bumpMode === 'bump' && !S.bumpEdit; }
   // No bump on top of another: over an existing bump's stretch of the edge (or where the free
   // stretch beside it is too short for this bump) there is no target, so no preview and no place.
-  var rawBumpTarget = findBumpTarget;
+  var rawBumpTarget = findBumpTarget, bumpLock = null;
+  function bumpReach() { return Math.max(24, Math.max(0.5, parseLen($('bumpWidthIn').value) || 3) + 12); }   // as findBumpTarget
+  /** The target on the locked edge only: the cursor projected onto it (clamped to its ends). */
+  function lockedTarget(w) {
+    var k = bumpLock, pc = k && S.pieces.find(function (p) { return p.id === k.pieceId; }); if (!pc || !pc.path) return null;
+    var run = buildRun(pc.path, null, pieceHalves(pc), pc.side); if (!run || !run.pts) return null;
+    var n = run.legs;
+    for (var i = 0; i < run.pts.length; i++) {
+      var lo = run.legOf[i]; if (typeof lo !== 'number') continue;
+      var leg = lo < 0 ? -lo - 1 : lo, face = lo < 0 ? (i === n ? 'capEnd' : 'capStart') : (i < n ? 'A' : 'B');
+      if (leg !== k.leg || face !== k.face) continue;
+      var a = run.pts[i], b = run.pts[(i + 1) % run.pts.length];
+      if (lo >= 0) { var pa = pc.path[leg], pb = pc.path[leg + 1]; if ((b.x - a.x) * (pb.x - pa.x) + (b.y - a.y) * (pb.y - pa.y) < 0) { var tmp = a; a = b; b = tmp; } }
+      var L = edgeLen(a, b) || 1, u = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
+      var t = Math.max(0, Math.min(1, ((w.x - a.x) * u.x + (w.y - a.y) * u.y) / L));
+      // which side of this edge: the piece's side is inside
+      var nrm = { x: -u.y, y: u.x }, mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, e = 0.05;
+      if (!pointIn({ x: mid.x + nrm.x * e, y: mid.y + nrm.y * e }, run.pts)) nrm = { x: -nrm.x, y: -nrm.y };
+      var side = (w.x - mid.x) * nrm.x + (w.y - mid.y) * nrm.y;
+      return { pieceId: pc.id, leg: leg, face: face, t: t, L: L, dist: distToSeg(w, a, b), inside: side > 0 };
+    }
+    return null;
+  }
+  function lockOf(t) { return t ? { pieceId: t.pieceId, leg: t.leg, face: t.face } : null; }
   findBumpTarget = function (w) {
-    var t = rawBumpTarget.apply(this, arguments); if (!t) return t;
+    var t = bumpLive && bumpLock && bumpTwoStep() ? lockedTarget(w) : rawBumpTarget.apply(this, arguments);
+    return freeSpot(t);
+  };
+  function freeSpot(t) {
+    if (!t) return t;
     var pc = S.pieces.find(function (p) { return p.id === t.pieceId; }); if (!pc || !(pc.bumps || []).length) return t;
     var at = t.t * t.L, gap = bumpFreeGap(pc, t.leg, t.face, t.L, at);
     var half = bumpHalf(parseLen($('bumpLength').value) || 30, t.L);
@@ -436,25 +467,34 @@
     var scr = scrOf(e), w = toWorld(scr);
     var inBox = function (b) { return scr.x >= b.x && scr.x <= b.x + b.w && scr.y >= b.y && scr.y <= b.y + b.h; };
     if (S.labels.some(inBox) || (S.gapGhosts || []).some(inBox) || S.bumpLabels.some(inBox) || S.bumpHover) return;   // gap box / a bump's X: as before
+    if (bumpLive && bumpLock) {
+      var lt = lockedTarget(w);
+      if (lt && lt.dist < bumpReach() && S.bumpPreview) { placingBump = true; return; }   // near its edge: the drawing places it where it is
+      e.stopPropagation(); e.preventDefault();
+      var r = rawBumpTarget(w);                      // near another edge: the preview moves there; else it clears
+      if (r) { bumpLock = lockOf(r); S.bumpPreview = freeSpot(r); } else stopLive();
+      draw(); return;
+    }
     var t = findBumpTarget(w);
-    if (bumpLive && S.bumpPreview && t) { placingBump = true; return; }   // live: the drawing places it where it is
     if (!bumpLive && onBumpPreview(t)) { placingBump = true; return; }    // 2nd tap, on the preview: placed
     e.stopPropagation(); e.preventDefault();
     if (typeof dimCtx !== 'undefined' && dimCtx) closeDimEditor();
     S.bumpPreview = t;                               // 1st click: the preview appears there (or clears)
-    bumpLive = !!t && e.pointerType === 'mouse';     // and with a mouse, follows it from now on
+    bumpLive = !!t && e.pointerType === 'mouse';     // and with a mouse, follows it along that edge from now on
+    bumpLock = bumpLive ? lockOf(t) : null;
     draw();
   }, true);
   window.DSC_PREVIEW_HIT = window.DSC_PREVIEW_HIT || [];   // gestures.js: a tap on a pinned preview isn't a double-tap zoom
   DSC_PREVIEW_HIT.push(function (scr) { return twoStep() && onPreview(toWorld(scr), true); });
   DSC_PREVIEW_HIT.push(function (scr) { return bumpTwoStep() && !bumpLive && onBumpPreview(findBumpTarget(toWorld(scr))); });
   var pinnedBump, placingBump = false, bumpLive = false;
+  function stopLive() { bumpLive = false; bumpLock = null; S.bumpPreview = null; pinnedBump = null; }
   stageEl.addEventListener('pointerdown', function () {   // after the drawing placed it: nothing pinned now
     if (!placingBump) return;
-    placingBump = false; bumpLive = false; S.bumpPreview = null; pinnedBump = null; draw();
+    placingBump = false; stopLive(); draw();
   });
   stageEl.addEventListener('pointermove', function (e) {
-    if (!bumpTwoStep()) { bumpLive = false; return; }
+    if (!bumpTwoStep()) { bumpLive = false; bumpLock = null; return; }
     if (drag || e.target !== cv) return;
     pinnedBump = S.bumpPreview;                      // the drawing's hover moves it; put it back after (unless live)
   }, true);
@@ -470,7 +510,7 @@
   });
   stageEl.addEventListener('pointerleave', function () { if (bumpTwoStep() && !bumpLive && pinnedBump !== undefined) { S.bumpPreview = pinnedBump || null; draw(); } });
   window.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && bumpTwoStep() && (S.bumpPreview || bumpLive)) { S.bumpPreview = null; pinnedBump = null; bumpLive = false; draw(); }
+    if (e.key === 'Escape' && bumpTwoStep() && (S.bumpPreview || bumpLive)) { stopLive(); draw(); }
   });
 
   /** Run f with the miter height set to the role's height (the preview's size and its label). */
